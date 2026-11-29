@@ -22,7 +22,7 @@ See the TypeScript contract and Rust serialization for exact request/response fi
 
 Wiki resolution checks root paths, neighboring notes, unique basenames and then short-name YAML aliases. Explicit relative paths remain relative and may not escape the vault. Display labels do not define identity; heading/block anchors remain separate targets. Multiple matches return candidates.
 
-Search uses Unicode61 with quoted prefix terms; input is not arbitrary SQL or FTS syntax. Path/tag/property filters are bound parameters. Highlight markers become React text/mark elements. Search pages are bounded; link suggestions carry actual paths and optional display aliases.
+Plain search uses Unicode61 prefix terms. Advanced query syntax uses a bounded parser and registered SQLite matchers over indexed Markdown source; input is never arbitrary SQL or FTS syntax. See [Search and graph](search-graph.md). Path/tag/property filters are bound parameters. Highlight markers become React text/mark elements. Search pages are bounded; link suggestions carry actual paths and optional display aliases.
 
 The watcher refreshes index/tree data without saving notes or replacing dirty buffers. Rename planning uses actual files rather than trusting the cache. Index failures do not roll back a completed filesystem transaction.
 

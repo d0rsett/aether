@@ -102,3 +102,46 @@ it("accepts empty frontmatter and refuses unresolved template YAML aliases", () 
     ),
   ).toThrow("YAML");
 });
+
+it("merges template YAML without rounding large integers and preserves undo and selection", () => {
+  const source =
+    "\uFEFF---\n# Existing\nidentifier: 9007199254740993\nplugin: {nested: [9223372036854775807]}\n---\nKeep selected text";
+  const from = source.indexOf("selected");
+  view = new EditorView({
+    state: EditorState.create({
+      doc: source,
+      selection: { anchor: from, head: from + 8 },
+      extensions: [history()],
+    }),
+    parent: document.body,
+  });
+  insertTemplate(
+    view,
+    "---\nnewIdentifier: 9007199254740995\nidentifier: 1\n---\nReplacement",
+  );
+  expect(view.state.sliceDoc()).toContain("identifier: 9007199254740993");
+  expect(view.state.sliceDoc()).toContain("9223372036854775807");
+  expect(view.state.sliceDoc()).toContain("newIdentifier: 9007199254740995");
+  expect(view.state.sliceDoc()).toContain("Keep Replacement text");
+  expect(view.state.sliceDoc()).toContain("# Existing");
+  undo(view);
+  expect(view.state.sliceDoc()).toBe(source);
+  expect(view.state.selection.main.from).toBe(from);
+  expect(view.state.selection.main.to).toBe(from + 8);
+});
+it("rejects merging into unfinished frontmatter and oversized merged properties", () => {
+  const unfinished = "---\nexisting: keep\nBody";
+  expect(() =>
+    templateChanges(
+      unfinished,
+      "---\nnew: value\n---\nText",
+      unfinished.length,
+      unfinished.length,
+    ),
+  ).toThrow("Исправьте свойства");
+  const current = "---\na: " + "x".repeat(40000) + "\n---\nBody";
+  const incoming = "---\nb: " + "y".repeat(40000) + "\n---\nText";
+  expect(() =>
+    templateChanges(current, incoming, current.length, current.length),
+  ).toThrow("64 КБ");
+});

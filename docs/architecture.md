@@ -84,7 +84,7 @@ Local image reads are scoped to the vault and capped at 8 MiB. External images a
 
 ## Persistence and compatibility
 
-YAML aliases live in a separate indexed table in the disposable cache. Cache schema version 2 rebuilds older note rows without modifying Markdown. Shared link resolution checks real paths/names before aliases; completion returns actual paths and optional aliases so insertion uses canonical wiki destinations with display labels. Index updates refresh link resolutions when aliases change or disappear. Rename planning populates aliases from actual vault contents in both before/after catalogs, preserving alias links and repairing filename shadowing independently of the application index.
+YAML aliases live in a separate indexed table in the disposable cache. Cache schema version 3 rebuilds older note rows and stores Markdown source for scoped search without modifying Markdown. Shared link resolution checks real paths/names before aliases; completion returns actual paths and optional aliases so insertion uses canonical wiki destinations with display labels. Index updates refresh link resolutions when aliases change or disappear. Rename planning populates aliases from actual vault contents in both before/after catalogs, preserving alias links and repairing filename shadowing independently of the application index.
 
 `settings.json` stores recent/last vaults under Tauri app data; indexes are alongside it. WebView storage holds UI state, per-vault sessions and drafts. Draft backup runs roughly 700 ms after edits and immediately on normal close/switch; storage failure is reported. Draft restoration never implicitly writes original files.
 

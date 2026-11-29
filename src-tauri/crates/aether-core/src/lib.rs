@@ -9,6 +9,7 @@ pub mod navigation;
 pub mod obsidian;
 pub mod renaming;
 pub mod rendering;
+mod search_query;
 pub mod settings;
 pub mod vault;
 pub mod watching;

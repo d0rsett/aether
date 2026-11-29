@@ -114,10 +114,19 @@ impl Index {
         // Rebuild older disposable caches for comment parsing and YAML aliases,
         // even when note file revisions have not changed.
         let parser_version: u32 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if parser_version < 2 {
+        let has_source = db
+            .prepare("PRAGMA table_info(notes)")?
+            .query_map([], |row| row.get::<_, String>(1))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+            .iter()
+            .any(|name| name == "source");
+        if !has_source {
+            db.execute_batch("ALTER TABLE notes ADD COLUMN source TEXT NOT NULL DEFAULT ''")?;
+        }
+        if parser_version < 3 {
             let transaction = db.transaction()?;
             transaction.execute("DELETE FROM notes", [])?;
-            transaction.pragma_update(None, "user_version", 2)?;
+            transaction.pragma_update(None, "user_version", 3)?;
             transaction.commit()?;
         }
         Ok(index)
@@ -177,7 +186,7 @@ impl Index {
         };
         let json = serde_json::to_string(&metadata).map_err(|e| Error::Index(e.to_string()))?;
         let transaction = db.transaction()?;
-        transaction.execute("INSERT INTO notes(path,path_key,stem_key,title,body,revision,metadata) VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(path) DO UPDATE SET title=excluded.title,body=excluded.body,revision=excluded.revision,metadata=excluded.metadata", params![path,links::key(path),links::stem(path),title,body,note.revision,json])?;
+        transaction.execute("INSERT INTO notes(path,path_key,stem_key,title,body,revision,metadata,source) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(path) DO UPDATE SET title=excluded.title,body=excluded.body,revision=excluded.revision,metadata=excluded.metadata,source=excluded.source", params![path,links::key(path),links::stem(path),title,body,note.revision,json,note.content])?;
         transaction.execute("DELETE FROM tags WHERE path=?1", [path])?;
         transaction.execute("DELETE FROM links WHERE source=?1", [path])?;
         transaction.execute("DELETE FROM aliases WHERE path=?1", [path])?;
@@ -458,18 +467,54 @@ impl Index {
 
     pub fn search(&self, query: &SearchQuery) -> Result<SearchPage> {
         let db = self.connection()?;
+        if query.text.len() > 8192 || query.text.split_whitespace().count() > 128 {
+            return Err(Error::Index(
+                "Ошибка поискового запроса: превышен размер запроса".into(),
+            ));
+        }
+        let advanced = query
+            .text
+            .chars()
+            .any(|ch| matches!(ch, '"' | '(' | ')' | '[' | '/'))
+            || query
+                .text
+                .split_whitespace()
+                .any(|term| term == "OR" || term.starts_with('-') || term.contains(':'));
+        let advanced = advanced
+            || (!query.text.trim().is_empty() && !query.text.chars().any(char::is_alphanumeric));
+        if advanced {
+            let compiled = std::sync::Arc::new(crate::search_query::Query::compile(&query.text)?);
+            let excerpt = compiled.clone();
+            db.create_scalar_function(
+                "aether_excerpt",
+                1,
+                rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC
+                    | rusqlite::functions::FunctionFlags::SQLITE_UTF8,
+                move |context| Ok(excerpt.excerpt(&context.get::<String>(0)?)),
+            )?;
+            db.create_scalar_function(
+                "aether_search",
+                4,
+                rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC
+                    | rusqlite::functions::FunctionFlags::SQLITE_UTF8,
+                move |context| {
+                    Ok(compiled.matches(
+                        &context.get::<String>(0)?,
+                        &context.get::<String>(1)?,
+                        &context.get::<String>(2)?,
+                        &context.get::<String>(3)?,
+                    ))
+                },
+            )?;
+        }
         let terms = query
             .text
             .split_whitespace()
             .filter(|term| term.chars().any(char::is_alphanumeric))
-            .take(20)
             .map(|term| {
                 format!(
                     "\"{}\"*",
-                    term.chars()
-                        .take(256)
-                        .collect::<String>()
-                        .replace('"', "\"\"")
+                    term.chars().collect::<String>().replace('"', "\"\"")
                 )
             })
             .collect::<Vec<_>>()
@@ -482,7 +527,9 @@ impl Index {
                 .replace('_', "\\_")
         );
         let filters = "notes.path_key LIKE ?2 ESCAPE '\\' AND (?3='' OR EXISTS(SELECT 1 FROM tags WHERE tags.path=notes.path AND tag=?3)) AND (?4='' OR EXISTS(SELECT 1 FROM json_each(notes.metadata,'$.properties') WHERE key=?4 AND CASE type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' ELSE CAST(value AS TEXT) END=?5))";
-        let sql = if terms.is_empty() {
+        let sql = if advanced {
+            format!("SELECT notes.path,notes.title,aether_excerpt(notes.source) FROM notes WHERE ?1 IS NOT NULL AND aether_search(notes.path,notes.title,notes.source,notes.metadata) AND {filters} ORDER BY notes.path LIMIT 51 OFFSET ?6")
+        } else if terms.is_empty() {
             format!("SELECT notes.path,notes.title,substr(notes.body,1,220) FROM notes WHERE (?1='') AND {filters} ORDER BY notes.path LIMIT 51 OFFSET ?6")
         } else {
             format!("SELECT notes.path,highlight(notes_fts,0,char(1),char(2)),snippet(notes_fts,-1,char(1),char(2),' … ',24) FROM notes_fts JOIN notes ON notes.id=notes_fts.rowid WHERE notes_fts MATCH ?1 AND {filters} ORDER BY bm25(notes_fts,5.0,1.0,4.0),notes.path LIMIT 51 OFFSET ?6")
@@ -520,6 +567,77 @@ pub fn cache_name(root: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn advanced_search_filters_raw_markdown_and_rebuilds_legacy_source_cache() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let vault = Vault::open(temp.path())?;
+        vault.create_directory("Projects")?;
+        let source = "\u{feff}---\r\nstatus: Draft\r\ntags: [work]\r\naliases: [Example]\r\n---\r\n# First\r\nalpha\r\nbeta\r\n\r\n- [ ] buy fresh milk\r\n- [x] send mail\r\n# Second\r\ngamma\r\n\r\n~~~\r\n- [ ] fake task\r\n~~~\r\n";
+        vault.create_note("Projects/Plan.md", source)?;
+        vault.create_note("Other.md", "hello world\n- [x] buy milk\n")?;
+        let cache = temp.path().join("index.sqlite");
+        let index = Index::open(&cache)?;
+        index.scan(&vault, &AtomicBool::new(false), &|| {})?;
+        for text in [
+            "line:(buy fresh milk)",
+            "block:(alpha beta)",
+            "section:(alpha beta)",
+            "task-todo:milk",
+            "[aliases:Example] [status:Draft] tag:work",
+            "path:Projects file:Plan /fresh.*milk/",
+        ] {
+            let result = index.search(&SearchQuery {
+                text: text.into(),
+                ..Default::default()
+            })?;
+            assert_eq!(result.hits.len(), 1, "{text}");
+            assert_eq!(result.hits[0].path, "Projects/Plan.md", "{text}");
+        }
+        assert!(index
+            .search(&SearchQuery {
+                text: "line:(alpha beta)".into(),
+                ..Default::default()
+            })?
+            .hits
+            .is_empty());
+        assert!(index
+            .search(&SearchQuery {
+                text: "task:fake".into(),
+                ..Default::default()
+            })?
+            .hits
+            .is_empty());
+        assert_eq!(
+            index
+                .search(&SearchQuery {
+                    text: "(task-todo:milk OR \"hello world\") -file:Missing".into(),
+                    ..Default::default()
+                })?
+                .hits
+                .len(),
+            2
+        );
+        let db = index.connection()?;
+        db.execute_batch("ALTER TABLE notes DROP COLUMN source")?;
+        db.pragma_update(None, "user_version", 2)?;
+        drop(db);
+        drop(index);
+        let reopened = Index::open(&cache)?;
+        reopened.scan(&vault, &AtomicBool::new(false), &|| {})?;
+        assert_eq!(
+            reopened
+                .search(&SearchQuery {
+                    text: "task-todo:milk".into(),
+                    ..Default::default()
+                })?
+                .hits
+                .len(),
+            1
+        );
+        assert_eq!(vault.read_note("Projects/Plan.md")?.content, source);
+        Ok(())
+    }
+
     #[test]
     fn aliases_resolve_complete_refresh_backlinks_and_migrate_without_writing_notes() -> Result<()>
     {
@@ -677,7 +795,7 @@ mod tests {
                 text: "\" OR 1=1--".into(),
                 ..Default::default()
             })
-            .is_ok());
+            .is_err());
         assert!(index
             .inspect("Проекты/ИМЯ_ФАЙЛА.md")?
             .metadata

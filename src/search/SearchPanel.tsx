@@ -73,7 +73,14 @@ export function SearchPanel({
     );
   }, [command]);
   useEffect(() => {
+    setQuery((current) =>
+      current.offset ? { ...current, offset: 0 } : current,
+    );
+  }, [vaultId, status?.revision]);
+  useEffect(() => {
     let disposed = false;
+    setResult({ hits: [], hasMore: false });
+    setError("");
     setBusy(true);
     const timer = window.setTimeout(() => {
       void api
@@ -110,6 +117,25 @@ export function SearchPanel({
           onChange={(e) => change("text", e.target.value)}
         />
       </div>
+      <details className="search-query-help">
+        <summary>{t("Язык запросов")}</summary>
+        <p>
+          {t(
+            "Кавычки — фраза, OR — или, минус — исключить. Скобки объединяют условия.",
+          )}
+        </p>
+        <p>
+          <code>{"path:Projects tag:work [status:Draft]"}</code>
+        </p>
+        <p>
+          <code>
+            {"line:(alpha beta) block:(alpha beta) section:(alpha beta)"}
+          </code>
+        </p>
+        <p>
+          <code>{"task-todo:milk task-done:mail /regular.*expression/"}</code>
+        </p>
+      </details>
       <details className="search-filters">
         <summary>{t("Фильтры")}</summary>
         <input
@@ -178,7 +204,7 @@ export function SearchPanel({
             </p>
           </button>
         ))}
-        {!busy && !result.hits.length && (
+        {!busy && !error && !result.hits.length && (
           <p className="tree-empty">
             {status?.running
               ? t("Поиск обновится после индексации")

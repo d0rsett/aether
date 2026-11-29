@@ -1,3 +1,4 @@
+import { GraphHitIndex } from "./hitIndex";
 import { GraphControls } from "./GraphControls";
 import { GraphAccessibleNodes } from "./GraphAccessibleNodes";
 import type { MouseEvent as ReactMouseEvent } from "react";
@@ -153,13 +154,19 @@ export function KnowledgeGraph({
           );
           try {
             warmup.reheat(1);
+            let batchStarted = performance.now();
             for (let i = 0; i < 80; i++) {
               if (cancelled) return;
               warmup.tick();
-              if (i % 2 === 1 && i < 79)
+              if (
+                i < 79 &&
+                (i % 2 === 1 || performance.now() - batchStarted >= 8)
+              ) {
                 await new Promise<void>((resolve) =>
                   window.setTimeout(resolve, 0),
                 );
+                batchStarted = performance.now();
+              }
             }
           } finally {
             warmup.dispose();
@@ -332,6 +339,12 @@ export function KnowledgeGraph({
     );
   });
   const radius = (path: string) => graphNodeRadius(path, degree, size);
+  const hitCache = useRef<{
+    nodes: GraphNode[];
+    degree: Map<string, number>;
+    size: number;
+    index: GraphHitIndex;
+  } | null>(null);
   canvasStateRef.current = {
     visible,
     positions,
@@ -389,6 +402,7 @@ export function KnowledgeGraph({
       if (time - last >= (canvasMode ? 32 : 16)) {
         last = time;
         engine.tick();
+        hitCache.current = null;
         dirty.current = true;
         if (canvasMode) drawCanvas();
         else redraw((n) => n + 1);
@@ -429,17 +443,20 @@ export function KnowledgeGraph({
   const hit = (x: number, y: number) => {
     const wx = (x - camera.x) / camera.zoom,
       wy = (y - camera.y) / camera.zoom;
-    let best: GraphNode | undefined,
-      distance = Infinity;
-    for (const n of visible.nodes) {
-      const d = Math.hypot(n.x - wx, n.y - wy),
-        r = radius(n.path) + 4 / camera.zoom;
-      if (d < r && d < distance) {
-        best = n;
-        distance = d;
-      }
-    }
-    return best;
+    const cache = hitCache.current;
+    if (
+      !cache ||
+      cache.nodes !== visible.nodes ||
+      cache.degree !== degree ||
+      cache.size !== size
+    )
+      hitCache.current = {
+        nodes: visible.nodes,
+        degree,
+        size,
+        index: new GraphHitIndex(visible.nodes, radius),
+      };
+    return hitCache.current?.index.find(wx, wy, 4 / camera.zoom);
   };
   const showNodeMenu = (event: ReactMouseEvent<Element>, n: GraphNode) =>
     context.show(event, t("Действия с заметкой"), [
@@ -659,6 +676,7 @@ export function KnowledgeGraph({
                   n.x + dx / camera.zoom,
                   n.y + dy / camera.zoom,
                 );
+                hitCache.current = null;
                 dirty.current = true;
                 if (canvasMode) drawCanvas();
                 else redraw((v) => v + 1);

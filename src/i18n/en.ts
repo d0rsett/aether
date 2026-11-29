@@ -1,5 +1,42 @@
 // Russian source messages are stable translation keys; note content is never translated.
 export const english: Record<string, string> = {
+  "Ошибка поискового запроса: неподдерживаемый флаг регулярного выражения":
+    "Search query error: unsupported regular expression flag",
+  "Ошибка поискового запроса: запрос длиннее 8 КБ":
+    "Search query error: query exceeds 8 KiB",
+  "Ошибка поискового запроса: незавершённая escape-последовательность":
+    "Search query error: unfinished escape sequence",
+  "Ошибка поискового запроса: не закрыты кавычки, регулярное выражение или свойство":
+    "Search query error: unclosed quote, regular expression or property",
+  "Ошибка поискового запроса: слишком много условий (максимум 128)":
+    "Search query error: too many conditions (maximum 128)",
+  "Ошибка поискового запроса: пустое условие":
+    "Search query error: empty condition",
+  "Ошибка поискового запроса: лишняя закрывающая скобка":
+    "Search query error: unexpected closing parenthesis",
+  "Ошибка поискового запроса: слишком глубокая вложенность":
+    "Search query error: nesting is too deep",
+  "Ошибка поискового запроса: ожидается условие поиска":
+    "Search query error: expected a search condition",
+  "Ошибка поискового запроса: нет значения оператора":
+    "Search query error: missing operator value",
+  "Ошибка поискового запроса: не закрыта скобка":
+    "Search query error: unclosed parenthesis",
+  "Ошибка поискового запроса: недопустимое или слишком сложное регулярное выражение":
+    "Search query error: invalid or overly complex regular expression",
+  "Ошибка поискового запроса: пустое имя свойства":
+    "Search query error: empty property name",
+  "Ошибка поискового запроса: неизвестный оператор":
+    "Search query error: unknown operator",
+  "Ошибка поискового запроса: ожидается текст, группа или регулярное выражение":
+    "Search query error: expected text, a group or a regular expression",
+  "Ошибка поискового запроса: превышен размер запроса":
+    "Search query error: query size limit exceeded",
+  "Язык запросов": "Query syntax",
+  "Кавычки — фраза, OR — или, минус — исключить. Скобки объединяют условия.":
+    "Quotes match a phrase, OR matches alternatives, and minus excludes. Parentheses group conditions.",
+  "Заметка изменилась во время подтверждения. Закройте её ещё раз.":
+    "The note changed while confirmation was open. Close it again.",
   "Изменить подпись связи": "Edit connection label",
   "Добавить подпись": "Add label",
   "Начало связи": "Connection start",

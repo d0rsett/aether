@@ -959,3 +959,66 @@ it("creates a uniquely named canvas and starts inline filename editing", async (
   expect(result.current.entryEdit).toBe("Без названия 1.canvas");
   expect(result.current.activeCanvas?.path).toBe("Без названия 1.canvas");
 });
+
+it("ignores stale anchor positions when typing continues during link navigation", async () => {
+  const located = deferred<{ from: number; to: number; line: number }>();
+  vi.mocked(api.locateAnchor).mockReturnValueOnce(located.promise);
+  vi.mocked(api.resolve).mockResolvedValue({
+    status: "resolved",
+    path: note.path,
+    candidates: [],
+    createPath: null,
+  });
+  const { result } = renderHook(() => useWorkspace(ask));
+  await waitFor(() => expect(result.current.vault?.id).toBe(vault.id));
+  await act(async () => result.current.open(note.path));
+  let operation!: ReturnType<typeof result.current.openWiki>;
+  act(() => {
+    operation = result.current.openWiki(note.path, "Привет#Раздел");
+  });
+  await waitFor(() => expect(api.locateAnchor).toHaveBeenCalled());
+  act(() =>
+    result.current.dispatch({
+      type: "edit",
+      path: note.path,
+      content: "Typed while locating",
+    }),
+  );
+  await act(async () => {
+    located.resolve({ from: 2, to: 4, line: 1 });
+    await operation;
+  });
+  expect(result.current.navigation).toBeNull();
+  expect(result.current.active?.content).toBe("Typed while locating");
+});
+it("preserves text arriving while discarding an older draft is being confirmed", async () => {
+  const confirmed = deferred<string | null>();
+  const { result } = renderHook(() => useWorkspace(() => confirmed.promise));
+  await waitFor(() => expect(result.current.vault?.id).toBe(vault.id));
+  await act(async () => result.current.open(note.path));
+  act(() =>
+    result.current.dispatch({
+      type: "edit",
+      path: note.path,
+      content: "First draft",
+    }),
+  );
+  let operation!: ReturnType<typeof result.current.close>;
+  act(() => {
+    operation = result.current.close(note.path);
+  });
+  act(() =>
+    result.current.dispatch({
+      type: "edit",
+      path: note.path,
+      content: "Newer draft",
+    }),
+  );
+  await act(async () => {
+    confirmed.resolve("");
+    await operation;
+  });
+  expect(result.current.active?.content).toBe("Newer draft");
+  expect(result.current.error).toContain("изменилась");
+  expect(api.save).not.toHaveBeenCalled();
+});

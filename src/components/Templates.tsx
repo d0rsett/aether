@@ -1,6 +1,8 @@
 import { t, useLocale } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../services/api";
+import { markdownFile } from "../services/canvasFiles";
+import { titleOf } from "../workspace/model";
 import { expandTemplate } from "../editor/templates";
 import { Modal } from "./Modal";
 export function Templates({
@@ -23,18 +25,26 @@ export function Templates({
     [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const active = useRef(true);
+  const scope = useRef({ vaultId, path });
+  if (scope.current.vaultId !== vaultId || scope.current.path !== path)
+    scope.current = { vaultId, path };
+  const requestScope = scope.current;
+  const isCurrent = () => active.current && scope.current === requestScope;
+  useEffect(() => setBusy(false), [vaultId, path]);
   useEffect(() => {
     active.current = true;
+    let current = true;
     void api
       .templateFolder(vaultId)
       .then((value) => {
-        if (active.current) setFolder(value || "/");
+        if (current) setFolder(value || "/");
       })
       .catch(() => {
-        if (active.current)
+        if (current)
           setError(t("Не удалось прочитать папку шаблонов Obsidian."));
       });
     return () => {
+      current = false;
       active.current = false;
     };
   }, [vaultId]);
@@ -50,7 +60,7 @@ export function Templates({
           setFiles(
             entries
               .filter(
-                (entry) => !entry.isDirectory && /\.md$/i.test(entry.path),
+                (entry) => !entry.isDirectory && markdownFile.test(entry.path),
               )
               .map((entry) => entry.path),
           );
@@ -72,18 +82,13 @@ export function Templates({
     setError("");
     try {
       const note = await api.read(vaultId, file);
-      if (!active.current) return;
-      onInsert(
-        expandTemplate(
-          note.content,
-          path.split("/").at(-1)?.replace(/\.md$/i, "") ?? "",
-        ),
-      );
+      if (!isCurrent()) return;
+      onInsert(expandTemplate(note.content, titleOf(path)));
       onClose();
     } catch (reason) {
-      if (active.current) setError(errorMessage(reason));
+      if (isCurrent()) setError(errorMessage(reason));
     } finally {
-      if (active.current) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
   return (
@@ -138,17 +143,21 @@ export function Templates({
                   await api.mkdir(vaultId, prefix);
                 }
               }
-              const file = `${folder === "/" ? "" : `${folder}/`}${name.trim().replace(/\.md$/i, "")}.md`;
+              const filename = markdownFile.test(name.trim())
+                ? name.trim()
+                : name.trim() + ".md";
+              const file = `${folder === "/" ? "" : `${folder}/`}${filename}`;
+              if (!isCurrent()) return;
               await api.create(vaultId, file, content);
-              if (active.current) {
+              if (isCurrent()) {
                 setFiles((previous) => [...previous, file]);
                 setName("");
                 setError("");
               }
             } catch (reason) {
-              if (active.current) setError(errorMessage(reason));
+              if (isCurrent()) setError(errorMessage(reason));
             } finally {
-              if (active.current) setBusy(false);
+              if (isCurrent()) setBusy(false);
             }
           }}
         >

@@ -56,6 +56,7 @@ export function createWorkspaceNavigation({
         return;
       }
       const note = existing ?? (await api.read(current.vault.id, path));
+      if (getCurrent().vault?.id !== current.vault.id) return;
       if (!existing) dispatch({ type: "open", note, background, group });
       const navigationGroup = current.workspace.groups
         ? (group ??
@@ -69,6 +70,15 @@ export function createWorkspaceNavigation({
           note.content,
           anchor,
         );
+        if (
+          getCurrent().vault?.id !== current.vault.id ||
+          (existing &&
+            !getCurrent().workspace.tabs.some((tab) => tab.path === path)) ||
+          getCurrent().workspace.tabs.some(
+            (tab) => tab.path === path && tab.content !== note.content,
+          )
+        )
+          return;
         setNavigation({
           ...location,
           path,
@@ -110,6 +120,14 @@ export function createWorkspaceNavigation({
         })) === null
       )
         return;
+      if (
+        tab &&
+        getCurrent().workspace.tabs.find((item) => item.path === path)
+          ?.content !== tab.content
+      )
+        throw new Error(
+          t("Заметка изменилась во время подтверждения. Закройте её ещё раз."),
+        );
       dispatch({ type: "close", path });
     });
 
@@ -136,11 +154,13 @@ export function createWorkspaceNavigation({
       const reuse =
         !options?.newTab && readPreferences().links === "current" && previous;
       const resolution = await api.resolve(current.id, source, target);
+      if (getCurrent().vault?.id !== current.id) return;
       if (resolution.path) {
         const existing = getCurrent().workspace.tabs.find(
           (tab) => tab.path === resolution.path,
         );
         const note = existing ?? (await api.read(current.id, resolution.path));
+        if (getCurrent().vault?.id !== current.id) return;
         if (reuse)
           dispatch({
             type: "openInTab",
@@ -158,6 +178,17 @@ export function createWorkspaceNavigation({
             note.content,
             target.slice(hash + 1),
           );
+          if (
+            getCurrent().vault?.id !== current.id ||
+            (existing &&
+              !getCurrent().workspace.tabs.some(
+                (tab) => tab.path === note.path,
+              )) ||
+            getCurrent().workspace.tabs.some(
+              (tab) => tab.path === note.path && tab.content !== note.content,
+            )
+          )
+            return;
           setNavigation({
             ...location,
             path: note.path,
@@ -185,8 +216,9 @@ export function createWorkspaceNavigation({
         initial: resolution.createPath,
         label: t("Создать"),
       });
-      if (name === null) return;
+      if (name === null || getCurrent().vault?.id !== current.id) return;
       const note = await api.create(current.id, name.trim());
+      if (getCurrent().vault?.id !== current.id) return;
       dispatch(
         reuse
           ? { type: "openInTab", previous: reuse, note }

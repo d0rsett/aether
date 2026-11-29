@@ -154,6 +154,71 @@ test("canvas labels edit on the connection and persist through undo and restart"
   }
 });
 
+test("advanced vault search: scopes, Boolean queries, regex errors and original files", async () => {
+  const run = await mkdtemp(join(root, ".build-cache/native-advanced-search-")),
+    vault = join(run, "Native-MVP"),
+    data = join(run, "data");
+  await mkdir(vault);
+  await mkdir(data);
+  await mkdir(join(vault, "Projects"));
+  const source =
+    "---\nstatus: Draft\ntags: [work]\n---\n# First\nalpha\nbeta\n\n- [ ] buy fresh milk\n- [x] send mail\n# Second\ngamma\n";
+  await writeFile(join(vault, "Projects/Plan.md"), source);
+  await writeFile(join(vault, "Other.md"), "hello world\n- [x] buy milk\n");
+  await writeFile(
+    join(data, "settings.json"),
+    JSON.stringify({ lastVault: vault }),
+  );
+  let app: RunningApp | undefined;
+  try {
+    app = await launch(data, join(run, "profile"), false);
+    const page = app.page;
+    await page
+      .getByRole("button", { name: "Поиск по хранилищу", exact: true })
+      .click();
+    const panel = page.locator(".search-panel"),
+      input = panel.getByRole("textbox", { name: "Поиск по содержимому" });
+    await expect(panel.locator(".search-hit")).toHaveCount(2);
+    for (const query of [
+      "task-todo:milk",
+      "line:(buy fresh milk)",
+      "block:(alpha beta)",
+      "section:(alpha beta)",
+      "path:Projects tag:work [status:Draft]",
+      "/fresh.*milk/i",
+    ]) {
+      await input.fill(query);
+      await expect(panel.locator(".spin")).toHaveCount(0);
+      await expect(panel.locator(".search-hit")).toHaveCount(1);
+      await expect(panel.locator(".search-hit small")).toHaveText(
+        "Projects/Plan.md",
+      );
+    }
+    await input.fill('task-todo:milk OR "hello world"');
+    await expect(panel.locator(".spin")).toHaveCount(0);
+    await expect(panel.locator(".search-hit")).toHaveCount(2);
+    await input.fill("line:(alpha beta)");
+    await expect(panel.locator(".spin")).toHaveCount(0);
+    await expect(panel.locator(".search-hit")).toHaveCount(0);
+    await input.fill("/(broken/");
+    await expect(panel.getByRole("alert")).toContainText(
+      "Ошибка поискового запроса",
+    );
+    await expect(panel.locator(".search-hit")).toHaveCount(0);
+    await input.fill("task-done:milk");
+    await expect(panel.locator(".spin")).toHaveCount(0);
+    await expect(panel.locator(".search-hit small")).toHaveText("Other.md");
+    await page.screenshot({
+      path: test.info().outputPath("advanced-search.png"),
+    });
+    expect(await readFile(join(vault, "Projects/Plan.md"), "utf8")).toBe(
+      source,
+    );
+  } finally {
+    await stop(app);
+  }
+});
+
 test("code blocks match across modes and preserve visible text selection", async () => {
   const run = await mkdtemp(join(root, ".build-cache/native-code-blocks-"));
   const vault = join(run, "Native-MVP"),
@@ -696,7 +761,7 @@ test("writing workflows: folding, hover, property chips, callout tables and temp
   await mkdir(join(vault, ".obsidian"));
   await mkdir(join(vault, "MyTemplates"));
   const source =
-    "\uFEFF---\r\n# Keep\r\nproject: Existing\r\ntags: [one, two]\r\n---\r\n# Section\r\nSection body\r\n## Child\r\nChild text\r\n\r\n- Parent\r\n  - Child item\r\n\r\n[[Other]]\r\n\r\n> [!warning] Check\r\n> [[Other#Details|Ссылка внутри выноски]]\r\n>\r\n> | Name | Value |\r\n> | --- | --- |\r\n> | Alpha | 1 |\r\n>\r\n> > [!tip] Inner\r\n> > | Item | Number |\r\n> > | --- | --- |\r\n> > | Beta | 2 |\r\n\r\n# End\r\nTail\r\n";
+    "\uFEFF---\r\n# Keep\r\nproject: Existing\r\nidentifier: 9007199254740993\r\ntags: [one, two]\r\n---\r\n# Section\r\nSection body\r\n## Child\r\nChild text\r\n\r\n- Parent\r\n  - Child item\r\n\r\n[[Other]]\r\n\r\n> [!warning] Check\r\n> [[Other#Details|Ссылка внутри выноски]]\r\n>\r\n> | Name | Value |\r\n> | --- | --- |\r\n> | Alpha | 1 |\r\n>\r\n> > [!tip] Inner\r\n> > | Item | Number |\r\n> > | --- | --- |\r\n> > | Beta | 2 |\r\n\r\n# End\r\nTail\r\n";
   await writeFile(join(vault, "Main.md"), source);
   await writeFile(
     join(vault, "Other.md"),
@@ -708,8 +773,8 @@ test("writing workflows: folding, hover, property chips, callout tables and temp
   });
   await writeFile(join(vault, ".obsidian/templates.json"), templateSettings);
   await writeFile(
-    join(vault, "MyTemplates/Daily.md"),
-    "---\narea: Template\ncreated: '{{date}}'\n---\n\n## {{title}} {{date:DD.MM.YYYY}}\nAt {{time}}\n",
+    join(vault, "MyTemplates/Daily.markdown"),
+    "---\nnewIdentifier: 9007199254740995\narea: Template\ncreated: '{{date}}'\n---\n\n## {{title}} {{date:DD.MM.YYYY}}\nAt {{time}}\n",
   );
   await writeFile(
     join(data, "settings.json"),
@@ -975,7 +1040,9 @@ test("writing workflows: folding, hover, property chips, callout tables and temp
     await modal.screenshot({
       path: test.info().outputPath("templates-dark.png"),
     });
-    await modal.getByRole("button", { name: "Daily.md", exact: true }).click();
+    await modal
+      .getByRole("button", { name: "Daily.markdown", exact: true })
+      .click();
     await expect(modal).toHaveCount(0);
     await setMode(page, "Исходник");
     await expect(editor).toContainText("## Main");
@@ -992,6 +1059,8 @@ test("writing workflows: folding, hover, property chips, callout tables and temp
       .poll(() => readFile(join(vault, "Main.md"), "utf8"))
       .toContain("## Main");
     const saved = await readFile(join(vault, "Main.md"), "utf8");
+    expect(saved).toContain("identifier: 9007199254740993");
+    expect(saved).toContain("newIdentifier: 9007199254740995");
     expect(saved.startsWith("\uFEFF---\r\n")).toBe(true);
     expect(saved.replace(/\r\n/g, "")).not.toContain("\n");
     expect(
@@ -2551,11 +2620,23 @@ test("editor modes toggle reading/live, active line number follows the caret and
     await expect(activeLine).toHaveText("1");
     await editor.press("ArrowDown");
     await expect(activeLine).toHaveText("2");
-    expect(
-      await activeLine.evaluate(
-        (element) => getComputedStyle(element).paddingTop,
-      ),
-    ).toBe("4px");
+    const currentRowAlignment = () =>
+      page.locator(".cm-editor").evaluate((element) => {
+        const digit = document.createRange(),
+          text = document.createRange();
+        digit.selectNodeContents(
+          element.querySelector(".cm-lineNumbers .cm-activeLineGutter")!,
+        );
+        text.selectNodeContents(element.querySelector(".cm-activeLine")!);
+        const a = digit.getClientRects()[0],
+          b = text.getClientRects()[0];
+        return Math.abs((a.top + a.bottom - b.top - b.bottom) / 2);
+      });
+    await expect.poll(currentRowAlignment).toBeLessThan(3);
+    await setMode(page, "Live Preview");
+    await expect.poll(currentRowAlignment).toBeLessThan(3);
+    await setMode(page, "Исходник");
+
     expect(
       await activeLine.evaluate(
         (element) => getComputedStyle(element).backgroundColor,
@@ -2812,11 +2893,14 @@ test("editor modes toggle reading/live, active line number follows the caret and
         const text = document.createRange();
         text.selectNodeContents(element.querySelector(".cm-line")!);
         return Math.abs(
-          glyph.getClientRects()[0].top - text.getClientRects()[0].top,
+          (glyph.getClientRects()[0].top + glyph.getClientRects()[0].bottom) /
+            2 -
+            (text.getClientRects()[0].top + text.getClientRects()[0].bottom) /
+              2,
         );
       });
-    // Different font metrics and the optical offset still keep the digit on the first visual row.
-    expect(numberAlignment).toBeLessThan(12);
+    // Small gutter digits and editor text should share the first visual row center.
+    expect(numberAlignment).toBeLessThan(3);
     await page.screenshot({
       path: test.info().outputPath("narrow-editor-wrapping.png"),
     });

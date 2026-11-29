@@ -56,7 +56,11 @@ export function templateChanges(
   if (source.startsWith("---\n") && !incoming)
     throw new Error(t("В шаблоне не закрыт блок свойств."));
   if (!incoming) return [{ from, to, insert: source }];
-  const added = parseDocument(incoming.source);
+  if (/^\uFEFF?---\n/.test(content) && !current)
+    throw new Error(
+      t("Исправьте свойства текущей заметки перед вставкой шаблона."),
+    );
+  const added = parseDocument(incoming.source, { intAsBigInt: true });
   if (added.errors.length || (added.contents && !isMap(added.contents)))
     throw new Error(t("Исправьте свойства в файле шаблона."));
   if (!added.contents)
@@ -67,7 +71,7 @@ export function templateChanges(
         t("Для вставки шаблона упростите YAML-ссылки и якоря в его свойствах."),
       );
   });
-  const existing = parseDocument(current?.source ?? "");
+  const existing = parseDocument(current?.source ?? "", { intAsBigInt: true });
   if (
     existing.errors.length ||
     (existing.contents && !isMap(existing.contents))
@@ -81,7 +85,10 @@ export function templateChanges(
     if (!existing.has(pair.key.value))
       existing.set(pair.key.value, pair.value?.clone() ?? null);
   }
-  const merged = `${current?.bom ?? (content.startsWith("\uFEFF") ? "\uFEFF" : "")}---\n${existing.toString({ lineWidth: 0 })}---\n`;
+  const yaml = existing.toString({ lineWidth: 0 });
+  if (yaml.length > 65536)
+    throw new Error(t("Свойства превышают допустимый размер 64 КБ."));
+  const merged = `${current?.bom ?? (content.startsWith("\uFEFF") ? "\uFEFF" : "")}---\n${yaml}---\n`;
   const end = current?.end ?? (content.startsWith("\uFEFF") ? 1 : 0);
   if (current && from < end)
     throw new Error(t("Поставьте курсор в текст заметки ниже свойств."));

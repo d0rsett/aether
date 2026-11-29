@@ -754,7 +754,7 @@
   display: block;
   text-align: right;
   line-height: inherit;
-  padding-top: 4px;
+  padding-top: 0;
   padding-bottom: 0;
 }
 .is-live .cm-scroller {
@@ -1817,4 +1817,19 @@
 
 .context-menu-layer [role="menu"]:focus {
   outline: none;
+}
+
+.search-query-help {
+  font-size: 11px;
+  color: var(--muted);
+}
+.search-query-help summary {
+  cursor: pointer;
+}
+.search-query-help p {
+  margin: 6px 0;
+}
+.search-query-help code {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

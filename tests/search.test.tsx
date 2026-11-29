@@ -53,3 +53,38 @@ it("renders SQLite highlights as text without executing note HTML", () => {
     "Before <img src=x onerror=alert(1)> after",
   );
 });
+
+it("resets pagination after switching vaults and clears stale results on query failure", async () => {
+  vi.mocked(api.search).mockReset();
+  vi.mocked(api.search).mockResolvedValue({
+    hits: Array.from({ length: 50 }, (_, i) => ({
+      path: i + ".md",
+      title: i + "",
+      snippet: "Before",
+    })),
+    hasMore: true,
+  });
+  const { rerender } = render(
+    <SearchPanel vaultId="one" status={null} onOpen={() => {}} />,
+  );
+  await screen.findByText("1–50");
+  await userEvent.click(screen.getByRole("button", { name: "Далее" }));
+  await screen.findByText("51–100");
+  vi.mocked(api.search).mockResolvedValue({
+    hits: [{ path: "New.md", title: "New", snippet: "After" }],
+    hasMore: false,
+  });
+  rerender(<SearchPanel vaultId="two" status={null} onOpen={() => {}} />);
+  await screen.findByText("After");
+  expect(api.search).toHaveBeenLastCalledWith(
+    "two",
+    expect.objectContaining({ offset: 0 }),
+  );
+  vi.mocked(api.search).mockRejectedValue(new Error("Invalid query"));
+  await userEvent.type(
+    screen.getByRole("textbox", { name: "Поиск по содержимому" }),
+    "(",
+  );
+  await screen.findByRole("alert");
+  expect(screen.queryByText("After")).toBeNull();
+});
