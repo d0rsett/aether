@@ -73,6 +73,14 @@ Aether is a local-first Markdown desktop application built with Tauri 2, Rust, R
 - Keep controls accessible: use appropriate button semantics, labels, keyboard navigation, visible focus, and intentional focus restoration after dialogs close.
 - Keep implementation details and raw internal errors out of ordinary interface text. Explain failures in terms of the user's action and available recovery.
 
+## Documentation Authoring
+
+- Write documentation as durable product or contributor reference: describe behavior, usage and relevant limitations in the present tense.
+- Do not write README pages, feature guides or release notes as replies to the user. Omit prompt wording, conversational confirmations, implementation diaries and explanations that an asset or screenshot satisfies a request.
+- Describe visible product behavior instead of narrating screenshot language, demo-note preparation, image-generation details or design-prompt constraints. Keep capture procedures and privacy requirements in contributor/testing guides.
+- Keep English and Russian editions consistent. Use the same product facts and translate headings and release titles naturally.
+- Release notes contain user-visible changes, downloads, compatibility/signing requirements, checksum guidance and links to CI/builds/source. Do not include local test totals, test-suite counts, command output or local verification reports. Detailed validation belongs in commit descriptions, CI logs and engineering reports.
+
 ## Choosing Verification
 
 - Read the current scripts and project instructions rather than assuming commands or tool versions.
@@ -98,7 +106,8 @@ Aether is a local-first Markdown desktop application built with Tauri 2, Rust, R
 - Before creating a commit, pushing changes, or preparing a release, read and follow `docs/git-workflow.md`.
 - Use English Conventional Commits: `<type>[optional scope][optional !]: <description>`. Keep descriptions imperative and lowercase; aim for 72 characters or fewer for the whole title.
 - Keep commits focused, review staged and outgoing changes, and report only checks actually performed. The detailed format, type/scope guidance, privacy checks, and release procedure are in that guide.
-- Release notes must follow `docs/release-template.md`, preserving the structure of release 1.2.1: the complete English block first (changes, Downloads, Verification, checks/build/source links), then the complete Russian block with corresponding changes, download information, and verification. Replace placeholders and historical results with current facts; do not interleave languages.
+- Releases are made only from `main`. Integrate the requested release changes into `main` and push it before release builds, tags or draft/public releases. Use the exact final commit on `origin/main` for all distributions and the release tag; dispatch the release workflow on `main` with that full SHA. Never release directly from `codex/dev` or another development branch.
+- Release notes must follow `docs/release-template.md`: the complete English block headed `## Aether <version> — <English release title>`, then the complete Russian block headed `## Aether <version> — <Russian release title>`. Translate the actual release title; do not use a generic language heading. Include user-visible changes, downloads, checksum guidance and checks/build/source links. Do not include local test counts or local verification summaries. Replace placeholders with current facts; do not interleave languages.
 - Each ordinary release must include four distributions from the exact final release commit: the Windows x64 NSIS installer (`Aether_<version>_x64-setup.exe`), Windows x64 portable executable (`Aether_<version>_Windows_x64.exe`), macOS universal DMG (`Aether_<version>_universal.dmg`), and macOS universal portable application archive (`Aether-macos-universal.app.zip` containing `Aether.app`). Both macOS distributions must include Intel and Apple Silicon architectures.
 - Attach `SHA256SUMS.txt` for all four distributions and verify uploaded sizes and digests. Do not silently omit a required distribution or substitute test/older builds; resolve build failures before publication unless the user explicitly changes the release scope. Keep all binaries and installers in release attachments, outside Git.
 - The workflow guide does not authorize a commit, push, or release; follow the user's latest instruction and the authorization rules above.

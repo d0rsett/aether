@@ -41,11 +41,9 @@ Compatibility is incremental: Aether supports portable JSON Canvas boards, but d
 
 ![English template picker](docs/screenshots/en/templates.png)
 
-Screenshots use synthetic notes and the actual English interface. The [Russian edition](README.ru.md) has Russian interface and note screenshots.
-
 ![Graphite appearance settings](docs/screenshots/en/appearance.png)
 
-The [Constellation logo and frosted glass icon](docs/branding.md) reflect the same idea: thoughts connected in a workspace you own. Blur stays inside the icon.
+[Aether's visual identity](docs/branding.md) uses the Constellation mark and a graphite palette.
 
 ## Run and build
 

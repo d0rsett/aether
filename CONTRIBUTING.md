@@ -31,6 +31,10 @@ Run relevant [native tests](docs/native-testing.md) for desktop integration and 
 
 Use `npm run format` for frontend, documentation and scripts, and Cargo fmt for Rust. Prefer focused regression tests for meaningful behavior; do not add tests that merely mirror cosmetic implementation details.
 
+## Documentation
+
+Write product documentation as a lasting reference for behavior and usage. Omit conversational replies, prompt constraints and narratives about how screenshots or assets were produced. Keep capture procedures and privacy requirements in testing/contributor guides. Update English and Russian editions together. Release notes contain changes, downloads, checksum guidance and links to CI; local test totals and verification reports belong in commits, CI logs or engineering reports.
+
 ## Review and publication
 
 Explain the user-visible result, checks actually performed and remaining limits. Review the complete diff and staged content; stage only related work. Do not include local vaults, profiles, caches, databases, generated binaries, credentials or private paths. `npm run repo:check` helps with repository hygiene but does not replace review.
@@ -38,6 +42,8 @@ Explain the user-visible result, checks actually performed and remaining limits.
 Before committing, pushing, or preparing a release, read [Git workflow](docs/git-workflow.md). Use English Conventional Commits, for example `fix(editor): preserve selection during formatting`. Inspect the branch, upstream, remote, staged diff and outgoing commits; do not force-push or rewrite shared history without explicit authorization. Scale the body to the change and include actual validation and material limitations.
 
 ## Builds and releases
+
+Releases are made only from `main`: the final commit must be pushed to `origin/main`, and release builds and the tag must use its full SHA. See [Git workflow](docs/git-workflow.md).
 
 Build without the `e2e` feature for ordinary use. Never terminate a user's running application to overwrite a locked executable; use a separate Cargo target directory. Publish installers/binaries as release attachments, with Windows/WebView2 requirements, signing status and checksums. Do not commit them. Signing, automatic publishing and updating are not configured; no project license has been selected.
 

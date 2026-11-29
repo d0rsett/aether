@@ -8,7 +8,7 @@ Aether's Constellation mark represents connected notes: a central thought, nearb
 
 The default workspace uses graphite in both light and dark mode. The base brand color is `#454752`; dark surfaces use lighter graphite accents for contrast. Custom palettes remain available. **Restore default palette** in Settings → Appearance returns to graphite. Code colors follow the graphite preset when **Match appearance** is selected with the default workspace.
 
-The title bar uses the flat mark from `src/components/BrandMark.tsx`, colored by the current theme. The desktop and browser icon uses `src-tauri/icons/icon.svg`: a glass tile with a sharp foreground mark and a soft white background graph. Transparency, blur, highlights and a dark backing are contained in the icon; the application does not blur the user's desktop behind it.
+The title bar uses the monochrome Constellation mark from `src/components/BrandMark.tsx`, colored by the current theme. The desktop and browser icon is defined in `src-tauri/icons/icon.svg`; PNG, ICO and ICNS assets share the same mark.
 
 Windows uses the same ICO for the application, NSIS installer, and uninstaller. A post-install hook notifies Windows Shell that the executable icon changed, including when an upgrade keeps the same path. It does not delete the shared icon cache, restart Explorer, or override shortcut creation preferences.
 

@@ -79,7 +79,7 @@ Ordinary notes stay smaller than highly connected hubs. Collision spacing reserv
 
 Open Settings from the gear at the bottom of the ribbon, the command palette, or Ctrl+, (Cmd+, on macOS). The modal groups language under General, theme under Appearance, and line numbers, line wrapping and formatting-toolbar visibility under Editor. Changes apply immediately and retain existing preference keys. Escape closes the window and returns focus to the previous control.
 
-In Appearance, choose Light, Dark, or Follow system. Follow system updates when the operating system changes its color scheme. Graphite is the default palette in both themes; **Restore default palette** returns to it without replacing editor buffers. Existing custom colors remain selected until you change or reset them. The flat Constellation logo follows theme colors; the [frosted desktop icon](branding.md) contains its own blurred background graph.
+In Appearance, choose Light, Dark, or Follow system. Follow system updates when the operating system changes its color scheme. Graphite is the default palette in both themes; **Restore default palette** returns to it without replacing editor buffers. Existing custom colors remain selected until you change or reset them. The Constellation logo follows theme colors; [visual identity](branding.md) describes the application icons and palette.
 
 ![Graphite appearance settings](screenshots/en/appearance.png)
 

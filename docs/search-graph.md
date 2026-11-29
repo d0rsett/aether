@@ -1,8 +1,8 @@
-# Search queries and graph verification
+# Search and graph
 
 [Русский](search-graph.ru.md) · [Interface](interface.md)
 
-This describes the current working-tree changes after Aether 1.2.3, checked on Windows on 2026-11-29. It does not claim full compatibility with Obsidian's query language.
+Search combines indexed text queries with conditions over Markdown source. The graph visualizes links between indexed notes. The query language supports the operators below and does not reproduce every Obsidian search feature.
 
 ## Vault search
 
@@ -45,8 +45,8 @@ Local microbenchmark, 1000 pointer queries on synthetic coordinates; index const
 | 10000 | 70.58 ms                | 0.33 ms         | 1.25 ms           |
 | 50000 | 327.36 ms               | 0.71 ms         | 4.66 ms           |
 
-These are local pointer-picking measurements with matching-result checks, not a whole-graph FPS guarantee. Physics still runs on the interface thread. The existing 10000-node simulation test verifies finite coordinates; native testing verifies navigation/filtering for 3000 connected notes. Very large graph physics and off-thread simulation remain separate work.
+These are local pointer-picking measurements with matching-result checks, not a whole-graph FPS guarantee. Physics still runs on the interface thread. The existing 10000-node simulation test verifies finite coordinates; native testing verifies navigation/filtering for 3000 connected notes. Large graph responsiveness depends on the simulation workload and hardware.
 
 ## Verification
 
-Passed: 241 frontend tests, 70 Rust core tests, strict host Clippy, production/test builds, and six isolated native scenarios: advanced search, existing file/search workflows, graph navigation, graph tabs, persistence/restart, and the 3000-note graph. Migration tests preserve original BOM/CRLF note bytes. Picking tests compare against the old brute-force algorithm over 10000 nodes and varying zoom tolerances. Personal vaults were not used.
+Regression coverage includes query parsing, index migration, source-preserving search, pagination and stale responses. Graph scenarios cover navigation, tabs, persistence and restart; spatial picking is compared with brute-force selection across varied coordinates and zoom tolerances. See [native testing](native-testing.md) for isolated application scenarios.
