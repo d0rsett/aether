@@ -20,11 +20,13 @@ afterEach(() => {
 it("folds heading sections and nested list items without hiding the next peer", () => {
   const source =
     "# First\nBody\n## Child\nText\n# Next\n- Parent\n  - Child\n- Peer";
-  const state = EditorState.create({
+  let state = EditorState.create({
     doc: source,
     extensions: [markdown(), noteFolding],
   });
   expect(ensureSyntaxTree(state, source.length, 5000)).not.toBeNull();
+  // ensureSyntaxTree advances the parse context; a transaction installs it in state.
+  state = state.update({}).state;
   expect(foldable(state, 0, 7)).toEqual({
     from: 7,
     to: source.indexOf("# Next") - 1,
