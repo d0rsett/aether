@@ -12,7 +12,7 @@ React owns the workspace reducer, tab/session/draft state and UI. CodeMirror 6 o
 
 `useWorkspace` coordinates shared state and serializes workspace commands. `workspaceRenames` owns frontend rename/move/undo orchestration and reconciles returned files through the workspace reducer. `useWorkspacePersistence` owns recovery-draft timers, recent-file persistence and window-close subscriptions. Both read the latest workspace snapshot rather than captured buffers. `CanvasDocument` assembles the board's file actions and note editors using the same shared editor registry as document panes. File validation and transactions remain in Rust.
 
-Tauri commands in `src-tauri/src/lib.rs` validate the active vault, coordinate blocking work, show native dialogs, maintain index/watch lifecycle and emit `knowledge:changed`. The independent `aether-core` crate has no Tauri dependency: it implements scoped paths, files, settings, Markdown parsing, link resolution, attachments, indexing, watching and rename transactions. It has its own Cargo workspace and lockfile.
+Tauri commands in `src-tauri/src/lib.rs` validate the active vault, coordinate blocking work, show native dialogs, maintain index/watch lifecycle and emit `knowledge:changed`. The independent `aether-core` crate has no Tauri dependency: it implements scoped paths, files, settings, Markdown parsing, link resolution, attachments, indexing, watching and rename transactions. It has its own Cargo workspace and lockfile. Its package version follows the application release version; `npm run repo:check` checks both manifests and lockfiles.
 
 ## Frontend modules
 

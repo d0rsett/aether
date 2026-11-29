@@ -14,6 +14,43 @@ const files = [
   ),
 ];
 const problems = [];
+const textFile = (file) => readFileSync(resolve(root, file), "utf8");
+const manifestVersion = (file) =>
+  textFile(file).match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+const lockedVersion = (file, name) =>
+  textFile(file).match(
+    new RegExp('name = "' + name + '"\\r?\\nversion = "([^"]+)"'),
+  )?.[1];
+const packageVersion = JSON.parse(textFile("package.json")).version;
+const packageLock = JSON.parse(textFile("package-lock.json"));
+const versions = [
+  ["package-lock.json", packageLock.version],
+  ["package-lock.json packages root", packageLock.packages?.[""]?.version],
+  [
+    "src-tauri/tauri.conf.json",
+    JSON.parse(textFile("src-tauri/tauri.conf.json")).version,
+  ],
+  ["src-tauri/Cargo.toml", manifestVersion("src-tauri/Cargo.toml")],
+  [
+    "aether-core/Cargo.toml",
+    manifestVersion("src-tauri/crates/aether-core/Cargo.toml"),
+  ],
+  ["host Cargo.lock aether", lockedVersion("src-tauri/Cargo.lock", "aether")],
+  [
+    "host Cargo.lock aether-core",
+    lockedVersion("src-tauri/Cargo.lock", "aether-core"),
+  ],
+  [
+    "core Cargo.lock aether-core",
+    lockedVersion("src-tauri/crates/aether-core/Cargo.lock", "aether-core"),
+  ],
+];
+for (const [file, version] of versions)
+  if (version !== packageVersion)
+    problems.push(
+      file + ": expected version " + packageVersion + ", found " + version,
+    );
+
 for (const file of split(
   git("ls-files", "-z", "--cached", "--ignored", "--exclude-standard"),
 )) {

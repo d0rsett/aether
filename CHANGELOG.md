@@ -2,6 +2,15 @@
 
 [Русский](CHANGELOG.ru.md) · [README](README.md)
 
+## 1.3.0 - 2026-11-30
+
+- Add quoted phrases, Boolean groups, exclusions, path/file/tag/property conditions, line/block/section scopes, task queries and bounded regular expressions to vault search. Migrate the disposable index without rewriting notes.
+- Reset search pagination on vault/index changes, clear unrelated results after query errors and show matching-line excerpts for advanced queries.
+- Speed up graph pointer picking with a spatial index and yield during initial layout preparation.
+- Preserve exact large YAML integers during template merging, validate unfinished/oversized metadata and support .markdown template files and titles.
+- Ignore stale template and anchor-navigation results after context changes, and preserve newer drafts while close confirmation is pending.
+- Align line numbers with editor text and synchronize the application and aether-core release versions.
+
 ## 1.2.3 - 2026-11-29
 
 - Split workspace, canvas, graph, settings, properties, editor configuration and reading rendering into focused modules while preserving portable vault files and recovery drafts.
