@@ -2,11 +2,55 @@
 
 [Русский](architecture.ru.md) · [README](../README.md)
 
+## Windows cloud files
+
+Vault operations allow verified CLOUD-family reparse tags. The tag is read from the entry itself without following it; junctions, symlinks and unknown reparse tags remain rejected. Atomic writes stage a normal file and use MoveFileExW without tempfile persist resetting cloud attributes. Short sharing/access locks receive bounded retries with revision checks before each repeated replacement.
+
 ## Layers
 
 React owns the workspace reducer, tab/session/draft state and UI. CodeMirror 6 owns source editing and Live Preview decorations/widgets. Reading mode renders the current buffer. `src/services/api.ts` is the typed IPC contract; the frontend does not receive a general filesystem or shell API.
 
+`useWorkspace` coordinates shared state and serializes workspace commands. `workspaceRenames` owns frontend rename/move/undo orchestration and reconciles returned files through the workspace reducer. `useWorkspacePersistence` owns recovery-draft timers, recent-file persistence and window-close subscriptions. Both read the latest workspace snapshot rather than captured buffers. `CanvasDocument` assembles the board's file actions and note editors using the same shared editor registry as document panes. File validation and transactions remain in Rust.
+
 Tauri commands in `src-tauri/src/lib.rs` validate the active vault, coordinate blocking work, show native dialogs, maintain index/watch lifecycle and emit `knowledge:changed`. The independent `aether-core` crate has no Tauri dependency: it implements scoped paths, files, settings, Markdown parsing, link resolution, attachments, indexing, watching and rename transactions. It has its own Cargo workspace and lockfile.
+
+## Frontend modules
+
+`App` assembles the window and connects controllers. `WorkspaceLayout` owns root layout attributes; `WorkspaceMain` assembles tabs, graph and document areas. `DocumentPanels` retains vault/path/slot keys and stable editor mounts. Appearance, keyboard handling, command catalogs, pane layout and document commands have separate hooks.
+
+`useWorkspace` owns the shared reducer and operation gate. Vault restoration/switching, navigation, file commands, rename commands and recovery persistence are separated by responsibility, using the current snapshot for asynchronous work. Canvas separates portable data validation, geometry, gestures, clipboard, cards, connections and controls. Graph rendering and controls live beside the existing layout/simulation modules. Settings sections reuse the same dialog and select controls. Property drafts remain shared across their row/list/type editors. Reading lifecycle is separate from render nodes and local images; editor configuration and context menus are separate from CodeMirror lifecycle.
+
+```text
+src/
+  app/                 App, WorkspaceLayout, WorkspaceMain, DocumentPanels, CanvasDocument
+    useAppearance.ts
+    useAppCommands.ts
+    useAppShortcuts.ts
+    useDocumentCommands.ts
+    useTabLayout.ts
+    useWorkspace.ts
+    useVaultSession.ts
+    useWorkspacePersistence.ts
+    workspaceNavigation.ts
+    workspaceFiles.ts
+    workspaceRenames.ts
+    workspaceTypes.ts
+  workspace/           model, groups, storage, preferences, shortcuts
+  canvas/              CanvasBoard, CanvasCard, CanvasConnections, CanvasToolbar
+                       model, geometry, gestures, clipboard, history, interaction
+  graph/               KnowledgeGraph, GraphControls, GraphAccessibleNodes
+                       model, simulation, canvas, labels, communities
+  components/
+    settings/          SettingsDialog, section components, SettingsControls, types
+    properties/        InlineProperties, PropertyRow, PropertyList, PropertyTypePicker
+  editor/              MarkdownEditor, configuration, contextMenu, sharedViews, extensions
+  reading/             ReadingView, renderNode, LocalImage, types, media and embeds
+  explorer/
+  search/
+  services/            api and shared loaders/resolvers
+  i18n/
+  styles/
+```
 
 ## Sources of truth
 
@@ -48,7 +92,7 @@ The Aether rename changes product/title/package/binary names. The stable identif
 
 ## Limits and validation
 
-No interprocess lock, adversarial filesystem-race hardening, plugin runtime, encryption, sync or automatic updater is implemented. Symlinks/reparse paths are rejected by supported operations, but path validation does not claim descriptor-relative TOCTOU protection. Filesystem durability also depends on the OS/storage; local drafts are not backups.
+No interprocess lock, adversarial filesystem-race hardening, plugin runtime, encryption, sync or automatic updater is implemented. Symlinks and unrecognized reparse paths are rejected by supported operations, but path validation does not claim descriptor-relative TOCTOU protection. Filesystem durability also depends on the OS/storage; local drafts are not backups.
 
 Vitest checks state/editor/components and mock IPC orchestration. Rust tests use real temporary files for revisions, traversal, links, transactions/recovery/trash. Windows native E2E uses real Tauri IPC through isolated hidden WebView2/CDP; it is not a performance or native window-drag benchmark. The ordinary release is built separately without the test feature.
 

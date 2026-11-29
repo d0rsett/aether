@@ -29,7 +29,7 @@ export function GroupDocumentToolbar({
         {breadcrumb}
       </span>
       <div className="document-actions">
-        {dirty(tab) && (
+        {!canvas && dirty(tab) && (
           <button
             className="icon-button note-save"
             aria-label={t("Сохранить")}

@@ -72,9 +72,7 @@ export function useContextMenu(onError?: (message: string) => void) {
       left: Math.max(8, Math.min(menu.x, innerWidth - rect.width - 8)),
       top: Math.max(8, Math.min(menu.y, innerHeight - rect.height - 8)),
     });
-    panel.current
-      .querySelector<HTMLButtonElement>("button:not(:disabled)")
-      ?.focus({ preventScroll: true });
+    panel.current.focus({ preventScroll: true });
   }, [menu]);
   useEffect(() => {
     if (!menu) return;
@@ -112,6 +110,7 @@ export function useContextMenu(onError?: (message: string) => void) {
             className="popover-panel"
             ref={panel}
             role="menu"
+            tabIndex={-1}
             aria-label={t(menu.label)}
             onContextMenu={(event) => event.preventDefault()}
             onKeyDown={(event) => {
@@ -138,10 +137,14 @@ export function useContextMenu(onError?: (message: string) => void) {
                   ? 0
                   : event.key === "End"
                     ? buttons.length - 1
-                    : (current +
-                        (event.key === "ArrowDown" ? 1 : -1) +
-                        buttons.length) %
-                      buttons.length;
+                    : current < 0
+                      ? event.key === "ArrowDown"
+                        ? 0
+                        : buttons.length - 1
+                      : (current +
+                          (event.key === "ArrowDown" ? 1 : -1) +
+                          buttons.length) %
+                        buttons.length;
               buttons[next].focus();
             }}
           >

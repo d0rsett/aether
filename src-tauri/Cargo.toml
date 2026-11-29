@@ -1,6 +1,6 @@
 [package]
 name = "aether"
-version = "1.2.2"
+version = "1.2.3"
 description = "Local-first Markdown workspace"
 edition = "2021"
 rust-version = "1.90"

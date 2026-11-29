@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { LocalMedia } from "../reading/LocalMedia";
 import { NoteEmbed } from "../reading/NoteEmbed";
-import { LocalImage, type RenderContext } from "../reading/ReadingView";
+import { LocalImage } from "../reading/LocalImage";
+import type { RenderContext } from "../reading/types";
 import {
   canvasFilePath,
   canvasFileTarget,

@@ -42,11 +42,42 @@
   color: var(--accent);
 }
 
+/* SVG focus outlines surround the entire connection bounding box. */
+.canvas-edge:focus {
+  outline: none;
+}
+
+.canvas-edge:focus-visible .canvas-edge-line {
+  stroke-width: 3px;
+}
+
 .canvas-edge text {
   fill: var(--text);
   stroke: var(--base);
   stroke-width: 4px;
   paint-order: stroke;
+  pointer-events: all;
+  cursor: text;
+}
+
+.canvas-edge-label-box {
+  overflow: visible;
+  pointer-events: auto;
+}
+
+.canvas-edge-label-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  cursor: text;
+  user-select: text;
 }
 
 .canvas-card {
@@ -380,4 +411,38 @@
 .canvas-link-card span {
   display: block;
   margin-bottom: 8px;
+}
+
+.canvas-edge-label-display {
+  width: 100%;
+  height: 100%;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--base);
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  cursor: text;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.canvas-edge-label-display:hover,
+.canvas-edge-label-display:focus-visible {
+  border-color: var(--accent);
+}
+
+.canvas-arrow-toggle {
+  color: var(--muted);
+}
+.canvas-arrow-toggle[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--selected);
+}
+.canvas-control-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--border);
 }

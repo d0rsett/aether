@@ -118,7 +118,7 @@ fn inventory(v: &Vault, folder: &str) -> Result<BTreeMap<String, String>> {
     for entry in walkdir::WalkDir::new(&root).follow_links(false) {
         let entry = entry.map_err(|e| Error::Io(e.to_string()))?;
         let metadata = fs::symlink_metadata(entry.path())?;
-        if is_link(&metadata) {
+        if is_link(entry.path(), &metadata) {
             return Err(Error::InvalidPath(
                 "Папка содержит символическую ссылку/reparse point.".into(),
             ));
@@ -249,7 +249,9 @@ fn catalog(vault: &Vault) -> Result<BTreeMap<String, String>> {
         .filter_entry(|entry| {
             entry.depth() == 0
                 || (entry.file_name() != ".aether"
-                    && entry.metadata().map_or(true, |m| !is_link(&m)))
+                    && entry
+                        .metadata()
+                        .map_or(true, |m| !is_link(entry.path(), &m)))
         })
     {
         let entry = entry.map_err(|e| Error::Io(e.to_string()))?;
@@ -966,7 +968,7 @@ impl Plan {
 
 fn safe(path: &std::path::Path) -> Result<()> {
     let m = fs::symlink_metadata(path)?;
-    if is_link(&m) {
+    if is_link(path, &m) {
         return Err(failure("Журнал содержит ссылку/reparse point."));
     }
     Ok(())
@@ -1327,18 +1329,16 @@ pub fn undo(v: &Vault, id: &str, recover: bool) -> Result<Applied> {
                 content: String::new(),
                 revision: String::new(),
             }
-        } else {
-            if canvas_path(&m.from) {
-                v.read_canvas(&m.from)?
-            } else if m.asset {
-                Note {
-                    path: m.from.clone(),
-                    content: String::new(),
-                    revision: v.asset_revision(&m.from)?,
-                }
-            } else {
-                v.read_note(&m.from)?
+        } else if canvas_path(&m.from) {
+            v.read_canvas(&m.from)?
+        } else if m.asset {
+            Note {
+                path: m.from.clone(),
+                content: String::new(),
+                revision: v.asset_revision(&m.from)?,
             }
+        } else {
+            v.read_note(&m.from)?
         },
         directory: m.directory,
     })

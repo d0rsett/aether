@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   cleanup,
+  waitFor,
   createEvent,
   fireEvent,
   render,
@@ -10,7 +11,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { api } from "../src/services/api";
 import { canvasFileDragType } from "../src/services/canvasFiles";
 import { NotePreviews } from "../src/services/notePreviews";
-import { CanvasBoard } from "../src/components/CanvasBoard";
+import { CanvasBoard } from "../src/canvas/CanvasBoard";
 
 afterEach(() => {
   cleanup();
@@ -82,15 +83,18 @@ it("adds and edits cards, then saves their connection in JSON Canvas form", () =
     screen.getByRole("button", { name: "Начать связь · Справа" }),
   );
   fireEvent.click(screen.getByText("Second"));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Изменить подпись связи" }),
+  );
   fireEvent.change(screen.getByRole("textbox", { name: "Подпись связи" }), {
     target: { value: "Next" },
   });
-  fireEvent.change(
-    screen.getByRole("combobox", { name: "Направление связи" }),
-    {
-      target: { value: "both" },
-    },
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Начало связи" }));
+  expect(
+    screen
+      .getByRole("button", { name: "Конец связи" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
   const saved = JSON.parse(change.mock.lastCall![0]);
   expect(saved.nodes.map((card: { text: string }) => card.text)).toEqual([
     "First",
@@ -103,7 +107,6 @@ it("adds and edits cards, then saves their connection in JSON Canvas form", () =
       toNode: saved.nodes[1].id,
       label: "Next",
       fromEnd: "arrow",
-      toEnd: "arrow",
     }),
   ]);
   cleanup();
@@ -111,6 +114,91 @@ it("adds and edits cards, then saves their connection in JSON Canvas form", () =
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   fireEvent.click(screen.getByRole("button", { name: "Удалить связь" }));
   expect(JSON.parse(change.mock.lastCall![0]).edges).toEqual([]);
+});
+
+it("edits connection labels on the line, accepts spaces and undoes a complete label edit", () => {
+  const initial = {
+    nodes: [
+      {
+        id: "a",
+        type: "text",
+        text: "First",
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 80,
+      },
+      {
+        id: "b",
+        type: "text",
+        text: "Second",
+        x: 300,
+        y: 0,
+        width: 100,
+        height: 80,
+      },
+    ],
+    edges: [{ id: "link", fromNode: "a", toNode: "b" }],
+  };
+  const change = vi.fn<(content: string) => void>();
+  function Board() {
+    const [content, setContent] = useState(JSON.stringify(initial));
+    return (
+      <CanvasBoard
+        content={content}
+        onChange={(next) => {
+          change(next);
+          setContent(next);
+        }}
+      />
+    );
+  }
+  render(<Board />);
+  fireEvent.click(screen.getByRole("button", { name: "Связь" }));
+  expect(screen.queryByRole("textbox", { name: "Подпись связи" })).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Изменить подпись связи" }),
+  );
+  const label = screen.getByRole("textbox", { name: "Подпись связи" });
+  expect(label.closest("foreignObject")).not.toBeNull();
+  expect(label.closest(".canvas-controls")).toBeNull();
+  const space = createEvent.keyDown(label, {
+    key: " ",
+    bubbles: true,
+    cancelable: true,
+  });
+  fireEvent(label, space);
+  expect(space.defaultPrevented).toBe(false);
+  fireEvent.change(label, { target: { value: "New" } });
+  fireEvent.change(label, { target: { value: "New connection" } });
+  fireEvent.blur(label);
+  expect(screen.queryByRole("textbox", { name: "Подпись связи" })).toBeNull();
+  expect(JSON.parse(change.mock.lastCall![0]).edges[0].label).toBe(
+    "New connection",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Отменить" }));
+  expect(JSON.parse(change.mock.lastCall![0])).toEqual(initial);
+  fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+  expect(JSON.parse(change.mock.lastCall![0]).edges[0].label).toBe(
+    "New connection",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "New connection" }));
+  fireEvent.click(screen.getByRole("button", { name: "Начало связи" }));
+  expect(JSON.parse(change.mock.lastCall![0]).edges[0]).toMatchObject({
+    fromEnd: "arrow",
+    label: "New connection",
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Конец связи" }));
+  expect(JSON.parse(change.mock.lastCall![0]).edges[0]).toMatchObject({
+    fromEnd: "arrow",
+    toEnd: "none",
+  });
+  const connection = screen.getByRole("button", { name: "New connection" });
+  fireEvent.keyDown(connection, { key: "F2" });
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Подпись связи" }), {
+    key: "Enter",
+  });
+  expect(screen.queryByRole("textbox", { name: "Подпись связи" })).toBeNull();
 });
 
 it("keeps the world position under the pointer fixed when zooming", () => {
@@ -434,4 +522,24 @@ it("copies a framed selection and remaps the connection endpoints on paste", () 
     label: "Together",
   });
   expect(pasted.edges[1].id).not.toBe("e");
+});
+
+it("opens canvas actions with the context menu and invokes manual save and reload", async () => {
+  const save = vi.fn(),
+    reload = vi.fn();
+  render(
+    <CanvasBoard
+      content="{}"
+      onChange={vi.fn()}
+      onSave={save}
+      onReload={reload}
+    />,
+  );
+  const canvas = screen.getByLabelText("Полотно доски");
+  fireEvent.contextMenu(canvas, { clientX: 100, clientY: 120 });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Сохранить" }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  fireEvent.contextMenu(canvas, { clientX: 100, clientY: 120 });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Перечитать" }));
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce());
 });

@@ -12,7 +12,7 @@ pub fn matches(v: &Vault, target: &str) -> Result<Vec<String>> {
             entry.depth() == 0
                 || (!entry.file_name().to_string_lossy().starts_with('.')
                     && !std::fs::symlink_metadata(entry.path())
-                        .is_ok_and(|metadata| crate::vault::is_link(&metadata)))
+                        .is_ok_and(|metadata| crate::vault::is_link(entry.path(), &metadata)))
         })
     {
         let entry = entry.map_err(|error| Error::Io(error.to_string()))?;

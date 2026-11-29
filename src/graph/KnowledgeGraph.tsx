@@ -1,6 +1,7 @@
+import { GraphControls } from "./GraphControls";
+import { GraphAccessibleNodes } from "./GraphAccessibleNodes";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import {
-  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -8,17 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Search,
-  RotateCcw,
-  ChevronRight,
-  Settings2,
-  X,
-  Maximize,
-  Plus,
-  Minus,
-} from "lucide-react";
-import { useContextMenu } from "./ContextMenu";
+import { Settings2, Maximize, Plus, Minus } from "lucide-react";
+import { useContextMenu } from "../components/ContextMenu";
 import { readGraphView, writeGraphView } from "../workspace/graphStorage";
 import { api, errorMessage } from "../services/api";
 import { t, useLocale } from "../i18n";
@@ -31,7 +23,7 @@ import {
   filterGraph,
   type GraphNode,
   type GraphEdge,
-} from "../graph/model";
+} from "./model";
 import "../styles/graph.css";
 import {
   layoutGraphLabels,
@@ -39,10 +31,10 @@ import {
   graphLabelOpacity,
   GRAPH_LABEL_LINE_HEIGHT,
   type GraphLabel,
-} from "../graph/labels";
-import { layoutEdges } from "../graph/communities";
-import { GraphSimulation } from "../graph/simulation";
-import { paintGraph } from "../graph/canvas";
+} from "./labels";
+import { layoutEdges } from "./communities";
+import { GraphSimulation } from "./simulation";
+import { paintGraph } from "./canvas";
 
 export function KnowledgeGraph({
   vaultId,
@@ -816,195 +808,29 @@ export function KnowledgeGraph({
           </div>
         )}
         {settings && (
-          <aside className="graph-settings" aria-label={t("Настройки графа")}>
-            <div className="graph-settings-heading">
-              <Settings2 size={15} />
-              <span>{t("Настройки графа")}</span>
-              <button
-                className="icon-button"
-                aria-label={t("Сбросить настройки и раскладку")}
-                data-tooltip={t("Сбросить настройки и раскладку")}
-                onClick={resetSettings}
-              >
-                <RotateCcw size={15} />
-              </button>
-              <button
-                className="icon-button"
-                aria-label={t("Скрыть настройки графа")}
-                data-tooltip={t("Скрыть настройки графа")}
-                onClick={() => {
-                  setSettings(false);
-                  document
-                    .querySelector<HTMLButtonElement>(
-                      ".graph-header-actions button",
-                    )
-                    ?.focus();
-                }}
-              >
-                <X size={15} />
-              </button>
-            </div>
-            <details open>
-              <summary>
-                <ChevronRight size={14} />
-                {t("Фильтры")}
-              </summary>
-              <div className="note-search-field graph-search-field">
-                <Search size={15} />
-                <input
-                  aria-label={t("Поиск заметок")}
-                  placeholder={t("Поиск заметок")}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                {query && (
-                  <button
-                    className="icon-button"
-                    aria-label={t("Очистить поиск")}
-                    onClick={() => setQuery("")}
-                  >
-                    <X size={13} />
-                  </button>
-                )}
-              </div>
-              <label>
-                {t("Локальный граф")}
-                <input
-                  type="checkbox"
-                  checked={local}
-                  disabled={!active && !root}
-                  onChange={(e) => {
-                    setLocal(e.target.checked);
-                    if (e.target.checked && !root) setRoot(active ?? null);
-                  }}
-                />
-              </label>
-              {local && (
-                <p className="graph-local-root" title={root ?? active}>
-                  {root ?? active}
-                </p>
-              )}
-              {local && (
-                <label>
-                  {t("Глубина")}
-                  <input
-                    aria-label={t("Глубина")}
-                    type="range"
-                    min={1}
-                    max={5}
-                    value={depth}
-                    onChange={(e) => setDepth(Number(e.target.value))}
-                  />
-                  <output>{depth}</output>
-                </label>
-              )}
-              <label>
-                {t("Заметки без связей")}
-                <input
-                  type="checkbox"
-                  checked={orphans}
-                  onChange={(e) => setOrphans(e.target.checked)}
-                />
-              </label>
-            </details>
-            <details open>
-              <summary>
-                <ChevronRight size={14} />
-                {t("Отображение")}
-              </summary>
-              <label>
-                {t("Названия заметок")}
-                <input
-                  type="checkbox"
-                  checked={labels}
-                  onChange={(e) => setLabels(e.target.checked)}
-                />
-              </label>
-              {[
-                { label: "Размер узлов", value: size, set: setSize },
-                {
-                  label: "Толщина связей",
-                  value: thickness,
-                  set: setThickness,
-                },
-              ].map((item) => (
-                <label key={item.label}>
-                  {t(item.label)}
-                  <input
-                    aria-label={t(item.label)}
-                    type="range"
-                    min={0.5}
-                    max={3}
-                    step={0.1}
-                    value={item.value}
-                    onChange={(e) => item.set(Number(e.target.value))}
-                  />
-                  <output>{item.value.toFixed(1)}</output>
-                </label>
-              ))}
-            </details>
-            <details>
-              <summary>
-                <ChevronRight size={14} />
-                {t("Силы")}
-              </summary>
-              {(
-                [
-                  {
-                    key: "center",
-                    label: "Сила центра",
-                    min: 0,
-                    max: 2,
-                    step: 0.05,
-                  },
-                  {
-                    key: "repel",
-                    label: "Отталкивание",
-                    min: 0,
-                    max: 3,
-                    step: 0.05,
-                  },
-                  {
-                    key: "strength",
-                    label: "Притяжение связей",
-                    min: 0,
-                    max: 2,
-                    step: 0.05,
-                  },
-                  {
-                    key: "distance",
-                    label: "Длина связей",
-                    min: 30,
-                    max: 250,
-                    step: 5,
-                  },
-                ] as const
-              ).map((item) => (
-                <label key={item.key}>
-                  {t(item.label)}
-                  <input
-                    aria-label={t(item.label)}
-                    type="range"
-                    min={item.min}
-                    max={item.max}
-                    step={item.step}
-                    value={forces[item.key]}
-                    onChange={(e) =>
-                      setForces((f) => ({
-                        ...f,
-                        [item.key]: Number(e.target.value),
-                      }))
-                    }
-                  />
-                  <output>
-                    {item.key === "distance"
-                      ? forces[item.key]
-                      : forces[item.key].toFixed(2)}
-                  </output>
-                </label>
-              ))}
-            </details>
-          </aside>
+          <GraphControls
+            query={query}
+            setQuery={setQuery}
+            local={local}
+            setLocal={setLocal}
+            depth={depth}
+            setDepth={setDepth}
+            orphans={orphans}
+            setOrphans={setOrphans}
+            labels={labels}
+            setLabels={setLabels}
+            size={size}
+            setSize={setSize}
+            thickness={thickness}
+            setThickness={setThickness}
+            forces={forces}
+            setForces={setForces}
+            root={root}
+            setRoot={setRoot}
+            active={active}
+            resetSettings={resetSettings}
+            setSettings={setSettings}
+          />
         )}
         <div className="graph-navigation">
           <button
@@ -1042,34 +868,3 @@ export function KnowledgeGraph({
     </section>
   );
 }
-
-const GraphAccessibleNodes = memo(function GraphAccessibleNodes({
-  nodes,
-  onOpen,
-  onFocusNode,
-}: {
-  nodes: GraphNode[];
-  onOpen: (path: string) => void;
-  onFocusNode: (node: GraphNode) => void;
-}) {
-  return (
-    <>
-      {nodes.map((n) => (
-        <g
-          key={n.path}
-          data-node={n.path}
-          role="button"
-          aria-label={n.path}
-          tabIndex={0}
-          onFocus={() => onFocusNode(n)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              onOpen(n.path);
-            }
-          }}
-        />
-      ))}
-    </>
-  );
-});

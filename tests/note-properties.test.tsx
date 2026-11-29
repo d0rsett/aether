@@ -6,7 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { InlineProperties } from "../src/components/InlineProperties";
+import { InlineProperties } from "../src/components/properties/InlineProperties";
 import { api } from "../src/services/api";
 
 beforeEach(() => {

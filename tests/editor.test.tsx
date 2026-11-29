@@ -1,4 +1,5 @@
 import {
+  act,
   render,
   screen,
   cleanup,
@@ -7,7 +8,9 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
-import { undo } from "@codemirror/commands";
+import { undo, redo, isolateHistory } from "@codemirror/commands";
+import { useRef, useState } from "react";
+import type { SharedEditors } from "../src/editor/sharedViews";
 import { MarkdownEditor } from "../src/editor/MarkdownEditor";
 import {
   formatSelection,
@@ -38,6 +41,59 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+it("shares canvas and pane edits, selection mapping and undo history without replacing documents", () => {
+  function Editors() {
+    const [content, setContent] = useState("original");
+    const shared = useRef<SharedEditors>(new Map());
+    return (
+      <>
+        {["pane", "canvas"].map((slot) => (
+          <MarkdownEditor
+            key={slot}
+            vaultId="test"
+            path="Note.md"
+            sharedEditors={shared.current}
+            content={content}
+            onChange={setContent}
+            onSave={() => {}}
+          />
+        ))}
+      </>
+    );
+  }
+  const { container } = render(<Editors />);
+  const [pane, canvas] = [
+    ...container.querySelectorAll<HTMLElement>(".cm-editor"),
+  ].map((node) => EditorView.findFromDOM(node)!);
+  act(() => canvas.dispatch({ selection: { anchor: 4 } }));
+  act(() =>
+    pane.dispatch({
+      changes: { from: 8, insert: " first" },
+      annotations: isolateHistory.of("full"),
+    }),
+  );
+  expect(canvas.state.selection.main.anchor).toBe(4);
+  act(() =>
+    canvas.dispatch({
+      changes: { from: 14, insert: " second" },
+      annotations: isolateHistory.of("full"),
+    }),
+  );
+  expect(pane.state.sliceDoc()).toBe("original first second");
+  act(() => {
+    expect(undo(pane)).toBe(true);
+  });
+  expect(pane.state.sliceDoc()).toBe("original first");
+  expect(canvas.state.sliceDoc()).toBe("original first");
+  act(() => {
+    expect(undo(canvas)).toBe(true);
+  });
+  expect(pane.state.sliceDoc()).toBe("original");
+  act(() => {
+    expect(redo(pane)).toBe(true);
+  });
+  expect(canvas.state.sliceDoc()).toBe("original first");
 });
 it("sizes unwrapped previews from the viewport and clears the bound on wrapping", async () => {
   const props = {

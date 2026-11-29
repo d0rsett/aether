@@ -42,3 +42,19 @@ it("Escape cancels and invalid names do not rename", async () => {
   expect(error).toHaveBeenCalled();
   expect(rename).not.toHaveBeenCalled();
 });
+
+it("restores the actual filename when rename is rejected", async () => {
+  const rename = vi.fn().mockResolvedValue(false);
+  render(
+    <NoteTitle
+      path="Старая.md"
+      disabled={false}
+      rename={rename}
+      onError={vi.fn()}
+    />,
+  );
+  const input = screen.getByRole("textbox", { name: "Название заметки" });
+  await userEvent.clear(input);
+  await userEvent.type(input, "Новая{Enter}");
+  expect((input as HTMLInputElement).value).toBe("Старая");
+});

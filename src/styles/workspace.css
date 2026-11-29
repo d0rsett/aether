@@ -1814,3 +1814,7 @@
   min-height: 0;
   height: 100%;
 }
+
+.context-menu-layer [role="menu"]:focus {
+  outline: none;
+}

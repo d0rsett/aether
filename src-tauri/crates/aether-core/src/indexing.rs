@@ -260,7 +260,7 @@ impl Index {
                     continue;
                 }
             };
-            if is_link(&metadata) || !metadata.is_file() {
+            if is_link(entry.path(), &metadata) || !metadata.is_file() {
                 continue;
             }
             let Ok(relative) = entry.path().strip_prefix(vault.root()) else {

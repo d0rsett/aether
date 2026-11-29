@@ -1,3 +1,4 @@
+import { errorMessage } from "../services/api";
 import { t, useLocale } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { titleOf } from "../workspace/model";
@@ -35,6 +36,9 @@ export function NoteTitle({
     });
     return () => cancelAnimationFrame(frame);
   }, [focusRequest, disabled]);
+  useEffect(() => {
+    setValue(original);
+  }, [original]);
   const commit = () => {
     if (submitting.current || disabled) return;
     const name = value.trim();
@@ -50,9 +54,17 @@ export function NoteTitle({
       name.replace(/\.(md|markdown)$/i, "") +
       extension;
     submitting.current = true;
-    void rename(path, proposed).finally(() => {
-      submitting.current = false;
-    });
+    void rename(path, proposed)
+      .then((success) => {
+        if (success === false) setValue(original);
+      })
+      .catch((error) => {
+        setValue(original);
+        onError(errorMessage(error));
+      })
+      .finally(() => {
+        submitting.current = false;
+      });
   };
   return (
     <div className="note-title">

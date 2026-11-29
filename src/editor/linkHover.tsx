@@ -9,7 +9,7 @@ import { syntaxTree } from "@codemirror/language";
 import { createRoot } from "react-dom/client";
 import { NoteEmbed } from "../reading/NoteEmbed";
 import { api, type RenderNode } from "../services/api";
-import type { RenderContext } from "../reading/ReadingView";
+import type { RenderContext } from "../reading/types";
 export function noteLinkHover(context: RenderContext) {
   let previousDoc: object | undefined;
   let parsed: ReturnType<typeof api.renderMarkdown> | undefined;

@@ -19,7 +19,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { api, errorMessage, type RenderNode } from "../services/api";
-import { renderNode } from "../reading/ReadingView";
+import { renderNode } from "../reading/renderNode";
 import { toggleTask } from "./tasks";
 import type { NotePreviews } from "../services/notePreviews";
 import { parseTable } from "./tables";

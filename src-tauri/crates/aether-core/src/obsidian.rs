@@ -236,7 +236,7 @@ pub fn comments(source: &str) -> Vec<Range<usize>> {
         {
             let mut end = at + 2;
             while end + 1 < source.len()
-                && !(source.as_bytes()[end..].starts_with(b"%%") && !escaped(source, end))
+                && (!source.as_bytes()[end..].starts_with(b"%%") || escaped(source, end))
             {
                 end += 1;
             }

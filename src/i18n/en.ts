@@ -1,5 +1,17 @@
 // Russian source messages are stable translation keys; note content is never translated.
 export const english: Record<string, string> = {
+  "Изменить подпись связи": "Edit connection label",
+  "Добавить подпись": "Add label",
+  "Начало связи": "Connection start",
+  "Конец связи": "Connection end",
+  "Без стрелки": "No arrow",
+  Стрелка: "Arrow",
+  "Во время операции изменился текст заметки. Черновик сохранён; проверьте ссылки и при необходимости сохраните копию.":
+    "The note changed during the operation. Your draft was preserved; check its links and save a copy if needed.",
+  "Сохраните изменения в заметках папки или закройте их, отбросив изменения, перед удалением.":
+    "Save changes to notes in this folder or close them and discard changes before deleting the folder.",
+  "Папка перемещена в корзину. Новые изменения оставлены в открытых черновиках; сохраните их как копии.":
+    "The folder was moved to trash. New changes remain in open drafts; save them as copies.",
   "Двойной щелчок: равная ширина панелей": "Double-click: equal pane widths",
   "Действия панели": "Pane actions",
   "Ширина панелей": "Pane width",

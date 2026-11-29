@@ -22,6 +22,138 @@ import { createHash } from "node:crypto";
 const root = resolve(import.meta.dirname, "../..");
 const executable = resolve(root, "src-tauri/target/e2e/release/aether.exe");
 
+test("canvas labels edit on the connection and persist through undo and restart", async () => {
+  const run = await mkdtemp(join(root, ".build-cache/native-canvas-label-"));
+  const vault = join(run, "Native-MVP"),
+    data = join(run, "data"),
+    profile = join(run, "profile");
+  await mkdir(vault);
+  await mkdir(data);
+  const path = join(vault, "Board.canvas");
+  await writeFile(
+    path,
+    JSON.stringify({
+      nodes: [
+        {
+          id: "a",
+          type: "text",
+          text: "First",
+          x: 20,
+          y: 60,
+          width: 180,
+          height: 100,
+        },
+        {
+          id: "b",
+          type: "text",
+          text: "Second",
+          x: 540,
+          y: 220,
+          width: 180,
+          height: 100,
+        },
+      ],
+      edges: [{ id: "link", fromNode: "a", toNode: "b" }],
+    }),
+  );
+  await writeFile(
+    join(data, "settings.json"),
+    JSON.stringify({ lastVault: vault }),
+  );
+  let app: RunningApp | undefined;
+  try {
+    app = await launch(data, profile, false);
+    let page = app.page;
+    await page.locator('.tree-item[data-tooltip="Board.canvas"]').click();
+    const line = page.locator(".canvas-edge-hit");
+    await line.dblclick();
+    const label = page.getByRole("textbox", { name: "Подпись связи" });
+    await expect(label).toBeFocused();
+    await label.fill("Связь с пробелами");
+    const lineBox = await line.boundingBox(),
+      labelBox = await label.boundingBox();
+    if (!lineBox || !labelBox)
+      throw new Error("Missing canvas connection bounds");
+    expect(
+      Math.abs(labelBox.x + labelBox.width / 2 - lineBox.x - lineBox.width / 2),
+    ).toBeLessThan(3);
+    expect(
+      Math.abs(
+        labelBox.y + labelBox.height / 2 - lineBox.y - lineBox.height / 2,
+      ),
+    ).toBeLessThan(3);
+    await page.screenshot({
+      path: test.info().outputPath("inline-canvas-label.png"),
+    });
+    await label.press("Enter");
+    await expect(page.locator(".canvas-edge")).toBeFocused();
+    expect(
+      JSON.parse(await readFile(path, "utf8")).edges[0].label,
+    ).toBeUndefined();
+    const boardMenu = page.getByLabel("Полотно доски");
+    await boardMenu.click({ button: "right", position: { x: 400, y: 400 } });
+    await page
+      .getByRole("menuitem", { name: "Сохранить", exact: true })
+      .click();
+    await expect
+      .poll(async () => JSON.parse(await readFile(path, "utf8")).edges[0].label)
+      .toBe("Связь с пробелами");
+    await page.locator(".canvas-edge-hit").click();
+    await page.getByLabel("Полотно доски").focus();
+    await page.keyboard.press("Control+z");
+    await expect(
+      page.getByRole("button", { name: "Связь", exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Control+s");
+    await expect
+      .poll(
+        async () =>
+          JSON.parse(await readFile(path, "utf8")).edges[0].label ?? "",
+      )
+      .toBe("");
+    await page.getByLabel("Полотно доски").focus();
+    await page.keyboard.press("Control+y");
+    await expect(
+      page.getByRole("button", { name: "Связь с пробелами", exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Control+s");
+    await expect
+      .poll(async () => JSON.parse(await readFile(path, "utf8")).edges[0].label)
+      .toBe("Связь с пробелами");
+    await expect(page.locator(".banner.error")).toHaveCount(0);
+    await closeNative(
+      app,
+      page.getByRole("button", { name: "Закрыть окно", exact: true }),
+    );
+    app = await launch(data, profile, false);
+    page = app.page;
+    await expect(page.locator(".canvas-edge text")).toHaveText(
+      "Связь с пробелами",
+    );
+    await page
+      .locator(".explorer-scroll")
+      .click({ button: "right", position: { x: 80, y: 200 } });
+    await page
+      .getByRole("menuitem", { name: "Новая доска", exact: true })
+      .click();
+    const filename = page.getByRole("textbox", {
+      name: "Имя файла",
+      exact: true,
+    });
+    await expect(filename).toBeFocused();
+    await filename.fill("Планы");
+    await filename.press("Enter");
+    await expect(
+      page.locator('.tree-item[data-tooltip="Планы.canvas"]'),
+    ).toBeVisible();
+    expect(
+      JSON.parse(await readFile(join(vault, "Планы.canvas"), "utf8")).nodes,
+    ).toEqual([]);
+  } finally {
+    await stop(app);
+  }
+});
+
 test("code blocks match across modes and preserve visible text selection", async () => {
   const run = await mkdtemp(join(root, ".build-cache/native-code-blocks-"));
   const vault = join(run, "Native-MVP"),
@@ -140,32 +272,26 @@ test("workspace preferences apply to links, attachments, shortcuts and startup",
       settings().getByRole("button", { name, exact: true }).click();
     await page.keyboard.press("Control+,");
     await section("Рабочее пространство");
-    await settings()
-      .getByRole("combobox", { name: /^При запуске/ })
-      .selectOption("note");
+    await chooseSetting(settings(), "При запуске", "Выбранная заметка");
     await settings()
       .getByRole("textbox", { name: /^Стартовая заметка/ })
       .fill("B.md");
-    await settings()
-      .getByRole("combobox", { name: /^Открывать ссылки/ })
-      .selectOption("current");
+    await chooseSetting(settings(), "Открывать ссылки", "В текущей вкладке");
     await page.screenshot({
       path: test.info().outputPath("workspace-preferences.png"),
     });
     await section("Редактор");
-    await settings()
-      .getByRole("combobox", { name: /^Режим открытия заметок/ })
-      .selectOption("reading");
+    await chooseSetting(settings(), "Режим открытия заметок", "Режим чтения");
     await section("Вложения");
-    await settings()
-      .getByRole("combobox", { name: /^Папка вложений/ })
-      .selectOption("custom");
+    await chooseSetting(settings(), "Папка вложений", "Своя папка");
     await settings()
       .getByRole("textbox", { name: /^Путь папки вложений/ })
       .fill("Media");
-    await settings()
-      .getByRole("combobox", { name: /^Формат ссылки на вложение/ })
-      .selectOption("markdown");
+    await chooseSetting(
+      settings(),
+      "Формат ссылки на вложение",
+      "Markdown-ссылка",
+    );
     await section("Горячие клавиши");
     const save = settings().getByRole("button", {
       name: "Изменить сочетание: Сохранить",
@@ -258,9 +384,7 @@ test("workspace preferences apply to links, attachments, shortcuts and startup",
       }),
     ).toHaveText("Ctrl S");
     await section("Рабочее пространство");
-    await settings()
-      .getByRole("combobox", { name: /^При запуске/ })
-      .selectOption("recent");
+    await chooseSetting(settings(), "При запуске", "Недавние файлы");
     await page.keyboard.press("Escape");
     await closeNative(
       app,
@@ -343,7 +467,7 @@ test("settings preserve drafts, editor history and preferences", async () => {
     await expect(settings).toBeHidden();
     await expect(editor).toBeFocused();
     await editor.press("Control+,");
-    await settings.getByRole("combobox").selectOption("en");
+    await chooseSetting(settings, "Язык интерфейса", "English");
     await page.keyboard.press("Escape");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     editor = page.getByRole("textbox", { name: "Markdown editor" });
@@ -367,7 +491,9 @@ test("settings preserve drafts, editor history and preferences", async () => {
     page = app.page;
     await page.keyboard.press("Control+,");
     const restored = page.getByRole("dialog", { name: "Settings" });
-    await expect(restored.getByRole("combobox")).toHaveValue("en");
+    await expect(restored.locator(".settings-select-trigger")).toHaveText(
+      "English",
+    );
     await restored
       .getByRole("button", { name: "Appearance", exact: true })
       .click();
@@ -387,7 +513,7 @@ test("settings preserve drafts, editor history and preferences", async () => {
     await restored
       .getByRole("button", { name: "General", exact: true })
       .click();
-    await restored.getByRole("combobox").selectOption("ru");
+    await chooseSetting(restored, "Interface language", "Русский");
     await page.keyboard.press("Escape");
     await expect(
       page.getByRole("textbox", { name: "Markdown-редактор" }),
@@ -2836,6 +2962,14 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
+async function chooseSetting(settings: Locator, label: string, option: string) {
+  const row = settings
+    .locator(".settings-row")
+    .filter({ has: settings.page().getByText(label, { exact: true }) });
+  await row.getByRole("button").click();
+  await settings.getByRole("option", { name: option, exact: true }).click();
+}
+
 async function toggleTheme(page: Page, en = false) {
   const theme = await page.locator("html").getAttribute("data-theme");
   await page.keyboard.press("Control+,");
@@ -4874,12 +5008,27 @@ test("instant new note and inline rename without dialog or input chrome", async 
     const editor = page.getByRole("textbox", { name: "Markdown-редактор" });
     await editor.press("Control+End");
     await editor.pressSequentially("[[Новая заметка 1]]");
+    await editor.press("Control+s");
+    await expect
+      .poll(() => readFile(join(vault, "Связь.md"), "utf8"))
+      .toBe("[[Новая заметка 1]]\n[[Новая заметка 1]]");
     await page
       .getByRole("tab", { name: "Новая заметка 1", exact: true })
       .click();
     await editor.locator(".cm-line").click();
     await editor.pressSequentially("Текст черновика");
     await expect(editor.locator(".cm-line")).toContainText("Текст черновика");
+    await title.fill("Идея");
+    await title.press("Enter");
+    await expect(page.locator(".banner.error")).toContainText(
+      "Сохраните изменения перед переименованием",
+    );
+    expect(await readFile(join(vault, "Новая заметка 1.md"), "utf8")).toBe("");
+    await title.press("Escape");
+    await editor.press("Control+s");
+    await expect
+      .poll(() => readFile(join(vault, "Новая заметка 1.md"), "utf8"))
+      .toBe("Текст черновика");
     await title.fill("Идея");
     await title.press("Enter");
     await expect(
@@ -5256,6 +5405,10 @@ test("instant folders and inline tree file renaming without path dialogs", async
     const editor = page.getByRole("textbox", { name: "Markdown-редактор" });
     await editor.press("Control+End");
     await editor.pressSequentially("!");
+    await editor.press("Control+s");
+    await expect
+      .poll(() => readFile(join(vault, "Связь.md"), "utf8"))
+      .toBe("[[Родитель/Заметка]]\n!");
     await file("Родитель/Заметка.md").click({ button: "right" });
     await page
       .getByRole("menuitem", { name: "Переименовать", exact: true })
@@ -5371,6 +5524,15 @@ test("folder context rename and trash preserve contents and refresh nested tabs"
     const editor = page.getByRole("textbox", { name: "Markdown-редактор" });
     await editor.press("Control+End");
     await editor.pressSequentially("черновик");
+    expect(
+      await readFile(join(vault, "Проект", "Вложено", "Заметка.md"), "utf8"),
+    ).toBe(note);
+    await editor.press("Control+s");
+    await expect
+      .poll(() =>
+        readFile(join(vault, "Проект", "Вложено", "Заметка.md"), "utf8"),
+      )
+      .toBe(note + "черновик");
     await entry("Связь.md").click();
     const rename = async (path: string, name: string) => {
       await entry(path).click({ button: "right" });
@@ -5677,7 +5839,7 @@ test("graph persistence: layout, context navigation, refresh and restart", async
     await expect(b).not.toHaveAttribute("transform", beforeDrag!);
     await writeFile(join(vault, "C.md"), "# C changed\n[[A]]\n");
     await expect(graph.locator(".graph-counts")).toHaveText("3 · 3");
-    await b.click({ button: "right" });
+    await b.locator("circle").click({ button: "right" });
     await page
       .getByRole("menuitem", { name: "Открыть в новой вкладке", exact: true })
       .click();
@@ -5687,7 +5849,7 @@ test("graph persistence: layout, context navigation, refresh and restart", async
     await expect(
       page.getByRole("tab", { name: "Граф связей", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
-    await b.click({ button: "right" });
+    await b.locator("circle").click({ button: "right" });
     await page
       .getByRole("menuitem", {
         name: "Локальный граф этой заметки",
@@ -5741,6 +5903,7 @@ test("graph persistence: layout, context navigation, refresh and restart", async
     ).toBeVisible();
     await graph
       .getByRole("button", { name: "B.md", exact: true })
+      .locator("circle")
       .click({ button: "right" });
     await page
       .getByRole("menuitem", { name: "Открыть заметку", exact: true })

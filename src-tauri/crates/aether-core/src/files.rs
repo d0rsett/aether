@@ -34,33 +34,7 @@ pub(crate) fn file_revision(path: &Path) -> Result<String> {
 
 #[cfg(windows)]
 fn move_file_exclusive(source: &Path, target: &Path) -> std::io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn MoveFileExW(source: *const u16, target: *const u16, flags: u32) -> i32;
-    }
-
-    let wide_path = |path: &Path| -> std::io::Result<Vec<u16>> {
-        let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
-        if wide.contains(&0) {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "File path contains a null character",
-            ));
-        }
-        wide.push(0);
-        Ok(wide)
-    };
-    let source = wide_path(source)?;
-    let target = wide_path(target)?;
-    // No REPLACE_EXISTING or COPY_ALLOWED: fail on collisions and cross-volume moves.
-    // Unlike hard links, native renames are supported by Windows cloud providers.
-    // SAFETY: Both buffers are valid, null-terminated UTF-16 for the whole call.
-    if unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), 0) } == 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(())
+    crate::windows_files::move_file(source, target, false)
 }
 
 #[cfg(not(windows))]
@@ -100,7 +74,7 @@ pub(crate) fn atomic_write_checked(
     let parent = path
         .parent()
         .ok_or_else(|| Error::InvalidPath("Нет родительской папки.".into()))?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    let mut temp = stage_file(parent)?;
     temp.write_all(bytes)?;
     if replace {
         if let Ok(metadata) = fs::metadata(path) {
@@ -108,16 +82,52 @@ pub(crate) fn atomic_write_checked(
         }
     }
     temp.as_file().sync_all()?;
-    persist_staged(temp, path, replace, expected, |temp, path, replace| {
+    persist_staged(temp, path, replace, expected, persist_file)?;
+    #[cfg(unix)]
+    fs::File::open(parent)?.sync_all()?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn stage_file(parent: &Path) -> std::io::Result<tempfile::NamedTempFile> {
+    // Cloud providers may reject clearing TEMPORARY on a newly tracked placeholder.
+    // Use a normal collision-safe staging file and retain TempPath cleanup on failure.
+    tempfile::Builder::new()
+        .prefix(".tmp")
+        .make_in(parent, |path| {
+            fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create_new(true)
+                .open(path)
+        })
+}
+#[cfg(not(windows))]
+fn stage_file(parent: &Path) -> std::io::Result<tempfile::NamedTempFile> {
+    tempfile::NamedTempFile::new_in(parent)
+}
+fn persist_file(
+    temp: tempfile::NamedTempFile,
+    path: &Path,
+    replace: bool,
+) -> std::result::Result<fs::File, tempfile::PersistError> {
+    #[cfg(windows)]
+    {
+        let mut temp = temp;
+        if let Err(error) = crate::windows_files::move_file(temp.path(), path, replace) {
+            return Err(tempfile::PersistError { file: temp, error });
+        }
+        temp.disable_cleanup(true);
+        Ok(temp.into_file())
+    }
+    #[cfg(not(windows))]
+    {
         if replace {
             temp.persist(path)
         } else {
             temp.persist_noclobber(path)
         }
-    })?;
-    #[cfg(unix)]
-    fs::File::open(parent)?.sync_all()?;
-    Ok(())
+    }
 }
 
 fn persist_staged(
@@ -131,7 +141,7 @@ fn persist_staged(
         bool,
     ) -> std::result::Result<fs::File, tempfile::PersistError>,
 ) -> Result<()> {
-    for attempt in 0..=6 {
+    for attempt in 0..=8 {
         if attempt > 0 {
             // A retry must not extend the overwrite window across an external edit.
             if let Some(expected) = expected {
@@ -155,7 +165,7 @@ fn persist_staged(
             Err(error) => {
                 let transient =
                     cfg!(windows) && matches!(error.error.raw_os_error(), Some(5 | 32 | 33));
-                if !transient || attempt == 6 {
+                if !transient || attempt == 8 {
                     return Err(Error::Io(format!(
                         "Не удалось заменить файл {}: {}",
                         path.file_name().unwrap_or_default().to_string_lossy(),
@@ -163,8 +173,10 @@ fn persist_staged(
                     )));
                 }
                 staged = error.file;
-                // Blocking worker only; at most 210 ms, never a WebView/UI-thread wait.
-                std::thread::sleep(std::time::Duration::from_millis(10 * (attempt + 1)));
+                // Bounded provider/antivirus lock retry on a blocking worker, never the UI thread.
+                std::thread::sleep(std::time::Duration::from_millis(
+                    (25_u64 << attempt).min(250),
+                ));
             }
         }
     }
@@ -260,7 +272,7 @@ impl Vault {
             return Err(Error::InvalidPath("Неподдерживаемый тип файла.".into()));
         }
         match fs::symlink_metadata(&path) {
-            Ok(metadata) if is_link(&metadata) || !metadata.is_file() => {
+            Ok(metadata) if is_link(&path, &metadata) || !metadata.is_file() => {
                 return Err(Error::InvalidPath("Укажите обычный файл.".into()));
             }
             Ok(_) => {}
@@ -312,7 +324,7 @@ impl Vault {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                     let metadata = fs::symlink_metadata(directory)?;
-                    if is_link(&metadata) || !metadata.is_dir() {
+                    if is_link(directory, &metadata) || !metadata.is_dir() {
                         return Err(Error::InvalidPath("Небезопасная папка корзины.".into()));
                     }
                 }
@@ -338,6 +350,23 @@ impl Vault {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn staging_files_are_not_marked_temporary_and_failed_creation_keeps_original() -> Result<()> {
+        use std::os::windows::fs::MetadataExt;
+        let root = tempfile::tempdir()?;
+        let staged = stage_file(root.path())?;
+        assert_eq!(staged.as_file().metadata()?.file_attributes() & 0x100, 0);
+        let source = staged.path().to_owned();
+        let target = root.path().join("keep.md");
+        fs::write(&target, "original")?;
+        let failure = persist_file(staged, &target, false).expect_err("must not overwrite");
+        assert_eq!(fs::read_to_string(&target)?, "original");
+        drop(failure);
+        assert!(!source.exists());
+        Ok(())
+    }
 
     #[test]
     fn renames_and_trashes_binary_assets_without_overwriting() -> Result<()> {

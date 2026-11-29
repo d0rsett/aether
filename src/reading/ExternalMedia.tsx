@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { ImageLightbox } from "../components/ImageLightbox";
 import { api, errorMessage } from "../services/api";
-import type { RenderContext } from "./ReadingView";
+import type { RenderContext } from "./types";
 import { LoadedMedia } from "./LocalMedia";
 import "../styles/external-media.css";
 export type ExternalKind = "image" | "audio" | "video" | "pdf";

@@ -273,7 +273,7 @@ export function reconcileGroups(
   if (!current) return next;
   const layout: GroupLayout = { ...current };
   const rename =
-    action?.type === "replace"
+    action?.type === "replace" || action?.type === "reconcileRename"
       ? { from: action.path, to: action.note.path }
       : action?.type === "relocateImage"
         ? { from: action.path, to: action.destination }
@@ -307,7 +307,7 @@ export function reconcileGroups(
       const group = action?.type === "open" ? action.group : undefined;
       layout[group ?? layout.focused].tabs.push(tab.path);
     }
-  if (action?.type === "close") {
+  if (action?.type === "close" || action?.type === "closeIfClean") {
     // Closing selects a neighbour in the same group, never the other editor.
     const focused = layout[layout.focused];
     return finish(next, {

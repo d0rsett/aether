@@ -80,6 +80,33 @@ impl Vault {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn canvas_save_survives_a_short_provider_delete_lock() -> Result<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = tempfile::tempdir()?;
+        let vault = Vault::open(root.path())?;
+        let original = vault.create_canvas("Board.canvas", "{}")?;
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(3) // Reads/writes allowed, rename/delete temporarily denied.
+            .open(root.path().join("Board.canvas"))?;
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            drop(lock);
+        });
+        let updated = "{\"nodes\":[],\"label\":\"saved\"}";
+        let result = vault.save_canvas("Board.canvas", updated, &original.revision);
+        release
+            .join()
+            .map_err(|_| Error::Io("Lock test thread failed".into()))?;
+        let revision = result?;
+        let saved = vault.read_canvas("Board.canvas")?;
+        assert_eq!(saved.content, updated);
+        assert_eq!(saved.revision, revision);
+        Ok(())
+    }
+
     #[test]
     fn trashes_canvas_as_a_recoverable_canvas_and_checks_revisions() -> Result<()> {
         let root = tempfile::tempdir()?;

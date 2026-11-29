@@ -9,7 +9,7 @@ import {
   WidgetType,
   type DecorationSet,
 } from "@codemirror/view";
-import { InlineProperties } from "../components/InlineProperties";
+import { InlineProperties } from "../components/properties/InlineProperties";
 import { applyProperty } from "./propertyInput";
 import { propertyBodyStart, readProperties } from "./properties";
 interface Config {

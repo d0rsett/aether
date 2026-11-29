@@ -1,3 +1,5 @@
+import { showEditorContextMenu } from "./contextMenu";
+import { highlight, defaultShortcuts, editorBindings } from "./configuration";
 import type { Typography } from "../workspace/typography";
 import { t, useLocale } from "../i18n";
 import { editorPhrases } from "../i18n/editor";
@@ -31,38 +33,23 @@ import {
 import {
   defaultKeymap,
   history,
-  historyKeymap,
   indentWithTab,
   undo,
   redo,
-  undoDepth,
-  redoDepth,
-  selectAll,
 } from "@codemirror/commands";
 import { useContextMenu } from "../components/ContextMenu";
-import { attachmentInput, pasteClipboard } from "./attachments";
+import { attachmentInput } from "./attachments";
 import { markdown } from "@codemirror/lang-markdown";
 import { Strikethrough, TaskList } from "@lezer/markdown";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import {
-  HighlightStyle,
   syntaxHighlighting,
   bracketMatching,
   indentOnInput,
   syntaxTree,
 } from "@codemirror/language";
-import {
-  searchKeymap,
-  highlightSelectionMatches,
-  openSearchPanel,
-} from "@codemirror/search";
-import {
-  binding,
-  editorShortcutKey,
-  shortcutLabel,
-  type Shortcuts,
-} from "../workspace/shortcuts";
-import { tags } from "@lezer/highlight";
+import { highlightSelectionMatches } from "@codemirror/search";
+import { type Shortcuts } from "../workspace/shortcuts";
 import {
   formatSelection,
   activeFormats,
@@ -71,22 +58,6 @@ import {
   wikiSyntax,
   type FormatCommand,
 } from "./enhancements";
-const highlight = HighlightStyle.define([
-  { tag: tags.heading, color: "var(--accent)", fontWeight: "600" },
-  { tag: tags.strong, fontWeight: "700" },
-  { tag: tags.emphasis, fontStyle: "italic" },
-  { tag: tags.strikethrough, textDecoration: "line-through" },
-  {
-    tag: [tags.link, tags.url],
-    color: "var(--accent)",
-    textDecoration: "underline",
-  },
-  { tag: tags.monospace, color: "var(--accent)" },
-  {
-    tag: [tags.meta, tags.processingInstruction],
-    color: "var(--subtle)",
-  },
-]);
 interface Props {
   typography?: Typography;
   templateCommand?: {
@@ -136,46 +107,6 @@ interface Props {
   shortcuts?: Shortcuts;
   sharedEditors?: SharedEditors;
   focused?: boolean;
-}
-const defaultShortcuts: Shortcuts = {};
-function editorBindings(shortcuts: Shortcuts) {
-  return keymap.of([
-    {
-      key: editorShortcutKey(shortcuts, "bold"),
-      run: (view) => {
-        formatSelection(view, "bold");
-        return true;
-      },
-    },
-    {
-      key: editorShortcutKey(shortcuts, "italic"),
-      run: (view) => {
-        formatSelection(view, "italic");
-        return true;
-      },
-    },
-    {
-      key: editorShortcutKey(shortcuts, "undo"),
-      run: undo,
-      preventDefault: true,
-    },
-    {
-      key: editorShortcutKey(shortcuts, "redo"),
-      run: redo,
-      preventDefault: true,
-    },
-    {
-      key: editorShortcutKey(shortcuts, "find"),
-      run: openSearchPanel,
-      scope: "editor search-panel",
-    },
-    ...historyKeymap.filter(
-      (item) =>
-        item.run !== undo &&
-        (item.run !== redo || (!shortcuts.redo && item.linux !== undefined)),
-    ),
-    ...searchKeymap.filter((item) => item.run !== openSearchPanel),
-  ]);
 }
 export function MarkdownEditor({
   templateCommand,
@@ -683,154 +614,14 @@ export function MarkdownEditor({
       <div
         className={`editor-host ${live ? "is-live" : ""}`}
         ref={host}
-        onContextMenu={(event) => {
-          const view = editor.current;
-          if (!view) return;
-          const point = view.posAtCoords({
-            x: event.clientX,
-            y: event.clientY,
-          });
-          const selection = view.state.selection.main;
-          if (
-            point !== null &&
-            (selection.empty || point < selection.from || point > selection.to)
-          )
-            view.dispatch({ selection: { anchor: point } });
-          const selected = view.state.selection.main;
-          const snapshot = view.state.doc;
-          const copiedText = view.state.sliceDoc(selected.from, selected.to);
-          const copy = () => navigator.clipboard.writeText(copiedText);
-          const ensureCurrent = () => {
-            if (editor.current !== view || view.state.readOnly)
-              throw new Error(t("Редактор недоступен для изменения."));
-            if (view.state.doc !== snapshot)
-              throw new Error(t("Текст изменился. Откройте меню ещё раз."));
-          };
-          const formats = activeFormats(view.state);
-          const formatting = selected.empty
-            ? []
-            : (
-                [
-                  [
-                    "bold",
-                    t("Жирный"),
-                    shortcutLabel(binding(shortcuts, "bold")),
-                  ],
-                  [
-                    "italic",
-                    t("Курсив"),
-                    shortcutLabel(binding(shortcuts, "italic")),
-                  ],
-                  ["code", t("Код"), ""],
-                  ["heading", t("Заголовок"), ""],
-                  ["quote", t("Цитата"), ""],
-                  ["list", t("Список"), ""],
-                  ["link", t("Wiki-ссылка"), ""],
-                ] as const
-              ).map(([type, label, shortcut], index) => ({
-                label,
-                shortcut,
-                heading: index === 0 ? t("Форматирование") : undefined,
-                divider: index === 0,
-                checked: formats.includes(type),
-                disabled: view.state.readOnly,
-                run: () => {
-                  ensureCurrent();
-                  view.dispatch({
-                    selection: { anchor: selected.anchor, head: selected.head },
-                  });
-                  formatSelection(view, type);
-                },
-              }));
-          context.show(event, t("Действия редактора"), [
-            {
-              label: t("Вставить таблицу"),
-              disabled: view.state.readOnly,
-              run: () => {
-                ensureCurrent();
-                formatSelection(view, "table");
-              },
-            },
-            {
-              label: t("Отменить"),
-              shortcut: shortcutLabel(binding(shortcuts, "undo")),
-              disabled: undoDepth(view.state) === 0 || view.state.readOnly,
-              run: () => {
-                ensureCurrent();
-                undo(view);
-              },
-            },
-            {
-              label: t("Повторить"),
-              shortcut: shortcutLabel(binding(shortcuts, "redo")),
-              disabled: redoDepth(view.state) === 0 || view.state.readOnly,
-              run: () => {
-                ensureCurrent();
-                redo(view);
-              },
-            },
-            {
-              label: t("Вырезать"),
-              shortcut: "Ctrl X",
-              divider: true,
-              disabled: selected.empty || view.state.readOnly,
-              run: async () => {
-                ensureCurrent();
-                await copy();
-                ensureCurrent();
-                view.dispatch({
-                  changes: { from: selected.from, to: selected.to },
-                  selection: { anchor: selected.from },
-                  userEvent: "delete.cut",
-                });
-              },
-            },
-            {
-              label: t("Копировать"),
-              shortcut: "Ctrl C",
-              disabled: selected.empty,
-              run: copy,
-            },
-            {
-              label: t("Вставить"),
-              shortcut: "Ctrl V",
-              disabled: view.state.readOnly,
-              run: async () => {
-                ensureCurrent();
-                if (await pasteClipboard(view)) return;
-                const text = await navigator.clipboard.readText();
-                ensureCurrent();
-                view.dispatch({
-                  changes: {
-                    from: selected.from,
-                    to: selected.to,
-                    insert: text.replace(/\r\n?/g, "\n"),
-                  },
-                  selection: {
-                    anchor: selected.from + text.replace(/\r\n?/g, "\n").length,
-                  },
-                  userEvent: "input.paste",
-                });
-              },
-            },
-            ...formatting,
-            {
-              label: t("Выделить всё"),
-              shortcut: "Ctrl A",
-              divider: true,
-              run: () => {
-                selectAll(view);
-              },
-            },
-            {
-              label: t("Сохранить заметку"),
-              shortcut: shortcutLabel(binding(shortcuts, "save")),
-              divider: true,
-              disabled: view.state.readOnly,
-              run: () => callbacks.current.onSave(),
-            },
-          ]);
-        }}
+        onContextMenu={(event) =>
+          showEditorContextMenu(event, {
+            getEditor: () => editor.current,
+            show: context.show,
+            shortcuts,
+            onSave: () => callbacks.current.onSave(),
+          })
+        }
       />
       <div
         ref={horizontalScroll}

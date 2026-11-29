@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { api, errorMessage } from "../services/api";
-import type { RenderContext } from "./ReadingView";
+import type { RenderContext } from "./types";
 const PdfView = lazy(() =>
   import("./PdfView").then((module) => ({ default: module.PdfView })),
 );

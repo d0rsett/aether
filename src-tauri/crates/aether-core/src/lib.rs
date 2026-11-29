@@ -12,6 +12,8 @@ pub mod rendering;
 pub mod settings;
 pub mod vault;
 pub mod watching;
+#[cfg(windows)]
+mod windows_files;
 
 use serde::Serialize;
 

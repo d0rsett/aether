@@ -2,11 +2,55 @@
 
 [English](architecture.md) · [README](../README.ru.md)
 
+## Облачные файлы Windows
+
+Файлы с проверенным reparse-тегом семейства CLOUD поддерживаются как обычные файлы хранилища. Тег читается с дескриптора самой записи без перехода по ссылке; junction, symlink и неизвестные reparse-теги по-прежнему отклоняются. Атомарная запись использует обычный временный staging-файл и MoveFileExW, не сбрасывая облачные атрибуты через tempfile persist. Кратковременные блокировки повторяются ограниченно с проверкой ревизии перед каждой повторной заменой.
+
 ## Слои
 
 React управляет reducer рабочей области, вкладками, сессиями, черновиками и интерфейсом. CodeMirror 6 отвечает за редактирование исходника и decorations/widgets Live Preview. Режим чтения отображает текущий буфер. `src/services/api.ts` — типизированная граница IPC; произвольного filesystem/shell API у frontend нет.
 
+`useWorkspace` координирует общее состояние и последовательное выполнение команд. `workspaceRenames` управляет frontend-сценариями переименования, перемещения и отмены, применяя результаты через reducer рабочей области. `useWorkspacePersistence` отвечает за таймеры черновиков, список недавних файлов и подписки на закрытие окна. Оба модуля читают актуальный снимок состояния вместо захваченного буфера. `CanvasDocument` собирает файловые действия доски и редакторы заметок с общим реестром редакторов панелей. Проверка файлов и транзакции остаются в Rust.
+
 Команды Tauri в `src-tauri/src/lib.rs` проверяют активное хранилище, запускают блокирующую работу вне UI, показывают системные диалоги, управляют индексом/watcher и отправляют `knowledge:changed`. Независимый crate `aether-core` не зависит от Tauri: пути, файлы, настройки, Markdown, ссылки, вложения, индексирование, watcher и транзакции переименования находятся в нём. У него отдельные Cargo workspace и lockfile.
+
+## Модули frontend
+
+`App` собирает окно и связывает контроллеры. `WorkspaceLayout` отвечает за атрибуты корневой разметки; `WorkspaceMain` собирает вкладки, граф и область документов. `DocumentPanels` сохраняет ключи хранилища/пути/слота и стабильное монтирование редакторов. Оформление, обработка клавиатуры, каталог команд, расположение панелей и команды документов выделены в отдельные hooks.
+
+`useWorkspace` владеет общим reducer и блокировкой параллельных команд. Восстановление и переключение хранилищ, навигация, файловые команды, переименование и сохранение черновиков разделены по обязанностям и читают актуальный снимок состояния при асинхронной работе. Canvas разделён на проверку переносимых данных, геометрию, жесты, буфер обмена, карточки, связи и контролы. Граф и его настройки находятся рядом с существующими модулями раскладки и симуляции. Разделы настроек используют общие диалог и элементы выбора. Черновики свойств остаются общими для редакторов строк, списков и типов. Жизненный цикл чтения отделён от рендеринга узлов и локальных изображений; конфигурация и контекстное меню редактора отделены от жизненного цикла CodeMirror.
+
+```text
+src/
+  app/                 App, WorkspaceLayout, WorkspaceMain, DocumentPanels, CanvasDocument
+    useAppearance.ts
+    useAppCommands.ts
+    useAppShortcuts.ts
+    useDocumentCommands.ts
+    useTabLayout.ts
+    useWorkspace.ts
+    useVaultSession.ts
+    useWorkspacePersistence.ts
+    workspaceNavigation.ts
+    workspaceFiles.ts
+    workspaceRenames.ts
+    workspaceTypes.ts
+  workspace/           model, groups, storage, preferences, shortcuts
+  canvas/              CanvasBoard, CanvasCard, CanvasConnections, CanvasToolbar
+                       model, geometry, gestures, clipboard, history, interaction
+  graph/               KnowledgeGraph, GraphControls, GraphAccessibleNodes
+                       model, simulation, canvas, labels, communities
+  components/
+    settings/          SettingsDialog, section components, SettingsControls, types
+    properties/        InlineProperties, PropertyRow, PropertyList, PropertyTypePicker
+  editor/              MarkdownEditor, configuration, contextMenu, sharedViews, extensions
+  reading/             ReadingView, renderNode, LocalImage, types, media and embeds
+  explorer/
+  search/
+  services/            api and shared loaders/resolvers
+  i18n/
+  styles/
+```
 
 ## Источники истины
 
@@ -48,7 +92,7 @@ Rust преобразует Markdown в инертную модель отобр
 
 ## Ограничения и проверки
 
-Межпроцессная блокировка, полная защита от намеренных файловых гонок, plugin runtime, шифрование, синхронизация и автоматическое обновление не реализованы. Поддерживаемые операции отклоняют symlink/reparse пути, но проверки не заявляют descriptor-relative TOCTOU-защиту. Надёжность записи зависит также от ОС/накопителя; черновики не заменяют резервные копии.
+Межпроцессная блокировка, полная защита от намеренных файловых гонок, plugin runtime, шифрование, синхронизация и автоматическое обновление не реализованы. Поддерживаемые операции отклоняют symlink и неизвестные reparse-пути, но проверки не заявляют descriptor-relative TOCTOU-защиту. Надёжность записи зависит также от ОС/накопителя; черновики не заменяют резервные копии.
 
 Vitest проверяет модель, редактор, компоненты и orchestration с mock IPC. Rust-тесты используют настоящие временные файлы для ревизий, traversal, ссылок, транзакций, восстановления и корзины. Windows native E2E работает с настоящим IPC Tauri через изолированный скрытый WebView2/CDP; это не бенчмарк производительности или native-перетаскивания окна. Обычная release-сборка собирается отдельно без тестовой feature.
 

@@ -29,6 +29,8 @@ export type Action =
   | { type: "edit"; path: string; content: string }
   | { type: "saved"; path: string; content: string; revision: string }
   | { type: "replace"; path: string; note: Note }
+  | { type: "reconcileRename"; path: string; note: Note }
+  | { type: "closeIfClean"; path: string }
   | { type: "close"; path: string }
   | { type: "reset" };
 
@@ -153,16 +155,23 @@ function reduceWorkspace(
             : t,
         ),
       };
+    case "reconcileRename":
     case "replace":
       return {
         ...state,
         active: state.active === action.path ? action.note.path : state.active,
         tabs: state.tabs.map((t) =>
           t.path === action.path
-            ? { ...action.note, savedContent: action.note.content }
+            ? action.type === "reconcileRename" && dirty(t)
+              ? { ...t, path: action.note.path }
+              : { ...action.note, savedContent: action.note.content }
             : t,
         ),
       };
+    case "closeIfClean":
+      if (state.tabs.some((tab) => tab.path === action.path && dirty(tab)))
+        return state;
+      return reduceWorkspace(state, { type: "close", path: action.path });
     case "close": {
       const index = state.tabs.findIndex((t) => t.path === action.path);
       const tabs = state.tabs.filter((t) => t.path !== action.path);

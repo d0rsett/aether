@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import { createElement, Fragment, type ReactNode } from "react";
 import { api, errorMessage, type RenderNode } from "../services/api";
-import { renderNode, safeExternal, type RenderContext } from "./ReadingView";
+import { renderNode, safeExternal, type RenderContext } from "./renderNode";
 import { ExternalMedia, ExternalPage } from "./ExternalMedia";
 const allowed = new Set(
   "a abbr b blockquote br caption code dd del details div dl dt em h1 h2 h3 h4 h5 h6 hr i kbd li mark ol p pre s samp small span strong sub summary sup table tbody td th thead tr u ul img".split(

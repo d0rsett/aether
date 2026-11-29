@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { FileText, ExternalLink } from "lucide-react";
 import { api, type RenderDocument } from "../services/api";
 import { NotePreviews } from "../services/notePreviews";
-import { renderNode, type RenderContext } from "./ReadingView";
+import { renderNode, type RenderContext } from "./renderNode";
 export function NoteEmbed({
   target,
   label,

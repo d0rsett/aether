@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import { SettingsDialog } from "../src/components/SettingsDialog";
+import { SettingsDialog } from "../src/components/settings/SettingsDialog";
 import { shortcutLabel } from "../src/workspace/shortcuts";
 import {
   preferencesKey,

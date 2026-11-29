@@ -24,11 +24,12 @@ pub struct Entry {
     pub is_directory: bool,
 }
 
-pub fn is_link(metadata: &fs::Metadata) -> bool {
+pub fn is_link(_path: &Path, metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         metadata.file_attributes() & 0x400 != 0
+            && !crate::windows_files::is_cloud_placeholder(_path).unwrap_or(false)
     }
     #[cfg(not(windows))]
     {
@@ -114,7 +115,7 @@ impl Vault {
             }
             path.push(name);
             match fs::symlink_metadata(&path) {
-                Ok(metadata) if is_link(&metadata) => {
+                Ok(metadata) if is_link(&path, &metadata) => {
                     return Err(Error::InvalidPath(
                         "Символические ссылки и junction не поддерживаются.".into(),
                     ));
@@ -134,7 +135,7 @@ impl Vault {
             let entry = entry?;
             let metadata = fs::symlink_metadata(entry.path())?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            if is_link(&metadata)
+            if is_link(&entry.path(), &metadata)
                 || [".aether", ".obsidian", ".git"]
                     .iter()
                     .any(|internal| name.eq_ignore_ascii_case(internal))
@@ -212,6 +213,34 @@ pub fn is_image(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_junctions_even_when_cloud_placeholders_are_supported() -> Result<()> {
+        use std::os::windows::process::CommandExt;
+        let root = tempfile::tempdir()?;
+        let outside = tempfile::tempdir()?;
+        let link = root.path().join("escape");
+        fs::write(outside.path().join("keep.md"), "keep")?;
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(outside.path())
+            .creation_flags(0x0800_0000)
+            .output()?;
+        assert!(
+            output.status.success(),
+            "junction creation failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let vault = Vault::open(root.path())?;
+        assert!(is_link(&link, &fs::symlink_metadata(&link)?));
+        assert!(vault.read_note("escape/keep.md").is_err());
+        assert!(vault.list("")?.is_empty());
+        fs::remove_dir(&link)?;
+        assert_eq!(fs::read_to_string(outside.path().join("keep.md"))?, "keep");
+        Ok(())
+    }
 
     #[test]
     fn rejects_escapes_and_windows_special_paths() -> Result<()> {

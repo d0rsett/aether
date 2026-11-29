@@ -40,6 +40,8 @@ it("supports right click, disabled items, keyboard navigation and left click act
     clientX: 100,
     clientY: 100,
   });
+  expect(document.activeElement).toBe(screen.getByRole("menu"));
+  await userEvent.keyboard("{ArrowDown}");
   expect(document.activeElement).toBe(
     screen.getByRole("menuitem", { name: "Открыть" }),
   );

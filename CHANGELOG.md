@@ -2,6 +2,14 @@
 
 [Русский](CHANGELOG.ru.md) · [README](README.md)
 
+## 1.2.3 - 2026-11-29
+
+- Split workspace, canvas, graph, settings, properties, editor configuration and reading rendering into focused modules while preserving portable vault files and recovery drafts.
+- Save canvas files only on explicit commands. Add a canvas context menu for saving, reloading, undo and redo; create canvases with collision-safe default names and inline explorer renaming.
+- Edit connection labels directly on the line and toggle start/end arrows independently. Fix endpoint reconnection and remove rectangular SVG focus outlines.
+- Preserve Windows cloud-file attributes during atomic saves, recognize verified cloud placeholders without allowing junction escapes, and retry temporary file locks with revision checks.
+- Restore the real note title after a rejected rename and open context menus without automatically highlighting the first item.
+
 ## 1.2.2 - 2026-11-26
 
 - Use the Constellation icon for the Windows installer and uninstaller, and notify Windows Shell to refresh application icons after installation or upgrade without deleting icon caches or restarting Explorer.

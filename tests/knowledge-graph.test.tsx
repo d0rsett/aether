@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GraphSimulation } from "../src/graph/simulation";
-import { KnowledgeGraph } from "../src/components/KnowledgeGraph";
+import { KnowledgeGraph } from "../src/graph/KnowledgeGraph";
 import {
   defaultGraphView,
   writeGraphView,

@@ -7,6 +7,39 @@ import {
 
 const note = { path: "Заметки/Привет.md", content: "original", revision: "r1" };
 describe("workspace safety", () => {
+  it("preserves late drafts during rename, including both group memberships", () => {
+    let state = workspaceReducer(initialWorkspace, { type: "open", note });
+    state = workspaceReducer(state, {
+      type: "openBeside",
+      path: note.path,
+      from: "primary",
+    });
+    state = workspaceReducer(state, {
+      type: "edit",
+      path: note.path,
+      content: "late draft",
+    });
+    state = workspaceReducer(state, {
+      type: "reconcileRename",
+      path: note.path,
+      note: {
+        ...note,
+        path: "Moved.md",
+        content: "disk links",
+        revision: "r2",
+      },
+    });
+    expect(state.tabs[0]).toMatchObject({
+      path: "Moved.md",
+      content: "late draft",
+      savedContent: "original",
+      revision: "r1",
+    });
+    expect(state.groups?.primary.tabs).toContain("Moved.md");
+    expect(state.groups?.secondary.tabs).toContain("Moved.md");
+    expect(state.groups?.primary.tabs).not.toContain(note.path);
+    expect(state.groups?.secondary.tabs).not.toContain(note.path);
+  });
   it("reuses a clean tab for links and preserves a dirty source tab", () => {
     const target = { ...note, path: "Target.md" };
     const opened = workspaceReducer(initialWorkspace, { type: "open", note });

@@ -21,6 +21,7 @@ vi.mock("../src/services/api", () => ({
     previewRename: vi.fn(),
     save: vi.fn(),
     create: vi.fn(),
+    createCanvas: vi.fn(),
     mkdir: vi.fn(),
     renameDirectory: vi.fn(),
     trashDirectory: vi.fn(),
@@ -53,6 +54,14 @@ const windowEvents = vi.hoisted(() => ({
   destroy: vi.fn(),
 }));
 const ask: Ask = async (options) => options.initial ?? "";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -519,6 +528,139 @@ it("does not write or rename a note with an unsaved draft", async () => {
   expect(result.current.active?.content).toBe("черновик");
 });
 
+it("preserves a draft completed during rename and keeps the old revision for conflict checks", async () => {
+  const { result } = renderHook(() => useWorkspace(ask));
+  await waitFor(() => expect(result.current.busy).toBe(false));
+  await act(async () => result.current.open(note.path));
+  vi.mocked(api.previewRename).mockResolvedValue({
+    token: "plan",
+    from: note.path,
+    to: "Moved.md",
+    files: 1,
+    links: 0,
+    unresolved: 0,
+    changes: [],
+    hasMore: false,
+    affectedOpenPaths: [note.path],
+  });
+  const pending = deferred<Awaited<ReturnType<typeof api.applyRename>>>();
+  vi.mocked(api.applyRename).mockReturnValue(pending.promise);
+  let operation!: ReturnType<typeof result.current.rename>;
+  act(() => {
+    operation = result.current.rename(note.path, "Moved.md");
+  });
+  await waitFor(() => expect(api.applyRename).toHaveBeenCalled());
+  const content = note.content + "\n![[imported.png]]";
+  act(() =>
+    result.current.dispatch({ type: "edit", path: note.path, content }),
+  );
+  await act(async () => {
+    pending.resolve({
+      from: note.path,
+      note: { path: "Moved.md", content: "updated links", revision: "r2" },
+    });
+    await operation;
+  });
+  expect(result.current.active).toMatchObject({
+    path: "Moved.md",
+    content,
+    savedContent: note.content,
+    revision: note.revision,
+  });
+  expect(result.current.error).toContain("Черновик сохранён");
+  vi.mocked(api.save).mockRejectedValueOnce({ code: "Conflict" });
+  await act(async () => result.current.save());
+  expect(api.save).toHaveBeenLastCalledWith(
+    vault.id,
+    "Moved.md",
+    content,
+    note.revision,
+  );
+  expect(result.current.active?.content).toBe(content);
+});
+
+it("does not replace affected note edits arriving while rename reloads that note", async () => {
+  const { result } = renderHook(() => useWorkspace(ask));
+  await waitFor(() => expect(result.current.busy).toBe(false));
+  await act(async () => result.current.open(note.path));
+  const linked = { path: "Linked.md", content: "[[Привет]]", revision: "l1" };
+  vi.mocked(api.read).mockResolvedValueOnce(linked);
+  await act(async () => result.current.open(linked.path));
+  vi.mocked(api.previewRename).mockResolvedValue({
+    token: "plan",
+    from: note.path,
+    to: "Moved.md",
+    files: 2,
+    links: 1,
+    unresolved: 0,
+    changes: [],
+    hasMore: false,
+    affectedOpenPaths: [note.path, linked.path],
+  });
+  vi.mocked(api.applyRename).mockResolvedValue({
+    from: note.path,
+    note: { ...note, path: "Moved.md" },
+  });
+  const pending = deferred<typeof linked>();
+  vi.mocked(api.read).mockReturnValueOnce(pending.promise);
+  let operation!: ReturnType<typeof result.current.rename>;
+  act(() => {
+    operation = result.current.rename(note.path, "Moved.md");
+  });
+  await waitFor(() =>
+    expect(api.read).toHaveBeenLastCalledWith(vault.id, linked.path),
+  );
+  act(() =>
+    result.current.dispatch({
+      type: "edit",
+      path: linked.path,
+      content: "[[Привет]]\nnew text",
+    }),
+  );
+  await act(async () => {
+    pending.resolve({ ...linked, content: "[[Moved]]", revision: "l2" });
+    await operation;
+  });
+  expect(
+    result.current.workspace.tabs.find((tab) => tab.path === linked.path),
+  ).toMatchObject({ content: "[[Привет]]\nnew text", revision: "l1" });
+});
+
+it("rejects new drafts made while the rename preview is pending", async () => {
+  const { result } = renderHook(() => useWorkspace(ask));
+  await waitFor(() => expect(result.current.busy).toBe(false));
+  await act(async () => result.current.open(note.path));
+  const pending = deferred<Awaited<ReturnType<typeof api.previewRename>>>();
+  vi.mocked(api.previewRename).mockReturnValue(pending.promise);
+  let operation!: ReturnType<typeof result.current.rename>;
+  act(() => {
+    operation = result.current.rename(note.path, "Moved.md");
+  });
+  act(() =>
+    result.current.dispatch({
+      type: "edit",
+      path: note.path,
+      content: "draft",
+    }),
+  );
+  await act(async () => {
+    pending.resolve({
+      token: "plan",
+      from: note.path,
+      to: "Moved.md",
+      files: 1,
+      links: 0,
+      unresolved: 0,
+      changes: [],
+      hasMore: false,
+      affectedOpenPaths: [note.path],
+    });
+    await operation;
+  });
+  expect(api.applyRename).not.toHaveBeenCalled();
+  expect(result.current.active?.content).toBe("draft");
+});
+
 it("creates a uniquely named folder inside its context parent with no dialog", async () => {
   const question = vi.fn<Ask>();
   const { result } = renderHook(() => useWorkspace(question));
@@ -579,7 +721,7 @@ it("retains inline editing after a folder rename fails", async () => {
   expect(result.current.entryEdit).toBe("Новая папка");
 });
 
-it("trashes a folder after confirmation, preserves drafts and closes only its tabs", async () => {
+it("trashes a clean folder after confirmation without saving notes and closes only its tabs", async () => {
   const question = vi.fn<Ask>().mockResolvedValue("yes");
   const { result } = renderHook(() => useWorkspace(question));
   await waitFor(() => expect(result.current.busy).toBe(false));
@@ -588,25 +730,13 @@ it("trashes a folder after confirmation, preserves drafts and closes only its ta
     path,
   }));
   await act(async () => result.current.open("Папка/Вложено.md"));
-  act(() =>
-    result.current.dispatch({
-      type: "edit",
-      path: "Папка/Вложено.md",
-      content: "черновик",
-    }),
-  );
   await act(async () => result.current.open("Оставить.md"));
   vi.mocked(api.save).mockResolvedValue("saved");
   vi.mocked(api.trashDirectory).mockResolvedValue({ trash: "trash/folder" });
   await act(async () => {
     await result.current.removeDirectory("Папка");
   });
-  expect(api.save).toHaveBeenCalledWith(
-    vault.id,
-    "Папка/Вложено.md",
-    "черновик",
-    note.revision,
-  );
+  expect(api.save).not.toHaveBeenCalled();
   expect(api.trashDirectory).toHaveBeenCalledWith(vault.id, "Папка");
   expect(result.current.workspace.tabs.map((tab) => tab.path)).toEqual([
     "Оставить.md",
@@ -622,6 +752,125 @@ it("does not save or trash a folder when confirmation is cancelled", async () =>
   });
   expect(api.save).not.toHaveBeenCalled();
   expect(api.trashDirectory).not.toHaveBeenCalled();
+});
+
+it("blocks folder deletion without writing or discarding its drafts", async () => {
+  const question = vi.fn<Ask>().mockResolvedValue("yes");
+  const { result } = renderHook(() => useWorkspace(question));
+  await waitFor(() => expect(result.current.busy).toBe(false));
+  vi.mocked(api.read).mockResolvedValueOnce({ ...note, path: "Folder/A.md" });
+  await act(async () => result.current.open("Folder/A.md"));
+  act(() =>
+    result.current.dispatch({
+      type: "edit",
+      path: "Folder/A.md",
+      content: "draft",
+    }),
+  );
+  await act(async () => result.current.removeDirectory("Folder"));
+  expect(question).not.toHaveBeenCalled();
+  expect(api.save).not.toHaveBeenCalled();
+  expect(api.trashDirectory).not.toHaveBeenCalled();
+  expect(result.current.active?.content).toBe("draft");
+});
+
+it("keeps a draft that arrives after folder deletion has started", async () => {
+  const { result } = renderHook(() => useWorkspace(ask));
+  await waitFor(() => expect(result.current.busy).toBe(false));
+  vi.mocked(api.read).mockResolvedValueOnce({ ...note, path: "Folder/A.md" });
+  await act(async () => result.current.open("Folder/A.md"));
+  const pending = deferred<{ trash: string }>();
+  vi.mocked(api.trashDirectory).mockReturnValueOnce(pending.promise);
+  let operation!: ReturnType<typeof result.current.removeDirectory>;
+  act(() => {
+    operation = result.current.removeDirectory("Folder");
+  });
+  await waitFor(() => expect(api.trashDirectory).toHaveBeenCalled());
+  act(() =>
+    result.current.dispatch({
+      type: "edit",
+      path: "Folder/A.md",
+      content: "late draft",
+    }),
+  );
+  await act(async () => {
+    pending.resolve({ trash: "trash/folder" });
+    await operation;
+  });
+  expect(api.save).not.toHaveBeenCalled();
+  expect(result.current.active?.content).toBe("late draft");
+  expect(result.current.error).toContain("открытых черновиках");
+});
+
+it("rechecks folder drafts after confirmation before deleting", async () => {
+  const confirmation = deferred<string | null>();
+  const question = vi.fn<Ask>().mockReturnValueOnce(confirmation.promise);
+  const { result } = renderHook(() => useWorkspace(question));
+  await waitFor(() => expect(result.current.busy).toBe(false));
+  vi.mocked(api.read).mockResolvedValueOnce({ ...note, path: "Folder/A.md" });
+  await act(async () => result.current.open("Folder/A.md"));
+  let operation!: ReturnType<typeof result.current.removeDirectory>;
+  act(() => {
+    operation = result.current.removeDirectory("Folder");
+  });
+  act(() =>
+    result.current.dispatch({
+      type: "edit",
+      path: "Folder/A.md",
+      content: "late draft",
+    }),
+  );
+  await act(async () => {
+    confirmation.resolve("yes");
+    await operation;
+  });
+  expect(api.save).not.toHaveBeenCalled();
+  expect(api.trashDirectory).not.toHaveBeenCalled();
+  expect(result.current.active?.content).toBe("late draft");
+});
+
+it("preserves edits made while a renamed folder's note is reloaded", async () => {
+  const { result } = renderHook(() => useWorkspace(ask));
+  await waitFor(() => expect(result.current.busy).toBe(false));
+  const original = { ...note, path: "Folder/A.md" };
+  vi.mocked(api.read).mockResolvedValueOnce(original);
+  await act(async () => result.current.open(original.path));
+  vi.mocked(api.renameDirectory).mockResolvedValue({
+    from: "Folder",
+    directory: true,
+    note: { path: "Moved", content: "", revision: "" },
+  });
+  const pending = deferred<typeof note>();
+  vi.mocked(api.read).mockReturnValueOnce(pending.promise);
+  let operation!: ReturnType<typeof result.current.renameEntry>;
+  act(() => {
+    operation = result.current.renameEntry("Folder", "Moved", true);
+  });
+  await waitFor(() =>
+    expect(api.read).toHaveBeenLastCalledWith(vault.id, "Moved/A.md"),
+  );
+  act(() =>
+    result.current.dispatch({
+      type: "edit",
+      path: original.path,
+      content: "late draft",
+    }),
+  );
+  await act(async () => {
+    pending.resolve({
+      ...original,
+      path: "Moved/A.md",
+      content: "new links",
+      revision: "r2",
+    });
+    await operation;
+  });
+  expect(result.current.active).toMatchObject({
+    path: "Moved/A.md",
+    content: "late draft",
+    savedContent: note.content,
+    revision: note.revision,
+  });
 });
 
 it("creates a note directly inside the requested folder without asking", async () => {
@@ -641,7 +890,7 @@ it("creates a note directly inside the requested folder without asking", async (
   expect(result.current.active?.path).toBe("Проект/Новая заметка.md");
 });
 
-it("autosaves canvases while leaving note drafts alone and stops retrying a conflicting board", async () => {
+it("keeps canvas and note edits unsaved until an explicit save", async () => {
   const board = { path: "Board.canvas", content: "{}", revision: "c1" };
   vi.mocked(api.read).mockImplementation(async (_vault, path) =>
     path === board.path ? board : note,
@@ -666,19 +915,47 @@ it("autosaves canvases while leaving note drafts alone and stops retrying a conf
       });
     });
     await act(async () => vi.advanceTimersByTimeAsync(700));
+    expect(api.save).not.toHaveBeenCalled();
+    expect(result.current.activeCanvas?.content).toBe('{"nodes":[]}');
+    expect(result.current.activeCanvas?.savedContent).toBe("{}");
+    expect(result.current.error).toBe("");
+    await act(async () => vi.advanceTimersByTimeAsync(1500));
+    expect(api.save).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.save(board.path);
+    });
     expect(api.save).toHaveBeenCalledExactlyOnceWith(
       vault.id,
       board.path,
       '{"nodes":[]}',
       "c1",
     );
-    expect(result.current.activeCanvas?.content).toBe('{"nodes":[]}');
-    expect(result.current.activeCanvas?.savedContent).toBe("{}");
-    expect(result.current.error).toBe("Conflict");
-    await act(async () => vi.advanceTimersByTimeAsync(1500));
-    expect(api.save).toHaveBeenCalledTimes(1);
   } finally {
     unmount();
     vi.useRealTimers();
   }
+});
+
+it("creates a uniquely named canvas and starts inline filename editing", async () => {
+  const question = vi.fn(ask);
+  vi.mocked(api.list).mockResolvedValue([
+    {
+      name: "Без названия.canvas",
+      path: "Без названия.canvas",
+      isDirectory: false,
+    },
+  ]);
+  vi.mocked(api.createCanvas).mockImplementation(
+    async (_id, path, content) => ({
+      path,
+      content: content ?? "{}",
+      revision: "c1",
+    }),
+  );
+  const { result } = renderHook(() => useWorkspace(question));
+  await waitFor(() => expect(result.current.vault?.id).toBe(vault.id));
+  await act(async () => result.current.createCanvas(""));
+  expect(question).not.toHaveBeenCalled();
+  expect(result.current.entryEdit).toBe("Без названия 1.canvas");
+  expect(result.current.activeCanvas?.path).toBe("Без названия 1.canvas");
 });

@@ -2,7 +2,7 @@ import { t, useLocale } from "../i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NoteEmbed } from "./NoteEmbed";
-import type { RenderContext } from "./ReadingView";
+import type { RenderContext } from "./types";
 export function NoteHover({
   target,
   wiki,
