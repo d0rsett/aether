@@ -1,0 +1,5 @@
+{
+  "dataDir": "../../.aether-server-data",
+  "bind": "0.0.0.0:4521",
+  "scanIntervalSeconds": 5
+}

@@ -2,7 +2,7 @@
 
 [Русский](sync-protocol.ru.md) · [Implementation plan](server-sync-implementation-plan.md) · [Environment boundaries](server-sync-stage-1-2.md)
 
-Status: section 1.3 contract. The aether-protocol Rust package and TypeScript codec validate messages but perform no exchange. Server, authentication, HTTP endpoints, operation receipts, uploads, and journal storage remain unimplemented. The rules below constrain their future implementation.
+Status: section 1.3 contract. The aether-protocol Rust package and TypeScript codec validate messages but perform no exchange. The [server foundation](server.md) provides owner bootstrap, health/readiness, and metadata tables. Network authentication, note APIs, operation receipt handling, uploads, and journal production remain unimplemented. The rules below constrain their future implementation.
 
 ## 1. Encoding and compatibility
 
@@ -144,11 +144,11 @@ retryAfterMs is an integer from 1 through 86400000. Generic error messages carry
 
 ## 8. Cargo, versions, and verification
 
-| Workspace               | Manifest/lockfile                                  | Scope                                                                |
-| ----------------------- | -------------------------------------------------- | -------------------------------------------------------------------- |
-| Shared network packages | Root Cargo.toml/Cargo.lock                         | Currently crates/aether-protocol; sync/server added explicitly later |
-| Tauri host              | src-tauri/Cargo.toml/Cargo.lock                    | Existing desktop build                                               |
-| Core                    | src-tauri/crates/aether-core/Cargo.toml/Cargo.lock | Existing independent core                                            |
+| Workspace               | Manifest/lockfile                                  | Scope                                                          |
+| ----------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
+| Shared network packages | Root Cargo.toml/Cargo.lock                         | crates/aether-protocol and server; sync added explicitly later |
+| Tauri host              | src-tauri/Cargo.toml/Cargo.lock                    | Existing desktop build                                         |
+| Core                    | src-tauri/crates/aether-core/Cargo.toml/Cargo.lock | Existing independent core                                      |
 
 Root workspace explicitly excludes host/core without migrating their manifests, lockfiles, or core location. aether-protocol package version is independently 0.1.0 and wire version is 1, neither implicitly tied to Aether 1.3.0. repo:check compares package/root-lock versions; fixtures pin the wire version. Protocol depends only on serde, serde_json, and base64, not Tauri, HTTP, SQLite, or core. Cargo generates its lockfile instead of copying another workspace's lockfile manually.
 

@@ -2,7 +2,17 @@
 
 [Русский](CHANGELOG.ru.md) · [README](README.md)
 
-## Unreleased — server and synchronization preparation, stage 1
+## Unreleased — server foundation and synchronization contracts
+
+### Server foundation
+
+- Build aether-server independently of the desktop app. Choose a local computer, home server, or VPS with configurable IPv4/IPv6 bind and a dedicated data directory; no provider account is required.
+- Initialize one owner locally before network startup, with hidden password confirmation and Argon2id password hashing. Refuse repeated bootstrap.
+- Separate current files, history, staged uploads, and durable SQLite metadata; apply versioned, checksummed transactional migrations.
+- Hold an operating-system writer lock for the data directory and refuse concurrent administrative/server processes.
+- Expose health/readiness without serving the data directory. Drain health requests and finish storage checks during graceful shutdown.
+- Detect changed, missing, renamed, unregistered, and unsafe server files. Persist an integrity block; explicit offline recovery clears it only after recorded content and paths match, preserving identities.
+- Document deployment choices, configuration, local administration, recovery, and the session/device credential design for the next access stage. Add isolated server checks and Linux/macOS CI.
 
 ### Desktop and browser preview
 
@@ -38,7 +48,7 @@
 - Add CI checks for the new Rust workspace and npm run test:protocol. Include fixtures in formatting; audit protocol package/root-lock version consistency and generated-target exclusion.
 - Add a detailed bilingual staged plan, existing-boundary investigation, capability matrix, lifecycle rules, protocol specification, and stage 1 acceptance record; update architecture and contributor guidance.
 
-Server, HTTP adapter, authentication, cross-device synchronization, and server-backed web editing remain unimplemented. These changes prepare those features while retaining standalone local use.
+Network login, note HTTP APIs, the HTTP service adapter, cross-device synchronization, and server-backed web editing remain unimplemented. The server currently exposes health/readiness only; standalone local use remains available.
 
 ## 1.3.0 - 2026-11-30
 

@@ -3,6 +3,7 @@ pub mod attachments;
 mod canvas;
 pub mod files;
 pub mod indexing;
+pub mod inventory;
 pub mod links;
 pub mod markdown;
 pub mod navigation;

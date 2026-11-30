@@ -24,6 +24,7 @@ const lockedVersion = (file, name) =>
 const packageVersion = JSON.parse(textFile("package.json")).version;
 const packageLock = JSON.parse(textFile("package-lock.json"));
 const versions = [
+  ["root Cargo.lock aether-core", lockedVersion("Cargo.lock", "aether-core")],
   ["package-lock.json", packageLock.version],
   ["package-lock.json packages root", packageLock.packages?.[""]?.version],
   [
@@ -54,6 +55,12 @@ if (
   problems.push(
     "aether-protocol: manifest and root Cargo.lock versions differ",
   );
+const serverVersion = manifestVersion("server/Cargo.toml");
+if (
+  !serverVersion ||
+  lockedVersion("Cargo.lock", "aether-server") !== serverVersion
+)
+  problems.push("aether-server: manifest and root Cargo.lock versions differ");
 for (const [file, version] of versions)
   if (version !== packageVersion)
     problems.push(
@@ -68,7 +75,7 @@ for (const file of split(
   );
 }
 const forbidden =
-  /(^|\/)(node_modules|target|dist|\.build-cache|\.aether|vaults|\.git|\.codex|\.agents)(\/|$)|(^|\/)\.env(?:\.|$)|\.(exe|msi|pdb|pfx|pem|key|sqlite3?|db|log|tsbuildinfo)$/i;
+  /(^|\/)(node_modules|target|dist|\.build-cache|\.aether-server-data|\.aether|vaults|\.git|\.codex|\.agents)(\/|$)|(^|\/)\.env(?:\.|$)|\.(exe|msi|pdb|pfx|pem|key|sqlite3?|db|log|tsbuildinfo)$/i;
 const credentials = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /\bgh[pousr]_[a-zA-Z0-9]{36,}\b/,
@@ -105,6 +112,7 @@ for (const file of files) {
     problems.push(`${file}: personal absolute home path`);
 }
 const probes = [
+  ".aether-server-data/files/probe.md",
   "target/debug/protocol-probe",
   "node_modules/probe.js",
   "src-tauri/target/release/aether.exe",

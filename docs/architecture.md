@@ -14,7 +14,9 @@ React owns the workspace reducer, tab/session/draft state and UI. CodeMirror 6 o
 
 Tauri commands in `src-tauri/src/lib.rs` validate the active vault, coordinate blocking work, show native dialogs, maintain index/watch lifecycle and emit `knowledge:changed`. The independent `aether-core` crate has no Tauri dependency: it implements scoped paths, files, settings, Markdown parsing, link resolution, attachments, indexing, watching and rename transactions. It has its own Cargo workspace and lockfile. Its package version follows the application release version; `npm run repo:check` checks both manifests and lockfiles.
 
-The independent root Cargo workspace currently contains `crates/aether-protocol` and has its own lockfile; it excludes both existing host/core workspaces. `src/protocol` validates the matching wire shapes using shared JSON fixtures. These contracts are not connected to the running application yet. See the [minimal synchronization protocol](sync-protocol.md) for identities, revisions, retries, and journal cursors.
+The independent root Cargo workspace contains `crates/aether-protocol` and `server` and has its own lockfile; it excludes both existing host/core workspaces. `src/protocol` validates the matching wire shapes using shared JSON fixtures. These contracts are not connected to the running application yet. See the [minimal synchronization protocol](sync-protocol.md) for identities, revisions, retries, and journal cursors.
+
+`aether-server` uses core as a path dependency without Tauri. It owns local owner bootstrap, versioned SQLite metadata, the data-directory writer lock, storage auditing, and health/readiness routes. Core exposes a read-only inventory of ordinary files and empty directories. Note writes, network authentication, and synchronization are future work; see [server administration](server.md). The root lockfile also records core at the application version.
 
 ## Frontend modules
 

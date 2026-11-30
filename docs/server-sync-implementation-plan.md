@@ -2,7 +2,7 @@
 
 [Русский](server-sync-implementation-plan.ru.md) · [Original concept](server-sync-plan.md) · [Architecture](architecture.md)
 
-Status: implementation plan. Checkboxes track task completion: stage 1 (sections 1.1–1.4) is complete; remaining capabilities are future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
+Status: implementation plan. Checkboxes track task completion: stage 1 (sections 1.1–1.4) and section 2.1 are complete; remaining capabilities are future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
 
 ## 1. Intended outcome
 
@@ -89,13 +89,15 @@ Results: [stage 1 acceptance](server-sync-stage-1-4.md). Desktop, browser previe
 
 ### 2.1. Skeleton and storage
 
-- [ ] Add independently built `server/`, address/data-directory configuration, health endpoint, and graceful shutdown.
-- [ ] Implement first-owner bootstrap before network use; prevent reclaiming an initialized server.
-- [ ] Select maintained password hashing, browser sessions, and revocable device credentials; do not invent cryptography.
-- [ ] Separate current files, history, temporary uploads, and metadata; never expose the data directory as arbitrary static files.
-- [ ] Add versioned SQLite migrations for vaults, devices, files, revisions, tombstones, operations, groups, history, and events.
-- [ ] Enforce one active writer process per data directory. A second process fails startup; multiple server instances are outside v1.
-- [ ] For v1, prohibit direct editing of server files while running. Detect inconsistencies, block affected operations, and provide recovery rather than silently reassigning identity.
+- [x] Add independently built `server/`, address/data-directory configuration, health endpoint, and graceful shutdown.
+- [x] Implement first-owner bootstrap before network use; prevent reclaiming an initialized server.
+- [x] Select maintained password hashing, browser sessions, and revocable device credentials; do not invent cryptography.
+- [x] Separate current files, history, temporary uploads, and metadata; never expose the data directory as arbitrary static files.
+- [x] Add versioned SQLite migrations for vaults, devices, files, revisions, tombstones, operations, groups, history, and events.
+- [x] Enforce one active writer process per data directory. A second process fails startup; multiple server instances are outside v1.
+- [x] For v1, prohibit direct editing of server files while running. Detect inconsistencies, block affected operations, and provide recovery rather than silently reassigning identity.
+
+Results: [server administration and deployment choices](server.md), [section 2.1 verification](server-stage-2-1.md). Hosting is user-selected; network note APIs and synchronization remain future work.
 
 ### 2.2. Unified write mechanism
 

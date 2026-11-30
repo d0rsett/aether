@@ -31,6 +31,7 @@ test-results/
 /secrets/
 
 # Personal vaults, runtime state and local databases
+/.aether-server-data/
 .aether/
 /vaults/
 /test-local-vaults/
