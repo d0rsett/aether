@@ -1,3 +1,13 @@
+vi.mock("../src/services/environment", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("../src/services/environment")>();
+  return {
+    desktop: true,
+    capabilities: Object.fromEntries(
+      Object.keys(original.capabilities).map((key) => [key, true]),
+    ),
+  };
+});
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

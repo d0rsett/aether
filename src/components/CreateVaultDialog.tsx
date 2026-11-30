@@ -2,6 +2,7 @@ import { t, useLocale } from "../i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { api, errorMessage } from "../services/api";
+import { capabilities } from "../services/environment";
 import { Modal } from "./Modal";
 export type VaultOptions = {
   name: string;
@@ -73,7 +74,7 @@ function CreateVaultDialog({
             <button
               type="button"
               className="button secondary"
-              disabled={picking}
+              disabled={picking || !capabilities.localVaultPicker}
               onClick={() => void browse()}
               aria-label={t("Выбрать папку")}
             >
@@ -103,7 +104,12 @@ function CreateVaultDialog({
           <button
             type="submit"
             className="button primary"
-            disabled={picking || !name.trim() || !parent.trim()}
+            disabled={
+              picking ||
+              !capabilities.localVaultPicker ||
+              !name.trim() ||
+              !parent.trim()
+            }
           >
             {t(" Создать хранилище ")}
           </button>

@@ -2,6 +2,44 @@
 
 [Русский](CHANGELOG.ru.md) · [README](README.md)
 
+## Unreleased — server and synchronization preparation, stage 1
+
+### Desktop and browser preview
+
+- Start the browser shell without loading the desktop adapter, native subscriptions, or window management. Hide native window controls and clearly identify preview mode and desktop file access.
+- Gate local folder selection, vault creation/switching, file-manager commands, external media loading, and Canvas polling through environment capabilities.
+- Return a localized explanation for direct calls to unavailable browser operations; never simulate successful file reads or saves.
+- Filter events from other vaults, stop delivery after subscription disposal, and clean up registrations that complete late.
+- Ignore close confirmations that finish after their guard is disposed. Recheck running operations before closing and persist recovery drafts before destroying the window.
+- Preserve explicit Markdown/Canvas saves, revisions, BOM/newlines, typing during Save, draft recovery, and existing storage keys across service extraction.
+
+### Service architecture
+
+- Define all 44 operations in an explicit shared ServiceApi while preserving public services/api imports and existing IPC contracts.
+- Extract IPC into desktop.ts, shared models into contracts.ts, environment selection into environment.ts/runtime.ts, window actions into host.ts, subscriptions into events.ts, and unavailable-operation rejection into preview.ts.
+- Select the environment once with immutable capabilities; never switch transport during an operation. Components/hooks no longer import Tauri window/event directly.
+- Document subscription disposal and stale-result rules separately from future network cancellation. Stopping an IPC wait does not cancel an already-submitted filesystem write.
+
+### Synchronization contract
+
+- Add the independent aether-protocol Rust package at 0.1.0, TypeScript types, and validating codecs for minimal wire version 1, without connecting them to the running app yet.
+- Define owner, vault, device, file, operation, atomic-group, epoch, and upload identities. Server IDs neither automatically replace local paths nor grant access.
+- Represent server revisions/journal positions as exact signed-64-bit decimal strings. Separate hashes from revisions and represent exact content through inline base64 or a staged-upload reference.
+- Specify collision-safe create, revision-checked update/delete, and rename with optional content to repair the moved file's own links. Atomic groups combine changes to different files.
+- Define committed/rejected outcomes, live/tombstone states, body/group limits, portable path syntax, and validation of unknown fields, optional fields, Unicode, and incompatible versions.
+- Specify retries with unchanged operation identity/body, rejection of ID reuse with different content, a minimum 90-day full-result retention period, and explicit reconciliation after result expiry. Server storage/enforcement belongs to the next stage.
+- Specify contiguous atomic-group journals, epochs, fixed pagination fences, and expired-cursor recovery. Acknowledging one's own write does not skip unseen changes from other devices.
+- Define typed access, conflict, version, cursor, epoch, limit, quota, upload, retry, and availability errors with client recovery rules.
+
+### Tooling and documentation
+
+- Add an independent root Cargo workspace/lockfile while retaining existing Tauri host/core workspaces, lockfiles, and core location. Protocol package versions are independent of application versions.
+- Share JSON fixtures across Rust/TypeScript serialization and validation, covering valid messages and malformed fields, revisions, paths, versions, content, and journal pages.
+- Add CI checks for the new Rust workspace and npm run test:protocol. Include fixtures in formatting; audit protocol package/root-lock version consistency and generated-target exclusion.
+- Add a detailed bilingual staged plan, existing-boundary investigation, capability matrix, lifecycle rules, protocol specification, and stage 1 acceptance record; update architecture and contributor guidance.
+
+Server, HTTP adapter, authentication, cross-device synchronization, and server-backed web editing remain unimplemented. These changes prepare those features while retaining standalone local use.
+
 ## 1.3.0 - 2026-11-30
 
 - Add quoted phrases, Boolean groups, exclusions, path/file/tag/property conditions, line/block/section scopes, task queries and bounded regular expressions to vault search. Migrate the disposable index without rewriting notes.

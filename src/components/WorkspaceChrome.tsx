@@ -1,3 +1,4 @@
+import { capabilities } from "../services/environment";
 import { t, useLocale } from "../i18n";
 import {
   Waypoints,
@@ -362,7 +363,7 @@ export function WorkspaceTabs({
                       },
                       {
                         label: t("Открыть в проводнике"),
-                        disabled: !app.vault,
+                        disabled: !capabilities.revealInExplorer || !app.vault,
                         run: () => api.reveal(app.vault!.id, tab.path),
                       },
                       {

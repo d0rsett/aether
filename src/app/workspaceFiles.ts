@@ -6,7 +6,8 @@ import {
   type RefObject,
 } from "react";
 import { t } from "../i18n";
-import { api, desktop, type Note, type VaultInfo } from "../services/api";
+import { api, type Note, type VaultInfo } from "../services/api";
+import { capabilities } from "../services/environment";
 import {
   dirty,
   type Tab,
@@ -87,7 +88,7 @@ export function useWorkspaceFiles({
     });
 
   useEffect(() => {
-    if (!desktop || !vault || !activeCanvas) return;
+    if (!capabilities.localFilePolling || !vault || !activeCanvas) return;
     const path = activeCanvas.path;
     let disposed = false;
     let reading = false;

@@ -1,3 +1,7 @@
+vi.mock("../src/services/environment", () => ({
+  desktop: false,
+  capabilities: { externalMedia: true, externalOpening: true },
+}));
 import {
   cleanup,
   fireEvent,

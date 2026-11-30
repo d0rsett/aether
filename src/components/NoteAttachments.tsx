@@ -1,3 +1,4 @@
+import { capabilities } from "../services/environment";
 import { t, useLocale } from "../i18n";
 import { useEffect, useState } from "react";
 import {
@@ -127,7 +128,10 @@ export function NoteAttachments({
                 type="button"
                 className="relation-link attachment-link"
                 aria-label={t`Вложение: ${item.label || filename}`}
-                disabled={!item.path}
+                disabled={
+                  !item.path ||
+                  (!imageExtension(item.path) && !capabilities.revealInExplorer)
+                }
                 data-tooltip={item.error || item.path || item.target}
                 onClick={() => open(item)}
                 onContextMenu={(event) => {
@@ -137,6 +141,9 @@ export function NoteAttachments({
                       label: imageExtension(item.path)
                         ? t("Открыть изображение")
                         : t("Открыть в проводнике"),
+                      disabled:
+                        !imageExtension(item.path) &&
+                        !capabilities.revealInExplorer,
                       run: () => open(item),
                     },
                     {
@@ -145,6 +152,7 @@ export function NoteAttachments({
                     },
                     {
                       label: t("Показать в проводнике"),
+                      disabled: !capabilities.revealInExplorer,
                       run: () => api.reveal(vaultId, item.path!),
                     },
                   ]);

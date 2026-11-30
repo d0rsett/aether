@@ -1,3 +1,4 @@
+import { capabilities } from "../services/environment";
 import { t, useLocale } from "../i18n";
 import type { ShortcutCommand } from "../workspace/shortcuts";
 import type { Mode } from "../components/WorkspaceChrome";
@@ -101,7 +102,7 @@ export function useAppCommands({
       title: t("Создать хранилище"),
       shortcut: hotkey("newVault"),
       action: () => void app.createVault(),
-      enabled: true,
+      enabled: capabilities.localVaultPicker,
     },
     {
       title: t("Панель форматирования"),
@@ -179,7 +180,7 @@ export function useAppCommands({
       title: t("Открыть хранилище"),
       shortcut: hotkey("openVault"),
       action: () => void app.choose(),
-      enabled: true,
+      enabled: capabilities.localVaultPicker,
     },
     {
       title: t("Новая доска"),

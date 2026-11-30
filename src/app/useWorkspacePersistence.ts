@@ -1,6 +1,7 @@
 import { useCallback, useEffect, type RefObject } from "react";
 import { t } from "../i18n";
-import { desktop, errorMessage, type VaultInfo } from "../services/api";
+import { errorMessage, type VaultInfo } from "../services/api";
+import { windowHost } from "../services/host";
 import { dirty, type Workspace } from "../workspace/model";
 import { writeWorkspace } from "../workspace/storage";
 import { readRecent, recentKey } from "../workspace/preferences";
@@ -74,35 +75,38 @@ export function useWorkspacePersistence({
     return () => window.removeEventListener("beforeunload", handler);
   }, [persist, snapshot]);
   useEffect(() => {
-    if (!desktop) return;
+    if (!windowHost) return;
+    const appWindow = windowHost;
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void import("@tauri-apps/api/window")
-      .then(async ({ getCurrentWindow }) => {
-        const window = getCurrentWindow();
-        const cleanup = await window.onCloseRequested((event) => {
-          event.preventDefault();
-          if (running.current) return;
-          void (async () => {
-            if (
-              snapshot.current.workspace.tabs.some(dirty) &&
-              (await ask({
-                title: t("Закрыть приложение?"),
-                description: t(
-                  "Есть несохранённые изменения. Черновики будут сохранены для восстановления, исходные файлы останутся без изменений.",
-                ),
-                label: t("Закрыть"),
-              })) === null
-            )
-              return;
-            if (!persist()) return;
-            await window.destroy();
-          })().catch((e) => setError(errorMessage(e)));
-        });
+    void appWindow
+      .onCloseRequested((event) => {
+        if (disposed) return;
+        event.preventDefault();
+        if (running.current) return;
+        void (async () => {
+          if (
+            snapshot.current.workspace.tabs.some(dirty) &&
+            (await ask({
+              title: t("Закрыть приложение?"),
+              description: t(
+                "Есть несохранённые изменения. Черновики будут сохранены для восстановления, исходные файлы останутся без изменений.",
+              ),
+              label: t("Закрыть"),
+            })) === null
+          )
+            return;
+          if (disposed || running.current || !persist()) return;
+          await appWindow.destroy();
+        })().catch((e) => setError(errorMessage(e)));
+      })
+      .then((cleanup) => {
         if (disposed) cleanup();
         else unlisten = cleanup;
       })
-      .catch((e) => setError(errorMessage(e)));
+      .catch((e) => {
+        if (!disposed) setError(errorMessage(e));
+      });
     return () => {
       disposed = true;
       unlisten?.();

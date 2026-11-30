@@ -10,11 +10,11 @@ import {
 import { t } from "../i18n";
 import {
   api,
-  desktop,
   errorMessage,
   type VaultInfo,
   type RenameState,
 } from "../services/api";
+import { capabilities } from "../services/environment";
 import { dirty, type Action } from "../workspace/model";
 import { readWorkspace } from "../workspace/storage";
 import { imageExtension } from "../services/images";
@@ -147,7 +147,7 @@ export function useVaultSession({
     }
   }, []);
   useEffect(() => {
-    if (!desktop || initialized.current) return;
+    if (!capabilities.vaultAccess || initialized.current) return;
     initialized.current = true;
     void task(async () => {
       setKnownVaults(await api.vaults());
@@ -157,7 +157,7 @@ export function useVaultSession({
   }, [task, loadVault]);
   const changeVault = (select: () => Promise<VaultInfo | null>) =>
     task(async () => {
-      if (!desktop) {
+      if (!capabilities.localVaultPicker) {
         setError(
           t(
             "Выбор локальной папки доступен в desktop-приложении. Запустите npm run tauri dev.",

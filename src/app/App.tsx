@@ -1,3 +1,4 @@
+import { capabilities } from "../services/environment";
 import { WorkspaceMain } from "./WorkspaceMain";
 import { WorkspaceLayout } from "./WorkspaceLayout";
 import { useTabLayout } from "./useTabLayout";
@@ -339,6 +340,7 @@ export function App() {
         },
         {
           label: t("Открыть в проводнике"),
+          disabled: !capabilities.revealInExplorer,
           run: () => api.reveal(vault, entry.path),
         },
         ...(entry.isDirectory
@@ -567,7 +569,7 @@ export function App() {
                         {t(" Обновить дерево ")}
                       </button>
                       <button
-                        disabled={!app.vault}
+                        disabled={!app.vault || !capabilities.revealInExplorer}
                         onClick={() => {
                           if (app.vault)
                             void api
@@ -580,7 +582,7 @@ export function App() {
                         {t(" Открыть хранилище в проводнике ")}
                       </button>
                       <button
-                        disabled={app.busy}
+                        disabled={app.busy || !capabilities.localVaultPicker}
                         onClick={() => void app.choose()}
                       >
                         {t(" Открыть хранилище ")}

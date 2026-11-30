@@ -1,5 +1,7 @@
 // Russian source messages are stable translation keys; note content is never translated.
 export const english: Record<string, string> = {
+  "Эта функция доступна в desktop-приложении.":
+    "This feature is available in the desktop application.",
   "Ошибка поискового запроса: неподдерживаемый флаг регулярного выражения":
     "Search query error: unsupported regular expression flag",
   "Ошибка поискового запроса: запрос длиннее 8 КБ":

@@ -8,11 +8,13 @@ Vault operations allow verified CLOUD-family reparse tags. The tag is read from 
 
 ## Layers
 
-React owns the workspace reducer, tab/session/draft state and UI. CodeMirror 6 owns source editing and Live Preview decorations/widgets. Reading mode renders the current buffer. `src/services/api.ts` is the typed IPC contract; the frontend does not receive a general filesystem or shell API.
+React owns the workspace reducer, tab/session/draft state and UI. CodeMirror 6 owns source editing and Live Preview decorations/widgets. Reading mode renders the current buffer. `src/services/api.ts` is the public typed service facade; `contracts.ts` defines its interface and `desktop.ts` implements existing IPC calls. `environment.ts` selects immutable capabilities once; `runtime.ts` loads native services only on desktop. Window controls use `host.ts`, index subscriptions use `events.ts`, and browser preview rejects unavailable operations through `preview.ts`. No HTTP adapter is implemented yet; see [environment boundaries](server-sync-stage-1-2.md). The frontend does not receive a general filesystem or shell API.
 
 `useWorkspace` coordinates shared state and serializes workspace commands. `workspaceRenames` owns frontend rename/move/undo orchestration and reconciles returned files through the workspace reducer. `useWorkspacePersistence` owns recovery-draft timers, recent-file persistence and window-close subscriptions. Both read the latest workspace snapshot rather than captured buffers. `CanvasDocument` assembles the board's file actions and note editors using the same shared editor registry as document panes. File validation and transactions remain in Rust.
 
 Tauri commands in `src-tauri/src/lib.rs` validate the active vault, coordinate blocking work, show native dialogs, maintain index/watch lifecycle and emit `knowledge:changed`. The independent `aether-core` crate has no Tauri dependency: it implements scoped paths, files, settings, Markdown parsing, link resolution, attachments, indexing, watching and rename transactions. It has its own Cargo workspace and lockfile. Its package version follows the application release version; `npm run repo:check` checks both manifests and lockfiles.
+
+The independent root Cargo workspace currently contains `crates/aether-protocol` and has its own lockfile; it excludes both existing host/core workspaces. `src/protocol` validates the matching wire shapes using shared JSON fixtures. These contracts are not connected to the running application yet. See the [minimal synchronization protocol](sync-protocol.md) for identities, revisions, retries, and journal cursors.
 
 ## Frontend modules
 

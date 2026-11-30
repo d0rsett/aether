@@ -1,3 +1,4 @@
+import { capabilities } from "../services/environment";
 import { t, useLocale } from "../i18n";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
@@ -222,6 +223,7 @@ export function LocalMedia({
         <button
           type="button"
           className="media-icon-button"
+          disabled={!capabilities.revealInExplorer}
           aria-label={t("Показать файл")}
           title={t("Показать файл")}
           onClick={() => {

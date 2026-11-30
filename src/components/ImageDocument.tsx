@@ -1,3 +1,4 @@
+import { capabilities } from "../services/environment";
 import { t, useLocale } from "../i18n";
 import { useEffect, useState } from "react";
 import { FolderOpen, Image as ImageIcon, LoaderCircle } from "lucide-react";
@@ -50,6 +51,7 @@ export function ImageDocument({
           <span className="image-format">{imageExtension(path)}</span>
           <button
             className="icon-button"
+            disabled={!capabilities.revealInExplorer}
             aria-label={t("Показать изображение в проводнике")}
             data-tooltip={t("Показать в проводнике")}
             onClick={() =>

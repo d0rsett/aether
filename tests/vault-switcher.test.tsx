@@ -1,3 +1,7 @@
+vi.mock("../src/services/environment", () => ({
+  desktop: false,
+  capabilities: { vaultAccess: true, localVaultPicker: true },
+}));
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";

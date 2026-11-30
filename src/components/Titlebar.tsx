@@ -1,8 +1,8 @@
 import { t, useLocale } from "../i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { windowHost } from "../services/host";
 import { Copy, Minus, Square, X } from "lucide-react";
-import { desktop, errorMessage } from "../services/api";
+import { errorMessage } from "../services/api";
 import { platform } from "../services/platform";
 interface Props {
   leading?: ReactNode;
@@ -12,8 +12,8 @@ interface Props {
 /** Window chrome uses the normal close request so workspace draft protection runs. */
 export function Titlebar({ leading, children, onError }: Props) {
   useLocale();
-  const nativeMac = platform.macOS;
-  const [appWindow] = useState(() => (desktop ? getCurrentWindow() : null));
+  const appWindow = windowHost;
+  const nativeMac = !!appWindow && platform.macOS;
   const [maximized, setMaximized] = useState(false);
   const pending = useRef(false);
   useEffect(() => {
@@ -72,7 +72,7 @@ export function Titlebar({ leading, children, onError }: Props) {
       {children ?? (
         <div className="titlebar-drag-space" data-tauri-drag-region />
       )}
-      {!nativeMac && (
+      {appWindow && !nativeMac && (
         <div
           className="window-controls"
           role="group"
@@ -80,7 +80,7 @@ export function Titlebar({ leading, children, onError }: Props) {
         >
           <button
             className="window-control"
-            disabled={!desktop}
+            disabled={!appWindow}
             aria-label={t("Свернуть окно")}
             data-tooltip={t("Свернуть")}
             onClick={() => void run("minimize")}
@@ -89,7 +89,7 @@ export function Titlebar({ leading, children, onError }: Props) {
           </button>
           <button
             className="window-control"
-            disabled={!desktop}
+            disabled={!appWindow}
             aria-label={
               maximized ? t("Восстановить размер окна") : t("Развернуть окно")
             }
@@ -106,7 +106,7 @@ export function Titlebar({ leading, children, onError }: Props) {
           </button>
           <button
             className="window-control window-close"
-            disabled={!desktop}
+            disabled={!appWindow}
             aria-label={t("Закрыть окно")}
             data-tooltip={t("Закрыть")}
             onClick={() => void run("close")}

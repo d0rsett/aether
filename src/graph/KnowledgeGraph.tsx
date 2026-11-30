@@ -1,3 +1,4 @@
+import { capabilities } from "../services/environment";
 import { GraphHitIndex } from "./hitIndex";
 import { GraphControls } from "./GraphControls";
 import { GraphAccessibleNodes } from "./GraphAccessibleNodes";
@@ -476,6 +477,7 @@ export function KnowledgeGraph({
       },
       {
         label: t("Открыть в проводнике"),
+        disabled: !capabilities.revealInExplorer,
         run: () => api.reveal(vaultId, n.path),
       },
       {

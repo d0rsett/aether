@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { subscribeKnowledge } from "../services/events";
+import { capabilities } from "../services/environment";
 import {
   api,
-  desktop,
   errorMessage,
   type IndexStatus,
   type Inspection,
@@ -19,27 +19,19 @@ export function useKnowledge(
   useEffect(() => {
     setStatus(null);
     setError("");
-    if (!desktop || !vaultId) return;
+    if (!capabilities.vaultAccess || !vaultId) return;
     let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void listen<{ vaultId: string; status: IndexStatus }>(
-      "knowledge:changed",
+    const unlisten = subscribeKnowledge(
+      vaultId,
       (event) => {
-        if (!disposed && event.payload.vaultId === vaultId)
-          setStatus((previous) =>
-            previous && previous.revision > event.payload.status.revision
-              ? previous
-              : event.payload.status,
-          );
+        setStatus((previous) =>
+          previous && previous.revision > event.status.revision
+            ? previous
+            : event.status,
+        );
       },
-    )
-      .then((cleanup) => {
-        if (disposed) cleanup();
-        else unlisten = cleanup;
-      })
-      .catch((e) => {
-        if (!disposed) setError(errorMessage(e));
-      });
+      (error) => setError(errorMessage(error)),
+    );
     void api
       .indexStatus(vaultId)
       .then((value) => {
@@ -53,7 +45,7 @@ export function useKnowledge(
       });
     return () => {
       disposed = true;
-      unlisten?.();
+      unlisten();
     };
   }, [vaultId]);
   useEffect(() => {

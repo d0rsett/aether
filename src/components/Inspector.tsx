@@ -1,3 +1,4 @@
+import { capabilities } from "../services/environment";
 import { t, useLocale } from "../i18n";
 import { Link2 } from "lucide-react";
 import type { useWorkspace } from "../app/useWorkspace";
@@ -45,7 +46,7 @@ export function Inspector({
                   },
                   {
                     label: t("Открыть в проводнике"),
-                    disabled: !app.vault,
+                    disabled: !capabilities.revealInExplorer || !app.vault,
                     run: () => api.reveal(app.vault!.id, path),
                   },
                 ])

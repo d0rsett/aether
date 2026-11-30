@@ -14,7 +14,7 @@ import { graphTabPath } from "../workspace/groups";
 
 import { Info, X } from "lucide-react";
 
-import { desktop } from "../services/api";
+import { capabilities } from "../services/environment";
 
 import { useKnowledge } from "../hooks/useKnowledge";
 
@@ -190,7 +190,7 @@ export function WorkspaceMain({
             </button>
           </div>
         )}
-        {!desktop && (
+        {!capabilities.vaultAccess && (
           <div className="banner preview">
             <Info size={15} />
             <span>

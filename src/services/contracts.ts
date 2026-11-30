@@ -1,0 +1,305 @@
+export interface VaultInfo {
+  id: string;
+  name: string;
+  path: string;
+}
+export interface FileEntry {
+  path: string;
+  name: string;
+  isDirectory: boolean;
+}
+export interface Note {
+  path: string;
+  content: string;
+  revision: string;
+}
+export interface AppError {
+  code: string;
+  message?: string;
+}
+export interface AnchorLocation {
+  from: number;
+  to: number;
+  line: number;
+}
+export interface RenderNode {
+  from: number;
+  to: number;
+  kind: string;
+  text: string;
+  target: string;
+  hasAlias?: boolean;
+  level: number;
+  line: number;
+  endLine: number;
+  children: RenderNode[];
+}
+export interface RenderDocument {
+  nodes: RenderNode[];
+  warning: string | null;
+}
+export interface RenameChange {
+  path: string;
+  line: number;
+  before: string;
+  after: string;
+}
+export interface RenamePreview {
+  token: string;
+  from: string;
+  to: string;
+  files: number;
+  links: number;
+  unresolved: number;
+  changes: RenameChange[];
+  hasMore: boolean;
+  affectedOpenPaths: string[];
+}
+export interface RenameState {
+  id: string;
+  from: string;
+  to: string;
+  pending: boolean;
+  affectedOpenPaths: string[];
+}
+export interface RenameApplied {
+  from: string;
+  note: Note;
+  directory?: boolean;
+}
+export interface IndexStatus {
+  running: boolean;
+  indexed: number;
+  errors: number;
+  revision: number;
+  message: string | null;
+}
+export interface SearchQuery {
+  text: string;
+  path: string;
+  tag: string;
+  property: string;
+  value: string;
+  offset: number;
+}
+export interface SearchHit {
+  path: string;
+  title: string;
+  snippet: string;
+}
+export interface SearchPage {
+  hits: SearchHit[];
+  hasMore: boolean;
+}
+export interface Resolution {
+  status: "resolved" | "missing" | "ambiguous";
+  path: string | null;
+  candidates: string[];
+  createPath: string | null;
+}
+export interface WikiLink {
+  target: string;
+  alias: string | null;
+  anchor: string | null;
+  embedded: boolean;
+  line: number;
+}
+export interface Inspection {
+  metadata: {
+    title: string;
+    tags: string[];
+    properties: Record<string, unknown>;
+    warning: string | null;
+    headings: {
+      title: string;
+      level: number;
+      line: number;
+    }[];
+  };
+  backlinks: {
+    path: string;
+    title: string;
+    line: number;
+    mentions?: number;
+  }[];
+  outgoing: (WikiLink & {
+    resolution: Resolution;
+  })[];
+}
+
+export interface GraphSnapshot {
+  nodes: { path: string; title: string }[];
+  edges: [string, string][];
+}
+export interface AttachmentUpload {
+  name: string;
+  data: string;
+}
+export interface AttachmentLink {
+  path: string;
+  link: string;
+}
+export interface ImportPreferences {
+  folder?: string;
+  format?: "wiki" | "markdown";
+}
+export interface MediaData {
+  mime: string;
+  data: string;
+}
+export type MediaKind = "image" | "audio" | "video" | "pdf";
+
+/** Public application operations; transport implementations must preserve these shapes. */
+export interface ServiceApi {
+  graph(vaultId: string): Promise<GraphSnapshot>;
+  propertyTypes(vaultId: string): Promise<Record<string, string>>;
+  templateFolder(vaultId: string): Promise<string>;
+  propertyCatalog(vaultId: string): Promise<Record<string, string[]>>;
+  setPropertyType(
+    vaultId: string,
+    name: string,
+    kind: string,
+    expected: Record<string, string>,
+  ): Promise<Record<string, string>>;
+  importAttachments(
+    vaultId: string,
+    source: string,
+    uploads: AttachmentUpload[],
+    rootImages?: boolean,
+    preferences?: ImportPreferences,
+  ): Promise<AttachmentLink[]>;
+  attachmentLinks(
+    vaultId: string,
+    source: string,
+    paths: string[],
+    preferences?: Pick<ImportPreferences, "format">,
+  ): Promise<AttachmentLink[]>;
+  resolveAttachment(
+    vaultId: string,
+    source: string,
+    target: string,
+    wiki: boolean,
+  ): Promise<string>;
+  renameDirectory(
+    vaultId: string,
+    path: string,
+    name: string,
+  ): Promise<RenameApplied>;
+  trashDirectory(vaultId: string, path: string): Promise<{ trash: string }>;
+  reveal(vaultId: string, path?: string): Promise<void>;
+  anchorOptions(
+    vaultId: string,
+    path: string,
+    content: string,
+  ): Promise<string[]>;
+  renderMarkdown(
+    vaultId: string,
+    path: string,
+    content: string,
+  ): Promise<RenderDocument>;
+  renderFragment(
+    vaultId: string,
+    path: string,
+    content: string,
+    anchor: string,
+  ): Promise<RenderDocument>;
+  readImage(
+    vaultId: string,
+    source: string,
+    target: string,
+    wiki: boolean,
+  ): Promise<string>;
+  readMedia(
+    vaultId: string,
+    source: string,
+    target: string,
+    wiki: boolean,
+  ): Promise<MediaData>;
+  readExternalMedia(
+    vaultId: string,
+    target: string,
+    kind: MediaKind,
+  ): Promise<MediaData>;
+  documentLink(
+    vaultId: string,
+    source: string,
+    target: string,
+  ): Promise<string>;
+  openExternal(url: string): Promise<void>;
+  restore(): Promise<VaultInfo | null>;
+  choose(): Promise<VaultInfo | null>;
+  vaults(): Promise<VaultInfo[]>;
+  switchVault(vaultId: string): Promise<VaultInfo>;
+  chooseVaultParent(): Promise<string | null>;
+  createVault(name: string, parent: string): Promise<VaultInfo>;
+  list(vaultId: string, path: string): Promise<FileEntry[]>;
+  read(vaultId: string, path: string): Promise<Note>;
+  save(
+    vaultId: string,
+    path: string,
+    content: string,
+    revision: string,
+  ): Promise<string>;
+  create(vaultId: string, path: string, content?: string): Promise<Note>;
+  createCanvas(vaultId: string, path: string, content: string): Promise<Note>;
+  mkdir(vaultId: string, path: string): Promise<void>;
+  previewRename(
+    vaultId: string,
+    path: string,
+    newPath: string,
+    revision: string,
+    openPaths: string[],
+  ): Promise<RenamePreview>;
+  renamePage(
+    vaultId: string,
+    token: string,
+    offset: number,
+    openPaths: string[],
+  ): Promise<RenamePreview>;
+  applyRename(vaultId: string, token: string): Promise<RenameApplied>;
+  renameState(
+    vaultId: string,
+    openPaths: string[],
+  ): Promise<RenameState | null>;
+  undoRename(
+    vaultId: string,
+    id: string,
+    recover: boolean,
+  ): Promise<RenameApplied>;
+  locateAnchor(
+    vaultId: string,
+    path: string,
+    content: string,
+    anchor: string,
+  ): Promise<AnchorLocation>;
+  assetRevision(vaultId: string, path: string): Promise<string>;
+  trash(vaultId: string, path: string, revision: string): Promise<string>;
+  indexStatus(vaultId: string): Promise<IndexStatus>;
+  inspect(vaultId: string, path: string): Promise<Inspection>;
+  search(vaultId: string, query: SearchQuery): Promise<SearchPage>;
+  linkSuggestions(
+    vaultId: string,
+    text: string,
+  ): Promise<{ path: string; alias: string | null }[]>;
+  resolve(vaultId: string, source: string, target: string): Promise<Resolution>;
+}
+
+export type Unsubscribe = () => void;
+export interface KnowledgeEvent {
+  vaultId: string;
+  status: IndexStatus;
+}
+export interface CloseRequest {
+  preventDefault(): void;
+}
+export interface WindowHost {
+  minimize(): Promise<void>;
+  toggleMaximize(): Promise<void>;
+  isMaximized(): Promise<boolean>;
+  close(): Promise<void>;
+  destroy(): Promise<void>;
+  onResized(callback: () => void): Promise<Unsubscribe>;
+  onCloseRequested(
+    callback: (event: CloseRequest) => void,
+  ): Promise<Unsubscribe>;
+}

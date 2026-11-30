@@ -1,3 +1,4 @@
+import { capabilities } from "../services/environment";
 import { t, useLocale } from "../i18n";
 import { Check, ChevronDown, FolderOpen, Plus } from "lucide-react";
 import { Popover } from "./Popover";
@@ -39,7 +40,11 @@ export function VaultSwitcher({
             className="vault-entry"
             aria-label={t`Переключиться на ${vault.name}`}
             aria-current={vault.id === app.vault?.id ? "true" : undefined}
-            disabled={app.busy || vault.id === app.vault?.id}
+            disabled={
+              app.busy ||
+              !capabilities.vaultAccess ||
+              vault.id === app.vault?.id
+            }
             data-tooltip={displayPath(vault.path)}
             onClick={() => void app.switchVault(vault.id)}
           >
@@ -52,11 +57,17 @@ export function VaultSwitcher({
         ))}
       </div>
       <hr />
-      <button disabled={app.busy} onClick={() => void app.createVault()}>
+      <button
+        disabled={app.busy || !capabilities.localVaultPicker}
+        onClick={() => void app.createVault()}
+      >
         <Plus size={15} />
         <span>{t("Создать хранилище\u2026")}</span>
       </button>
-      <button disabled={app.busy} onClick={() => void app.choose()}>
+      <button
+        disabled={app.busy || !capabilities.localVaultPicker}
+        onClick={() => void app.choose()}
+      >
         <FolderOpen size={15} />
         <span>{t("Открыть хранилище\u2026")}</span>
       </button>

@@ -1,3 +1,4 @@
+import { capabilities } from "../services/environment";
 import { t, useLocale } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -111,6 +112,7 @@ export function ExternalMedia({
         <button
           type="button"
           className="external-load"
+          disabled={!capabilities.externalMedia}
           onClick={() => setRequested(true)}
         >
           {t(" Загрузить")}{" "}
@@ -212,6 +214,7 @@ export function ExternalPage({
       <button
         type="button"
         className="external-load"
+        disabled={!capabilities.externalOpening}
         onClick={() => {
           void api
             .openExternal(target)

@@ -12,9 +12,10 @@
     "test:rust": "cargo test --manifest-path src-tauri/crates/aether-core/Cargo.toml",
     "build:e2e": "node scripts/build-e2e.mjs",
     "test:e2e": "playwright test --config playwright.native.config.ts",
-    "format": "prettier --write src tests *.json *.ts *.html *.md docs scripts .github",
-    "format:check": "prettier --check src tests *.json *.ts *.html *.md docs scripts .github",
-    "repo:check": "node scripts/check-repository.mjs"
+    "format": "prettier --write src tests *.json *.ts *.html *.md docs scripts .github fixtures",
+    "format:check": "prettier --check src tests *.json *.ts *.html *.md docs scripts .github fixtures",
+    "repo:check": "node scripts/check-repository.mjs",
+    "test:protocol": "cargo test --locked -p aether-protocol"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

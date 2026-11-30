@@ -1,3 +1,13 @@
+vi.mock("../src/services/environment", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("../src/services/environment")>();
+  return {
+    desktop: true,
+    capabilities: Object.fromEntries(
+      Object.keys(original.capabilities).map((key) => [key, true]),
+    ),
+  };
+});
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { api } from "../src/services/api";
@@ -170,6 +180,27 @@ it("persists the draft before destroying the window after an approved close", as
   expect(localStorage.getItem("aether.workspace.v1:vault")).toContain(
     "резервный черновик",
   );
+});
+
+it("does not destroy a window when close confirmation resolves after cleanup", async () => {
+  const confirmation = deferred<string | null>();
+  const confirm: Ask = vi.fn(() => confirmation.promise);
+  const { result, unmount } = renderHook(() => useWorkspace(confirm));
+  await waitFor(() => expect(result.current.vault).not.toBeNull());
+  await act(async () => result.current.open(note.path));
+  act(() =>
+    result.current.dispatch({
+      type: "edit",
+      path: note.path,
+      content: "keep draft",
+    }),
+  );
+  await waitFor(() => expect(windowEvents.close).not.toBeNull());
+  act(() => windowEvents.close?.({ preventDefault: vi.fn() }));
+  expect(confirm).toHaveBeenCalledOnce();
+  unmount();
+  await act(async () => confirmation.resolve("close"));
+  expect(windowEvents.destroy).not.toHaveBeenCalled();
 });
 
 it("wiki navigation preserves an existing unsaved tab", async () => {

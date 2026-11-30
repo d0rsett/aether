@@ -1,0 +1,379 @@
+# Aether: detailed server, web editor, and synchronization plan
+
+[Русский](server-sync-implementation-plan.ru.md) · [Original concept](server-sync-plan.md) · [Architecture](architecture.md)
+
+Status: implementation plan. Checkboxes track task completion: stage 1 (sections 1.1–1.4) is complete; remaining capabilities are future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
+
+## 1. Intended outcome
+
+One owner connects several computers to a private server and opens the same notes in a browser. Each desktop keeps a complete ordinary folder of Markdown and attachments and works without a connection. Explicitly saved changes transfer automatically when connected. Server connection remains optional; existing local vaults work independently.
+
+The server holds the agreed published version, history, and change log. It must not overwrite independent local changes. Unsaved text remains a device draft. Real-time collaboration, public links, multiple users, end-to-end encryption, and offline web are outside the first version.
+
+## 2. Sequence and milestones
+
+| Stage | Scope                                | Verifiable result                                                     |
+| ----- | ------------------------------------ | --------------------------------------------------------------------- |
+| 1     | Contracts and environment separation | Desktop behavior remains intact; shared shell starts without Tauri    |
+| 2     | Server, access, and durable writes   | Authorized save produces file, revision, history, and event           |
+| 3     | Minimal web editor                   | Browser supports sign-in, opening, editing, and saving a note         |
+| 4     | First desktop connection             | One note transfers both ways while local edits remain protected       |
+| 5     | Offline operation and recovery       | Queue survives disconnection and restart without losing changes       |
+| 6     | Multiple devices and conflicts       | Two desktops and web converge; independent versions remain selectable |
+| 7     | Complete vault                       | Attachments, folders, deletion, renames, links, and Canvas work       |
+| 8     | Deployment and operation             | Documented installation, upgrades, backup, and restoration work       |
+
+Milestone I covers stages 1–3: minimal web editing. Milestone II covers stages 4–6: verified note synchronization. Milestone III covers stages 7–8: a candidate for regular use. Each requires completed verification, not merely visible controls.
+
+Task order may change after code inspection. Conflict protection, journaling, and access control cannot wait for the final UI. Maintain a minimal server build and isolated test fixtures from stage 2; stage 8 completes operational readiness.
+
+## 3. Shared rules and boundaries
+
+- [ ] Original local Markdown changes through an explicit user save; applying an incoming saved version is a separate synchronization operation.
+- [ ] Exclude drafts, window state, secrets, local indexes, queues, trash, and transaction journals from ordinary file transfer.
+- [ ] Keep file IDs and exchange metadata outside Markdown; preserve exact bytes, BOM, and line endings.
+- [ ] Distinguish local filesystem revisions, server revisions, content hashes, journal sequence, and server epoch.
+- [ ] Route every server write through one mechanism shared by HTTP, web, and desktop operations.
+- [ ] Validate paths and vault scope in Rust; HTTP provides no arbitrary filesystem access.
+- [ ] Preserve current buffers, selection, undo, scrolling, and focus across incoming changes and editor modes.
+- [ ] Maintain English/Russian strings, including accessible names and errors.
+- [ ] Use temporary vaults and separate profiles only; keep personal vaults away from experimental servers.
+
+## 4. Stage 1 — application preparation and protocol
+
+### 1.1. Inspect existing boundaries
+
+- [x] Inventory `src/services/api.ts`: read, save, tree, search, links, attachments, renames, settings, and system actions.
+- [x] Find all static/dynamic Tauri imports, including events, window close, folder selection, external links, and platform checks.
+- [x] Trace save through buffer snapshot, IPC, filesystem revision, acknowledgement, and workspace reconciliation.
+- [x] Describe draft storage, recovery keys, vault identity, and stale-result handling.
+- [x] Inspect core operations, rename journals, and concurrent filesystem access before designing server coordination.
+
+Results: [existing boundaries investigation 1.1](server-sync-stage-1-1.md). This completes investigation, not adapter implementation.
+
+### 1.2. Environment contract
+
+- [x] Define the service interface and desktop/web capability matrix; hide or explain unsupported actions.
+- [x] Preserve public `api.ts` imports; extract IPC into `desktop.ts` and subscriptions into an event adapter; reserve `web.ts` for the HTTP implementation in stage 3.
+- [x] Separate platform actions from document operations; web must not invoke native folder selection or window controls.
+- [x] Choose the adapter once at startup rather than switching during an operation.
+- [x] Define request/subscription cancellation on note, vault, account, and editor lifecycle changes.
+
+Results: [environment contract and desktop adapter 1.2](server-sync-stage-1-2.md). The `web.ts` HTTP implementation belongs to web-editor integration in stage 3.
+
+### 1.3. Minimal exchange specification
+
+- [x] Define owner, vault, device, file, operation, and operation-group identities.
+- [x] Specify create-if-absent, update-if-revision-matches, and delete-if-revision-matches.
+- [x] Define request envelopes: protocol version, vault, operation ID, base revision, and content or verified upload reference.
+- [x] Define save results, conflicts, access denial, incompatible versions, rescan requirements, limits, and transient errors.
+- [x] Define operation-ID uniqueness and result retention. Reject the same ID with a different body; do not silently acknowledge an expired unknown outcome.
+- [x] Define epoch/sequence cursors, event ordering, pagination, and expired journal behavior.
+- [x] Select generated contracts or shared serialized fixtures checked by both Rust and TypeScript.
+- [x] Introduce minimal `aether-protocol` now so server and client share types from the start.
+- [x] Document new Cargo workspace boundaries, independent builds, and lockfiles; preserve existing core placement and workspaces unless a separate migration is necessary.
+
+Results: [minimal exchange protocol v1](sync-protocol.md), Rust package `crates/aether-protocol`, TypeScript codec `src/protocol`, and shared `fixtures/protocol/v1.json`. This is a validated contract, not a running server or synchronization engine.
+
+### 1.4. Verification and exit
+
+- [x] Run frontend tests and production build after adapter extraction.
+- [x] Start the shared browser shell without native Tauri APIs.
+- [x] Verify desktop saves, draft restoration, and close handling with an isolated profile.
+- [x] Test protocol fixtures for optional fields, unknown values, malformed revisions, and incompatible versions.
+
+Exit: desktop behavior is preserved, browser startup requires no native API, and the contract supports stage 2.
+Results: [stage 1 acceptance](server-sync-stage-1-4.md). Desktop, browser preview, and shared protocol fixtures are verified; stage 2 server work follows.
+
+## 5. Stage 2 — server, authorization, and durable writes
+
+### 2.1. Skeleton and storage
+
+- [ ] Add independently built `server/`, address/data-directory configuration, health endpoint, and graceful shutdown.
+- [ ] Implement first-owner bootstrap before network use; prevent reclaiming an initialized server.
+- [ ] Select maintained password hashing, browser sessions, and revocable device credentials; do not invent cryptography.
+- [ ] Separate current files, history, temporary uploads, and metadata; never expose the data directory as arbitrary static files.
+- [ ] Add versioned SQLite migrations for vaults, devices, files, revisions, tombstones, operations, groups, history, and events.
+- [ ] Enforce one active writer process per data directory. A second process fails startup; multiple server instances are outside v1.
+- [ ] For v1, prohibit direct editing of server files while running. Detect inconsistencies, block affected operations, and provide recovery rather than silently reassigning identity.
+
+### 2.2. Unified write mechanism
+
+- [ ] Use scoped `aether-core` reads/writes instead of duplicating file rules in handlers.
+- [ ] Coordinate concurrent vault changes and define multi-file lock ordering.
+- [ ] Validate authorization, request shape, operation ID, base revision, path, limits, and hash before publication.
+- [ ] Persist intent, staged files, and previous content before replacing current files.
+- [ ] Specify preparation, filesystem application, metadata/history/event commit, result publication, and cleanup.
+- [ ] Define visibility and recovery for every intermediate state; SQLite transactions alone do not make filesystem changes atomic.
+- [ ] Complete or safely roll back interrupted operations before accepting requests after startup.
+- [ ] Persist operation outcomes for retries, including lost HTTP acknowledgements.
+- [ ] Publish events only for completed writes; server readers see consistent state.
+- [ ] Keep disposable indexes separate from durable file identity, history, and synchronization metadata.
+
+### 2.3. Access and diagnostics
+
+- [ ] Authorize every endpoint, including files, history, attachments, and subscriptions.
+- [ ] Implement secure browser cookies, CSRF/origin checks, login limits, and documented session expiry.
+- [ ] Bound request size, concurrency, duration, and rate; errors must not disclose another vault's existence.
+- [ ] Redact credentials, authorization headers, and note contents from logs; correlate failures by request ID.
+- [ ] Use an isolated test deployment first; external deployment requires HTTPS and stage 8 controls.
+
+### 2.4. Verification and exit
+
+- [ ] Test save, stale-revision rejection, and identical operation retry.
+- [ ] Kill the process at each commit boundary and compare file, revision, history, and journal after restart.
+- [ ] Test disk-full, permission denial, and retries after lost responses.
+- [ ] Test traversal, symlinks, foreign vault IDs, revoked devices, and malformed bodies.
+
+Exit: an authorized client durably saves one note; crashes and retries neither lose content nor duplicate events.
+
+## 6. Stage 3 — minimal web editor
+
+### 3.1. Access and navigation
+
+- [ ] Add sign-in/out, session expiry handling, and vault selection.
+- [ ] Implement HTTP tree, read, create, save, and minimal rendering/link-resolution support.
+- [ ] Scope browser state and drafts by server, owner, vault, and file; keep desktop keys intact.
+- [ ] Define safe retention of unsaved text on logout and recovery only for its original owner.
+- [ ] Initially expose note navigation and editing; unsupported attachments, graph, and Canvas must not appear functional.
+
+### 3.2. Saves and incoming changes
+
+- [ ] Save only on explicit command, sending a buffer snapshot and expected server revision.
+- [ ] Acknowledge only the submitted snapshot; text entered during the request remains modified.
+- [ ] Preserve local content on conflict and offer server-version retrieval/comparison.
+- [ ] Add change notifications and journal catch-up on reconnect; notifications are hints, not the durable source.
+- [ ] Protect dirty buffers; apply clean-buffer updates through existing editor lifecycle rules.
+- [ ] Restore drafts after network errors, session expiry, and reload; report browser storage failures.
+- [ ] Preserve HTML, SVG, Mermaid, external-resource, and CSP restrictions; arbitrary server URL fetching is excluded here.
+
+### 3.3. Verification and exit
+
+- [ ] Test sign-in, vault selection, open, edit, save, and reopen.
+- [ ] Test two tabs, stale responses after note switching, and session expiry during save.
+- [ ] Verify text recovery, keyboard use, narrow layouts, themes, and localization.
+
+Exit: real-server browser editing works and failures preserve typed text. This is milestone I.
+
+## 7. Stage 4 — first desktop connection
+
+### 4.1. Connection and local exchange state
+
+- [ ] Add `aether-sync` using the protocol and safe core operations; keep HTTP/authentication out of the core.
+- [ ] Add server address, device registration, vault selection, and disconnect controls.
+- [ ] Store device secrets in the OS credential store, not plain configuration.
+- [ ] Scope the local exchange database to device, server, and vault; define moved/copied-folder behavior.
+- [ ] Persist base versions, outbound queue, downloads, conflicts, and inbound application records with migrations.
+- [ ] Introduce a minimal durable queue now; stage 5 expands offline and recovery behavior.
+
+### 4.2. Initial transfer
+
+- [ ] Offer explicit upload into a new server vault and download into a new local folder.
+- [ ] Use a fixed-cursor snapshot and manifest; retain its required data until completion or explicitly expire the snapshot.
+- [ ] Validate lengths/hashes, stage downloads, and publish only verified files.
+- [ ] Catch up from the snapshot cursor so changes during download are retained.
+- [ ] Initially reject implicit merging of populated folders; preserve existing files and offer another folder.
+
+### 4.3. One-note bidirectional exchange
+
+- [ ] Durably enqueue explicit local saves and recover the gap between file write and queue insertion.
+- [ ] Send the server base revision, not the local filesystem revision.
+- [ ] Check current local file and pending edits before applying an incoming version.
+- [ ] Preserve both independently changed versions immediately, even with a basic conflict UI.
+- [ ] Never replace dirty buffers or acknowledge text typed after the saved snapshot.
+- [ ] Avoid echoing inbound changes using provenance and verified state, not just watcher suppression.
+- [ ] Advance the cursor only after durable file application or durable conflict preservation with its content.
+
+### 4.4. Verification and exit
+
+- [ ] Exercise desktop A → server → browser → desktop A with one Markdown note.
+- [ ] Type during sending and receiving; verify buffer, undo, and subsequent save behavior.
+- [ ] Restart between local write, enqueue, and incoming file application.
+
+Exit: one note transfers both ways; conflicts and restart never cause unconditional overwrite.
+
+## 8. Stage 5 — offline queue and recovery
+
+### 5.1. Queue state machine
+
+- [ ] Define prepared, queued, sending, outcome-unknown, acknowledged, conflict, and permanent-error transitions.
+- [ ] Retry unknown outcomes using the original operation ID; later edits receive new IDs and correct dependencies.
+- [ ] Order dependent file changes; define parallelism for independent files.
+- [ ] Coalesce edits only when safe; never replace the body of an operation with an unknown server outcome.
+- [ ] Add backoff/jitter, pause, manual retry, and request cancellation on server/vault changes.
+- [ ] Distinguish transient failure, invalid credentials, conflict, incompatible version, and quota; avoid endless retries of permanent errors.
+
+### 5.2. Reconciliation and external edits
+
+- [ ] Scan at startup and periodically; watcher events accelerate detection but are not authoritative.
+- [ ] Handle partial external writes and recheck stability before enqueueing; do not immediately upload a truncated intermediate file.
+- [ ] Queue externally saved changes without introducing implicit saving of Aether buffers.
+- [ ] On expired cursor, reconcile a fresh snapshot against bases and queue without dropping pending operations.
+- [ ] On restored-server epoch changes, reconcile while preserving newer local versions.
+- [ ] Resume interrupted transfers; clean temporary data only after checking active references.
+- [ ] Show local, connecting, syncing, offline, paused, conflict, and error states with pending counts and useful explanations.
+- [ ] Device revocation stops exchange without deleting local files or drafts.
+
+### 5.3. Verification and exit
+
+- [ ] Test long offline periods, repeated saves, restart, and reconnection.
+- [ ] Test lost responses, retried requests, duplicate events, missing notifications, and interrupted journal pagination.
+- [ ] Test client disk-full, read-only files, Windows sharing locks, and local database failures.
+- [ ] Restore an older server backup while local changes remain pending.
+
+Exit: queue and reconciliation survive outages and crashes; errors remain visible and saved content is recoverable.
+
+## 9. Stage 6 — multiple devices and conflicts
+
+### 6.1. Conflict rules
+
+- [ ] Define decisions for equal content, independent edits, edit/delete, rename/edit, and competing target paths.
+- [ ] Acknowledge identical bytes without unnecessary conflict copies; a matching name does not establish identity.
+- [ ] Preserve base, local, and server content with revisions/provenance beyond notification dismissal.
+- [ ] Offer two-way comparison when no common base exists; do not claim three-way merging without one.
+- [ ] Resolve through a new operation against the current revision; preserve prepared output if the server changes again.
+- [ ] Restore historical versions as new changes rather than rolling revision numbers backwards.
+
+### 6.2. Resolution interface
+
+- [ ] Add a conflict list, note navigation, comparison, and clear version origins.
+- [ ] Offer keep-local, keep-server, keep-both, and manual merge actions.
+- [ ] Preserve displaced content in history/conflict storage before replacement; editor undo is insufficient backup.
+- [ ] Open manual merges in a recoverable buffer and require explicit save.
+- [ ] Reconcile queue, base, file, tabs, and cursor after resolution; remove causes of repeated identical conflicts.
+- [ ] Allow unrelated notes to synchronize; define blocking behavior for dependent groups.
+
+### 6.3. Verification and exit
+
+- [ ] Test sequential and simultaneous edits on two desktops and web.
+- [ ] Test resolution after restart, a new conflict during selection, and revocation during exchange.
+- [ ] Exercise A offline → A/B edit → web edits again → A reconnects → all versions remain accessible → resolution reaches everyone.
+- [ ] Vary reconnection order; after editing stops, compare manifests and verify queue termination.
+
+Exit: two desktops and web converge after resolution, with displaced text recoverable. This is milestone II.
+
+## 10. Stage 7 — attachments, folders, and complete web
+
+### 7.1. Attachments
+
+- [ ] Add bounded uploads with IDs, temporary storage, size/hash checks, and resumability or a documented safe retry.
+- [ ] Publish files/referencing operations only when required content is ready; interrupted uploads leave no visible broken entry.
+- [ ] Preserve current import limits; server limits do not silently override desktop constraints.
+- [ ] Resolve name collisions safely or report conflicts; never overwrite another attachment.
+- [ ] Authorize image/PDF/audio/video delivery, validate MIME, use safe headers, and support necessary range reads.
+- [ ] Preserve active HTML/SVG and PDF-action restrictions; public file URLs must not bypass authentication.
+- [ ] Undoing markup insertion does not delete attachments; only proven abandoned staged uploads are collected separately.
+
+### 7.2. Filesystem operations
+
+- [ ] Synchronize folder creation/deletion, empty folders, and file tombstones; define directory identity.
+- [ ] Keep file IDs for confirmed renames; ambiguous external renames require explicit handling rather than arbitrary identity assignment.
+- [ ] Group rename and link updates with base-revision checks for every affected file.
+- [ ] Publish whole groups on the server; stage/validate incoming groups and recover interrupted client application.
+- [ ] A local edit in one member blocks silent partial application; persist a group conflict with completion/retry actions.
+- [ ] Handle case collisions, case-only renames, Unicode, Windows reserved names, trailing dots/spaces, and path-length limits.
+- [ ] Test folder renames with assets, empty folders, open notes, wiki/Markdown links, aliases, headings, and block references.
+- [ ] Align deletion with recoverable local trash and server history; tombstone collection accounts for old devices and full reconciliation.
+- [ ] Add explicit populated-folder merge previews: new, equal, differing, incompatible, and potentially deleted files; apply only after selection.
+
+### 7.3. Complete web features
+
+- [ ] Connect search, backlinks, links, anchors, and embeds through shared core rules and authorized APIs.
+- [ ] Add graph after index/event support; indexes remain rebuildable and never replace files.
+- [ ] Add Canvas and embedded note editing using the shared editor registry and save rules.
+- [ ] Synchronize only explicitly allowed attachment settings and `.obsidian/`/`.aether/` settings, never entire metadata directories.
+- [ ] Separately choose client fetching or a server proxy for external resources; proxies require SSRF, redirect, DNS, and limit design first.
+- [ ] Share file formats/link rules across desktop/web while retaining platform-specific system actions.
+
+### 7.4. Verification and exit
+
+- [ ] Test interrupted/duplicate uploads, bad hashes, limits, and revoked access during download.
+- [ ] Test concurrent rename/delete/edit, occupied paths, and interrupted group application.
+- [ ] Measure initial transfer, memory, queue latency, and journal size using a documented large-vault fixture.
+- [ ] Verify portable vaults on Windows/macOS; do not claim Linux validation without checks.
+
+Exit: supported file types and operations converge, with explicit limitations.
+
+## 11. Stage 8 — deployment, backups, and release readiness
+
+### 8.1. Installation and operational security
+
+- [ ] Provide independent server/web builds, a non-root container, persistent volumes, and Compose.
+- [ ] Document HTTPS reverse proxy, origins, upload limits, subscription timeouts, and secrets outside repository/images.
+- [ ] Document owner bootstrap, device registration/revocation, access recovery, and server-address changes.
+- [ ] State supported filesystem/SQLite placement; do not promise network-volume safety without verification.
+- [ ] Add health/readiness, disk usage, queue age, unfinished-operation diagnostics, and controlled logs without note contents.
+- [ ] Set quotas and retention for history, operation IDs, tombstones, and uploads, respecting active snapshots/conflicts.
+
+### 8.2. Backups and upgrades
+
+- [ ] Implement consistent file/SQLite/history backup using suspended writes or a coordinated snapshot, with manifest and integrity checks.
+- [ ] Do not copy a live SQLite database as one file while ignoring WAL and related state.
+- [ ] Document restoration into a clean directory and validate integrity/permissions before serving.
+- [ ] Change journal epoch on restore; reconcile older clients without discarding newer or pending local content.
+- [ ] Document migrations, pre-upgrade backup, and previous-version recovery; binary rollback does not undo a schema migration.
+- [ ] Define desktop/server/protocol compatibility and actionable rejection of incompatible clients.
+- [ ] Verify access to exported ordinary files without Aether; metadata must not be the sole copy of note text.
+
+### 8.3. CI and release candidate
+
+- [ ] Add protocol, sync, server, migration, and crash-recovery checks while preserving desktop checks.
+- [ ] Build browser separately from Tauri; run integration checks against a real server with temporary directories.
+- [ ] Record actual acceptance results and CI references; do not mark unexecuted scenarios complete.
+- [ ] Maintain matching English/Russian installation, connection, conflict, backup, and upgrade instructions.
+- [ ] Keep application/core versions synchronized; define separate new-package and protocol version policies.
+- [ ] Release only with separate authorization, from `main`, under `docs/git-workflow.md`; never release from this development branch.
+
+Exit: clean installation, upgrade, and recovery are verified; old clients reconnect without losing local changes. This is milestone III.
+
+## 12. Acceptance matrix
+
+| Scenario                                   | Required outcome                               | First checked |
+| ------------------------------------------ | ---------------------------------------------- | ------------- |
+| Local note without a server                | Existing save, drafts, and undo remain intact  | 1             |
+| Save retry after lost response             | One operation and resulting revision           | 2             |
+| Crash between file and SQLite              | Consistent recovery or safe refusal            | 2             |
+| Foreign vault, traversal, symlink          | No disclosure or out-of-vault write            | 2             |
+| Web session expires during save            | Text survives reauthentication                 | 3             |
+| Typing after submitted snapshot            | Later input remains modified                   | 3–4           |
+| Change during initial download             | Snapshot plus journal yields current state     | 4             |
+| Incoming update with dirty buffer          | Buffer preserved and conflict visible          | 4             |
+| Offline, restart, reconnect                | Queue recovered without data loss              | 5             |
+| Old cursor/new epoch                       | Reconciliation retains pending versions        | 5             |
+| Two desktops and web edit one note         | All versions accessible; resolution converges  | 6             |
+| New server edit during resolution          | Prepared merge remains available               | 6             |
+| Delete/edit, rename/rename, path collision | No silent winner                               | 6–7           |
+| Interrupted rename/link group              | No partial published group; recovery available | 7             |
+| Interrupted/bad/oversized attachment       | No broken published file                       | 7             |
+| Windows/macOS naming collisions            | Predictable refusal or explicit resolution     | 7             |
+| Restoring an older backup                  | Newer local content survives                   | 8             |
+| Device revocation                          | Transfer stops; local files remain             | 4–8           |
+
+## 13. Verification order and change size
+
+1. Implement a coherent scenario in small changes: types, backend, adapter, workspace/UI, error handling, and verification.
+2. Use `npm test` and `npm run build` for frontend behavior; documentation requires formatting and link review.
+3. Run core checks with `cargo test --locked --manifest-path src-tauri/crates/aether-core/Cargo.toml`; add explicit workspace commands for new packages.
+4. For desktop integration, prepare the matching isolated test build and relevant `npm run test:e2e` scenarios under `native-testing.md`.
+5. Inspect real UI for visual changes, long names, narrow windows, keyboard navigation, themes, and both locales.
+6. Use `npm run format:check` and `npm run repo:check` when relevant; a successful build does not prove data preservation.
+7. Move forward after relevant checks pass; repeat broader suites for new changes or unresolved risks.
+
+Close each stage with implemented behavior, actual verification, and remaining limits. Commits, pushes, integration into `main`, and releases require the corresponding user request.
+
+## 14. Decisions to settle before implementation
+
+| Decision                            | Deadline                               | Selection condition                                           |
+| ----------------------------------- | -------------------------------------- | ------------------------------------------------------------- |
+| HTTP runtime, errors, subscriptions | 1–2                                    | Current Rust compatibility, cancellation, limits, testability |
+| Rust/TypeScript contract checking   | 1                                      | Automatic drift detection in CI                               |
+| New workspaces and lockfiles        | 1                                      | Independent builds preserving existing commands               |
+| Write/recovery guarantees           | 2                                      | Failure behavior at every boundary                            |
+| Sessions, credentials, bootstrap    | 2                                      | Revocation, login limits, secret-free logs                    |
+| Browser draft storage               | 3                                      | Recovery and owner/server separation                          |
+| Initial file identity               | 4                                      | IDs outside Markdown, no arbitrary ambiguity resolution       |
+| Deduplication/base retention        | Before long offline in 5               | Safe handling beyond retention windows                        |
+| Deletions and atomic groups         | Protocol in 1, implementation before 7 | Compatibility with conflicts, recovery, and links             |
+| Quotas, retention, operating limits | Before each feature; finalize in 8     | Fixture measurements and safe collection                      |
+
+Estimate schedules after stage 1 investigation and measurement of the first server save. Readiness criteria, rather than calendar dates, determine stage completion.

@@ -19,6 +19,9 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npm run build
+      - run: cargo fmt --all -- --check
+      - run: npm run test:protocol
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       - run: cargo fmt --manifest-path src-tauri/crates/aether-core/Cargo.toml -- --check
       - run: cargo test --locked --manifest-path src-tauri/crates/aether-core/Cargo.toml

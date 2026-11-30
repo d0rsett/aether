@@ -45,6 +45,15 @@ const versions = [
     lockedVersion("src-tauri/crates/aether-core/Cargo.lock", "aether-core"),
   ],
 ];
+// Protocol packages have independent versions; app/core release versions stay coupled.
+const protocolVersion = manifestVersion("crates/aether-protocol/Cargo.toml");
+if (
+  !protocolVersion ||
+  lockedVersion("Cargo.lock", "aether-protocol") !== protocolVersion
+)
+  problems.push(
+    "aether-protocol: manifest and root Cargo.lock versions differ",
+  );
 for (const [file, version] of versions)
   if (version !== packageVersion)
     problems.push(
@@ -96,6 +105,7 @@ for (const file of files) {
     problems.push(`${file}: personal absolute home path`);
 }
 const probes = [
+  "target/debug/protocol-probe",
   "node_modules/probe.js",
   "src-tauri/target/release/aether.exe",
   "src-tauri/gen/probe.json",
