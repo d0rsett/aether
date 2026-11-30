@@ -43,6 +43,18 @@ Aether is a local-first Markdown desktop application built with Tauri 2, Rust, R
 - Comment non-obvious constraints and decisions rather than restating the code. Update nearby documentation when behavior changes.
 - Keep refactors relevant to the requested change. Do not add dependencies or broadly rewrite working code without a concrete need.
 
+## Project Skills
+
+Use the relevant project skill for these tasks; read its `SKILL.md` before applying its workflow. Skills are stored in `.agents/skills/`:
+
+- Use `architecture-patterns` when designing modules, changing architecture, or changing interfaces between modules. Apply patterns only when justified by the existing code and task; avoid speculative layers and abstractions.
+- Use `code-review-and-quality` when implementing functionality, refactoring, or reviewing changes.
+- Use `systematic-debugging` when fixing bugs, regressions, test failures, or unstable behavior; investigate the root cause before changing code.
+- Use `rust-testing` when changing the core, server, or protocol.
+- Use `webapp-testing` when changing the interface or user workflows.
+
+Do not load unrelated skills for a task. Preserve the existing test frameworks and scripts; do not add dependencies or test frameworks to follow a skill example. Add regression tests for bug fixes and tests for new behavior, covering realistic edge cases. Before finishing, run the relevant existing checks: `npm test` for frontend behavior; `npm run test:rust`, `npm run test:protocol`, or `npm run test:server` for the corresponding Rust area; and `npm run build:e2e` followed by `npm run test:e2e` for native user-flow changes when the harness is available. Use isolated temporary data for tests and report checks that could not be run.
+
 ## Editor and Asynchronous State
 
 - Treat the current editor document as the source of truth for unsaved text. Do not replace it with stale parsed, indexed, or on-disk content.

@@ -63,7 +63,10 @@ settings.json
 .vs/
 .vscode/
 .codex/
-.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/**
 .DS_Store
 Thumbs.db
 Desktop.ini
