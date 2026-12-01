@@ -1,6 +1,7 @@
 pub mod attachment_import;
 pub mod attachments;
 mod canvas;
+pub mod durable;
 pub mod files;
 pub mod indexing;
 pub mod inventory;

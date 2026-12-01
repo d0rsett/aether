@@ -2,7 +2,7 @@
 
 [Русский](server.ru.md) · [Plan](server-sync-implementation-plan.md) · [Protocol](sync-protocol.md)
 
-Status: section 2.1 implemented. aether-server is a separate program that initializes its owner/metadata, checks storage, and serves only /health and /ready. Note APIs, network login, session issuance, device registration, web editing, and synchronization remain unimplemented.
+Status: sections 2.1–2.2 implemented. aether-server initializes its owner/metadata, checks storage, and serves only /health and /ready. Its Rust storage API supports coordinated file operations, history, receipts, and journal reads; see [file operations and recovery](server-writes.md). HTTP note APIs, network login, session issuance, device registration, web editing, and synchronization remain unimplemented.
 
 ## Deployment choice
 
@@ -69,6 +69,7 @@ dataDir/
   format.json             layout v1 marker
   writer.lock             persistent OS lock file
   metadata/server.sqlite  durable metadata
+  metadata/staging/       private recovery stages
   files/<vault-id>/       registered vault's current ordinary files
   history/                registered historical content
   uploads/                temporary/staged uploads
@@ -76,9 +77,9 @@ dataDir/
 
 Store::open refuses nonempty unmarked folders. Selecting a personal vault as dataDir is not an import. Reject symlinks, junctions, and unknown reparse points before opening metadata. New managed Unix directories use 0700 without silently changing existing permissions. On Windows choose a private service-account directory and configure ACLs. Adversarial filesystem-race hardening is not claimed.
 
-Migration 001 creates the singleton owner, devices, browser sessions, and integrity state. Migration 002 adds vaults, directories, files, revisions, tombstones, history, uploads, receipts, groups, and events. SQLite uses foreign keys, WAL, and synchronous FULL. Schema version and SQL checksums are durable; unknown/modified/future schemas fail. Each migration is transactional; a failed next migration retains the previous schema/data.
+Migration 001 creates the singleton owner, devices, browser sessions, and integrity state. Migration 002 adds vaults, directories, files, revisions, tombstones, history, uploads, receipts, groups, and events. Migration 003 adds the active write intent, recovery BLOBs, and durable group bindings. SQLite uses foreign keys, WAL, and synchronous FULL. Schema version and SQL checksums are durable; unknown/modified/future schemas fail. Each migration is transactional; a failed next migration retains the previous schema/data.
 
-This database is not a disposable search cache. Tables prepare later functionality; HTTP does not produce notes, receipts, or journal entries yet. Stage 2.2 implements coordinated note/file writes. Editing SQLite, marker, and internal directories manually is unsupported.
+This database is not a disposable search cache. Coordinated Rust use cases produce files, receipts, history, and journal entries; HTTP does not expose them yet. Startup completes recorded operations before auditing/serving. Editing SQLite, marker, and internal directories manually is unsupported.
 
 ## Single writer and shutdown
 
@@ -94,9 +95,11 @@ Ctrl+C triggers graceful shutdown; Unix also supports SIGTERM. Listener admissio
 
 At startup and periodically, compare actual registered vault files, history, and ready uploads with metadata: SHA-256, lengths, paths, types, and empty folders. Core owns the all-file scoped inventory. Unregistered entries block readiness too. Receiving uploads have no producer yet; upload-stage implementation must coordinate staged manifests with auditing first.
 
-Edits, deletion, renames, new files, or unsafe links latch a durable block without assigning new IDs or rewriting content. Restoring bytes/restarting does not clear it automatically. Future writes need readiness/integrity checks and the same coordinator; external editors are not a supported server-file administration mechanism.
+Edits, deletion, renames, new files, or unsafe links latch a durable block without assigning new IDs or rewriting content. Restoring bytes/restarting does not clear it automatically. New writes and file reads use the same coordinator and integrity checks; existing terminal receipts can be retrieved without rechecking changing files. External editors are not a supported server-file administration mechanism.
 
 ## Check and recovery
+
+Opening the store first completes known interrupted write intents. If an unknown edit blocks this step, preserve it separately and restore the recorded before/after content or a consistent backup. Do not remove the intent. See the [commit/restart states and durability limits](server-writes.md#commit-and-restart-sequence).
 
 1. Stop the service; administrative commands do not bypass its lock.
 2. Run check with the same config/dataDir. JSON lists relative affected paths/reasons; a nonzero exit signals blocked operation.

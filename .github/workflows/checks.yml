@@ -42,5 +42,6 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo test --locked -p aether-protocol -p aether-server
       - run: cargo test --locked --manifest-path src-tauri/crates/aether-core/Cargo.toml inventory
+      - run: cargo test --locked --manifest-path src-tauri/crates/aether-core/Cargo.toml --test durable
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo build --locked --release -p aether-server

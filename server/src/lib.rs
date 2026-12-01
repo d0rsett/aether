@@ -4,6 +4,7 @@ pub mod layout;
 pub mod migrations;
 pub mod runtime;
 pub mod storage;
+pub mod writes;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -17,6 +18,10 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("Vault validation failed: {0}")]
     Core(#[from] aether_core::Error),
+    #[error("Operation rejected: {0:?}")]
+    Protocol(aether_protocol::ProtocolError),
+    #[error("A durable operation needs recovery before storage can be served")]
+    RecoveryRequired,
     #[error("Another server or administrative command holds the data directory lock")]
     Locked,
     #[error("Owner already exists; initialization cannot replace it")]

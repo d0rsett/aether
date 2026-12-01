@@ -9,6 +9,7 @@ Start with the [project overview](../README.md) and [development guide](../CONTR
 | [Search and graph](search-graph.md)                        | Query syntax, index migration, graph picking and measured limits                |
 | [Core compatibility](core-compatibility.md)                | Verified writing, files, links, properties and template workflows               |
 | [Server administration](server.md)                         | Deployment choices, owner bootstrap, configuration, integrity and recovery      |
+| [Server file operations](server-writes.md)                 | Write coordination, receipts, history, restart recovery, and durability limits  |
 | [Synchronization plan](server-sync-implementation-plan.md) | Stages, contracts, and completion checklist                                     |
 | [Architecture](architecture.md)                            | Layers, sources of truth, persistence and rendering boundaries                  |
 | [Interface and compatibility](interface.md)                | Writing, properties, tables, attachments, languages and vault compatibility     |

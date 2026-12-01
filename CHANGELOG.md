@@ -6,6 +6,10 @@
 
 ### Server foundation
 
+- Add coordinated server storage operations for revision-checked create, update, rename, and recoverable delete, preserving exact bytes and immutable history.
+- Recover recorded writes after process interruption before serving; commit metadata, one journal event, and the saved outcome together. Return existing outcomes for identical retries and reject operation/group ID reuse.
+- Serialize file/history/journal reads with writes, enforce owner/device/vault access, and reject occupied destinations and filesystem aliases before publication. HTTP note routes and device issuance remain future work.
+
 - Build aether-server independently of the desktop app. Choose a local computer, home server, or VPS with configurable IPv4/IPv6 bind and a dedicated data directory; no provider account is required.
 - Initialize one owner locally before network startup, with hidden password confirmation and Argon2id password hashing. Refuse repeated bootstrap.
 - Separate current files, history, staged uploads, and durable SQLite metadata; apply versioned, checksummed transactional migrations.
@@ -37,7 +41,7 @@
 - Represent server revisions/journal positions as exact signed-64-bit decimal strings. Separate hashes from revisions and represent exact content through inline base64 or a staged-upload reference.
 - Specify collision-safe create, revision-checked update/delete, and rename with optional content to repair the moved file's own links. Atomic groups combine changes to different files.
 - Define committed/rejected outcomes, live/tombstone states, body/group limits, portable path syntax, and validation of unknown fields, optional fields, Unicode, and incompatible versions.
-- Specify retries with unchanged operation identity/body, rejection of ID reuse with different content, a minimum 90-day full-result retention period, and explicit reconciliation after result expiry. Server storage/enforcement belongs to the next stage.
+- Enforce retries with unchanged operation identity/body, reject ID reuse with different content, retain full results for at least 90 days from commit, and require reconciliation after result expiry in server storage. Client transport and synchronization remain future work.
 - Specify contiguous atomic-group journals, epochs, fixed pagination fences, and expired-cursor recovery. Acknowledging one's own write does not skip unseen changes from other devices.
 - Define typed access, conflict, version, cursor, epoch, limit, quota, upload, retry, and availability errors with client recovery rules.
 

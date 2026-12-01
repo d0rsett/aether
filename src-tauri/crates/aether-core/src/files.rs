@@ -47,7 +47,7 @@ fn move_file_exclusive(source: &Path, target: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn rename_file_exclusive(source: &Path, target: &Path) -> Result<()> {
+pub(crate) fn rename_file_exclusive(source: &Path, target: &Path) -> Result<()> {
     if source == target {
         return Ok(());
     }

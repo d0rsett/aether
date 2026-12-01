@@ -17,6 +17,7 @@ use std::{
 pub struct Store {
     pub layout: Layout,
     db: Mutex<Connection>,
+    pub(crate) gate: Mutex<()>,
     _writer_lock: File,
 }
 
@@ -34,7 +35,7 @@ pub struct IntegrityReport {
     pub issues: Vec<IntegrityIssue>,
 }
 
-fn now() -> Result<i64> {
+pub(crate) fn now() -> Result<i64> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -47,13 +48,16 @@ impl Store {
         let (layout, lock) = Layout::open(path)?;
         let mut db = Connection::open(layout.metadata.join("server.sqlite"))?;
         migrations::migrate(&mut db)?;
-        Ok(Self {
+        let store = Self {
             layout,
             db: Mutex::new(db),
+            gate: Mutex::new(()),
             _writer_lock: lock,
-        })
+        };
+        store.recover_writes()?;
+        Ok(store)
     }
-    fn connection(&self) -> Result<MutexGuard<'_, Connection>> {
+    pub(crate) fn connection(&self) -> Result<MutexGuard<'_, Connection>> {
         self.db.lock().map_err(|_| Error::Task)
     }
     pub fn has_owner(&self) -> Result<bool> {
@@ -113,7 +117,18 @@ impl Store {
     /// Latches mismatches. Only explicit offline recovery may clear the block,
     /// and only when the saved identities/hashes match again. No file is written.
     pub fn check_integrity(&self, clear: bool) -> Result<IntegrityReport> {
+        let _gate = self.gate.lock().map_err(|_| Error::Task)?;
+        self.check_integrity_locked(clear)
+    }
+
+    pub(crate) fn check_integrity_locked(&self, clear: bool) -> Result<IntegrityReport> {
         let db = self.connection()?;
+        let pending: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM write_intent)", [], |r| {
+            r.get(0)
+        })?;
+        if pending {
+            return Err(Error::RecoveryRequired);
+        }
         let mut issues = Vec::new();
         let mut issue = |path: String, reason| {
             if issues.len() < 100 {

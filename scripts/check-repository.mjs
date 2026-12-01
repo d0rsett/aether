@@ -76,6 +76,21 @@ for (const file of split(
 }
 const forbidden =
   /(^|\/)(node_modules|target|dist|\.build-cache|\.aether-server-data|\.aether|vaults|\.git|\.codex|\.agents)(\/|$)|(^|\/)\.env(?:\.|$)|\.(exe|msi|pdb|pfx|pem|key|sqlite3?|db|log|tsbuildinfo)$/i;
+// Repository-owned skill sources are versioned; other agent state stays local.
+// Inspect the suffix too, so skill examples cannot bypass generated/secret rules.
+const forbiddenPath = (file) =>
+  forbidden.test(file.replace(/^\.agents\/skills\//, "")) &&
+  !/^\.env(?:\..+)?\.example$/.test(file);
+for (const [file, expected] of [
+  [".agents/skills/example/SKILL.md", false],
+  [".agents/session.json", true],
+  [".agents/skills/example/private.key", true],
+  [".agents/skills/example/target/generated", true],
+  ["nested/.agents/skills/example/SKILL.md", true],
+]) {
+  if (forbiddenPath(file) !== expected)
+    problems.push(`${file}: publication path policy regression`);
+}
 const credentials = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /\bgh[pousr]_[a-zA-Z0-9]{36,}\b/,
@@ -85,7 +100,7 @@ const credentials = [
 ];
 let bytes = 0;
 for (const file of files) {
-  if (forbidden.test(file) && !/^\.env(?:\..+)?\.example$/.test(file))
+  if (forbiddenPath(file))
     problems.push(`${file}: local/generated/sensitive file`);
   const absolute = resolve(root, file);
   let info;
@@ -112,6 +127,7 @@ for (const file of files) {
     problems.push(`${file}: personal absolute home path`);
 }
 const probes = [
+  ".agents/session.json",
   ".aether-server-data/files/probe.md",
   "target/debug/protocol-probe",
   "node_modules/probe.js",

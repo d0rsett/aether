@@ -2,7 +2,7 @@
 
 [Русский](sync-protocol.ru.md) · [Implementation plan](server-sync-implementation-plan.md) · [Environment boundaries](server-sync-stage-1-2.md)
 
-Status: section 1.3 contract. The aether-protocol Rust package and TypeScript codec validate messages but perform no exchange. The [server foundation](server.md) provides owner bootstrap, health/readiness, and metadata tables. Network authentication, note APIs, operation receipt handling, uploads, and journal production remain unimplemented. The rules below constrain their future implementation.
+Status: section 1.3 contract, with section 2.2 [server storage operations](server-writes.md). The aether-protocol Rust package and TypeScript codec validate messages but perform no exchange. The server provides owner bootstrap, health/readiness, coordinated file changes, durable receipts, history, and journal pages through its Rust API. Network authentication, HTTP note APIs, and uploads remain unimplemented. The rules below constrain those adapters too.
 
 ## 1. Encoding and compatibility
 
@@ -50,7 +50,7 @@ sha256 is 64 lowercase hex characters over exact bytes, including BOM/newlines. 
 | inline       | base64, sha256, byteLength   | Canonical standard base64, no whitespace/URL alphabet, at most 1 MiB; decoded length checked |
 | upload       | uploadId, sha256, byteLength | Completed staged-upload reference, at most 64 MiB; never a URL/filesystem path               |
 
-Codecs validate hash syntax but do not compute content SHA-256. Future write handlers must verify actual digest/length before applying; uploads also require ownership, readiness, limits, and lifetime checks. TS fixture tests recompute hashes of golden inline examples.
+Codecs validate hash syntax but do not compute content SHA-256. Server storage operations verify actual inline digest/length before applying; future uploads also require ownership, readiness, limits, and lifetime checks. TS fixture tests recompute hashes of golden inline examples.
 
 64 MiB is a wire ceiling, not an increase to existing desktop attachment limits. hello.limits can advertise smaller values; apply the minimum of protocol, server, file-type, and client constraints. Inline limit cannot exceed file limit. Empty files are valid.
 
@@ -86,7 +86,7 @@ An acknowledgement cursor locates that operation but does not advance the journa
 
 Operation identity scope is authenticated owner + vault + device + operationId. Persist ID/body before first transmission. Retry timeouts/disconnections with identical IDs/body; later edits get a new operation dependent on the previous one. Never replace an already-sent operation body.
 
-Future server processing order:
+Server processing order:
 
 1. Bound/decode input, negotiate version, authenticate and authorize. Never open a path before authorization and core scope checks.
 2. Check epoch. Restored-server requests receive epoch_mismatch and reconcile; matching numeric revision does not permit cross-epoch writes.
@@ -101,7 +101,7 @@ Keep full outcomes for at least the advertised period, with a 90-day minimum. Af
 
 groupId is unique per vault/epoch and belongs to one deviceId/operationId pair; another operation reusing it receives invalid_request. Retain this binding with the receipt even when journal data is collected.
 
-These are specified guarantees; receipt storage/replay is not implemented. Type tests do not prove server idempotency.
+The server storage use cases implement receipt storage/replay and durable group binding. HTTP adapters and synchronization clients are not connected yet. Type tests alone do not prove server idempotency; storage tests also exercise real process termination and recovery.
 
 ## 6. Journal and cursors
 

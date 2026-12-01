@@ -2,7 +2,7 @@
 
 [Русский](server-sync-implementation-plan.ru.md) · [Original concept](server-sync-plan.md) · [Architecture](architecture.md)
 
-Status: implementation plan. Checkboxes track task completion: stage 1 (sections 1.1–1.4) and section 2.1 are complete; remaining capabilities are future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
+Status: implementation plan. Checkboxes track task completion: stage 1 (sections 1.1–1.4) and sections 2.1–2.2 are complete; remaining capabilities are future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
 
 ## 1. Intended outcome
 
@@ -101,16 +101,18 @@ Results: [server administration and deployment choices](server.md), [section 2.1
 
 ### 2.2. Unified write mechanism
 
-- [ ] Use scoped `aether-core` reads/writes instead of duplicating file rules in handlers.
-- [ ] Coordinate concurrent vault changes and define multi-file lock ordering.
-- [ ] Validate authorization, request shape, operation ID, base revision, path, limits, and hash before publication.
-- [ ] Persist intent, staged files, and previous content before replacing current files.
-- [ ] Specify preparation, filesystem application, metadata/history/event commit, result publication, and cleanup.
-- [ ] Define visibility and recovery for every intermediate state; SQLite transactions alone do not make filesystem changes atomic.
-- [ ] Complete or safely roll back interrupted operations before accepting requests after startup.
-- [ ] Persist operation outcomes for retries, including lost HTTP acknowledgements.
-- [ ] Publish events only for completed writes; server readers see consistent state.
-- [ ] Keep disposable indexes separate from durable file identity, history, and synchronization metadata.
+- [x] Use scoped `aether-core` reads/writes instead of duplicating file rules in handlers.
+- [x] Coordinate concurrent vault changes and define multi-file lock ordering.
+- [x] Validate authorization, request shape, operation ID, base revision, path, limits, and hash before publication.
+- [x] Persist intent, staged files, and previous content before replacing current files.
+- [x] Specify preparation, filesystem application, metadata/history/event commit, result publication, and cleanup.
+- [x] Define visibility and recovery for every intermediate state; SQLite transactions alone do not make filesystem changes atomic.
+- [x] Complete or safely roll back interrupted operations before accepting requests after startup.
+- [x] Persist operation outcomes for retries, including lost HTTP acknowledgements.
+- [x] Publish events only for completed writes; server readers see consistent state.
+- [x] Keep disposable indexes separate from durable file identity, history, and synchronization metadata.
+
+Results: [storage operations, commit/restart states, and limitations](server-writes.md), [section 2.2 verification](server-stage-2-2.md). Real process-kill checks cover each write boundary. This completes the Rust storage mechanism; HTTP access/credential issuance is section 2.3. Physical power-loss/full-disk certification and the full server acceptance gate remain section 2.4 and operational verification.
 
 ### 2.3. Access and diagnostics
 

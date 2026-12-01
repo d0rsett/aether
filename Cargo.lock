@@ -38,6 +38,7 @@ dependencies = [
  "aether-protocol",
  "argon2",
  "axum",
+ "base64",
  "getrandom 0.3.4",
  "rpassword",
  "rusqlite",
