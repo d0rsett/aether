@@ -602,3 +602,12 @@ export function encodeProtocol(value: Envelope): string {
   decodeProtocol(json);
   return json;
 }
+
+// Non-envelope navigation routes share the same identity/state validation.
+export {
+  id as decodeIdentity,
+  cursor as decodeCursor,
+  fileState as decodeFileState,
+  path as decodeRelativePath,
+  counter as decodeCounter,
+};

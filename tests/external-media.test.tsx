@@ -1,4 +1,5 @@
 vi.mock("../src/services/environment", () => ({
+  browserServer: false,
   desktop: false,
   capabilities: { externalMedia: true, externalOpening: true },
 }));

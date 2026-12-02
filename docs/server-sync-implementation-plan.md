@@ -2,7 +2,7 @@
 
 [Русский](server-sync-implementation-plan.ru.md) · [Original concept](server-sync-plan.md) · [Architecture](architecture.md)
 
-Status: implementation plan. Checkboxes track task completion: stage 1 (sections 1.1–1.4) and sections 2.1–2.2 are complete; remaining capabilities are future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
+Status: implementation plan. Checkboxes track task completion: stage 1 (sections 1.1–1.4), sections 2.1–2.4, and section 3.1 are complete; remaining capabilities are future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
 
 ## 1. Intended outcome
 
@@ -112,34 +112,40 @@ Results: [server administration and deployment choices](server.md), [section 2.1
 - [x] Publish events only for completed writes; server readers see consistent state.
 - [x] Keep disposable indexes separate from durable file identity, history, and synchronization metadata.
 
-Results: [storage operations, commit/restart states, and limitations](server-writes.md), [section 2.2 verification](server-stage-2-2.md). Real process-kill checks cover each write boundary. This completes the Rust storage mechanism; HTTP access/credential issuance is section 2.3. Physical power-loss/full-disk certification and the full server acceptance gate remain section 2.4 and operational verification.
+Results: [storage operations, commit/restart states, and limitations](server-writes.md), [section 2.2 verification](server-stage-2-2.md). Real process-kill checks cover each write boundary. This completes the Rust storage mechanism; HTTP access/credential issuance is section 2.3. Section 2.4 adds authenticated HTTP acceptance and bounded Linux ENOSPC checks; physical power-loss and Windows/NTFS full-disk certification remain operational verification.
 
 ### 2.3. Access and diagnostics
 
-- [ ] Authorize every endpoint, including files, history, attachments, and subscriptions.
-- [ ] Implement secure browser cookies, CSRF/origin checks, login limits, and documented session expiry.
-- [ ] Bound request size, concurrency, duration, and rate; errors must not disclose another vault's existence.
-- [ ] Redact credentials, authorization headers, and note contents from logs; correlate failures by request ID.
-- [ ] Use an isolated test deployment first; external deployment requires HTTPS and stage 8 controls.
+- [x] Authorize every endpoint, including files, history, attachments, and subscriptions.
+- [x] Implement secure browser cookies, CSRF/origin checks, login limits, and documented session expiry.
+- [x] Bound request size, concurrency, duration, and rate; errors must not disclose another vault's existence.
+- [x] Redact credentials, authorization headers, and note contents from logs; correlate failures by request ID.
+- [x] Use an isolated test deployment first; external deployment requires HTTPS and stage 8 controls.
+
+Results: [authenticated routes, session policy, limits, and diagnostics](server-access.md), [section 2.3 verification](server-stage-2-3.md). Tests run only on isolated loopback servers. External deployment, web editing, vault provisioning/import, uploads, subscriptions, and desktop synchronization are not claimed.
 
 ### 2.4. Verification and exit
 
-- [ ] Test save, stale-revision rejection, and identical operation retry.
-- [ ] Kill the process at each commit boundary and compare file, revision, history, and journal after restart.
-- [ ] Test disk-full, permission denial, and retries after lost responses.
-- [ ] Test traversal, symlinks, foreign vault IDs, revoked devices, and malformed bodies.
+- [x] Test save, stale-revision rejection, and identical operation retry.
+- [x] Kill the process at each commit boundary and compare file, revision, history, and journal after restart.
+- [x] Test disk-full, permission denial, and retries after lost responses.
+- [x] Test traversal, symlinks, foreign vault IDs, revoked devices, and malformed bodies.
 
 Exit: an authorized client durably saves one note; crashes and retries neither lose content nor duplicate events.
+
+Results: [section 2.4 acceptance and reproduction](server-stage-2-4.md). Full-filesystem checks use actual ENOSPC on a separate 32 MiB Linux tmpfs; access denial uses a real Windows sharing lock. This does not certify physical Windows/NTFS disk exhaustion or power loss. Web editing, synchronization, and external deployment remain later stages.
 
 ## 6. Stage 3 — minimal web editor
 
 ### 3.1. Access and navigation
 
-- [ ] Add sign-in/out, session expiry handling, and vault selection.
-- [ ] Implement HTTP tree, read, create, save, and minimal rendering/link-resolution support.
-- [ ] Scope browser state and drafts by server, owner, vault, and file; keep desktop keys intact.
-- [ ] Define safe retention of unsaved text on logout and recovery only for its original owner.
-- [ ] Initially expose note navigation and editing; unsupported attachments, graph, and Canvas must not appear functional.
+- [x] Add sign-in/out, session expiry handling, and vault selection.
+- [x] Implement HTTP tree, read, create, save, and minimal rendering/link-resolution support.
+- [x] Scope browser state and drafts by server, owner, vault, and file; keep desktop keys intact.
+- [x] Define safe retention of unsaved text on logout and recovery only for its original owner.
+- [x] Initially expose note navigation and editing; unsupported attachments, graph, and Canvas must not appear functional.
+
+Results: [section 3.1 verification](server-stage-3-1.md) and [browser editor guide](browser-editor.md). Browser access requires a registered vault and frontend hosting at the same HTTPS origin as the API. Subscriptions, journal catch-up, and desktop synchronization remain later work.
 
 ### 3.2. Saves and incoming changes
 

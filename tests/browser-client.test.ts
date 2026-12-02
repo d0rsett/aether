@@ -1,0 +1,315 @@
+import { webcrypto } from "node:crypto";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { BrowserClient, inlineContent } from "../src/services/browser/client";
+import { filePage } from "../src/services/browser/contracts";
+import type { Message } from "../src/protocol/types";
+import { decodeProtocol } from "../src/protocol/codec";
+
+const origin = "https://aether.example.test";
+const owner = "own_00000000000000000000000000000001";
+const device = "dev_00000000000000000000000000000001";
+const file = "fil_00000000000000000000000000000001";
+const vault = {
+  id: "vlt_00000000000000000000000000000001",
+  name: "Fixture",
+  epoch: "epc_00000000000000000000000000000001",
+} as const;
+const csrf = "a".repeat(64);
+const session = { ownerId: owner, deviceId: device, expiresAt: 2000000000 };
+const json = (value: unknown, status = 200) => Response.json(value, { status });
+const signedIn = () => json({ identity: session, csrfToken: csrf });
+beforeEach(() => vi.stubGlobal("crypto", webcrypto));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("rejects malformed UTF-16 instead of silently replacing user text during encoding", async () => {
+  await expect(inlineContent("broken \ud800")).rejects.toMatchObject({
+    code: "unsupported_note",
+  });
+  expect((await inlineContent("\ufeffValid 😀\r\n")).byteLength).toBe(
+    new TextEncoder().encode("\ufeffValid 😀\r\n").length,
+  );
+});
+
+it("keeps secrets out of browser storage and sends session cookies/CSRF without redirects", async () => {
+  const saved = vi.spyOn(Storage.prototype, "setItem");
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(signedIn())
+    .mockResolvedValueOnce(json({ vaults: [vault] }));
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  expect(await client.login("fixture", "synthetic password")).toEqual(session);
+  expect(await client.vaults()).toEqual([vault]);
+  expect(fetcher.mock.calls[0][1]).toMatchObject({
+    credentials: "same-origin",
+    redirect: "error",
+    cache: "no-store",
+    method: "POST",
+  });
+  expect(
+    new Headers(fetcher.mock.calls[0][1]?.headers).has("Authorization"),
+  ).toBe(false);
+  expect(saved).not.toHaveBeenCalled();
+});
+
+it("requires HTTPS and rejects malformed identity or duplicate/unordered file pages", async () => {
+  const fetcher = vi.fn<typeof fetch>();
+  await expect(
+    new BrowserClient("http://localhost", fetcher).login("u", "p"),
+  ).rejects.toMatchObject({ code: "https_required" });
+  expect(fetcher).not.toHaveBeenCalled();
+  fetcher.mockResolvedValueOnce(
+    json({ identity: { ...session, ownerId: "../owner" }, csrfToken: csrf }),
+  );
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await expect(client.login("u", "p")).rejects.toThrow();
+  expect(client.session).toBeNull();
+  const content = await inlineContent("note");
+  const state = {
+    kind: "live",
+    fileId: file,
+    path: "A.md",
+    revision: "1",
+    sha256: content.sha256,
+    byteLength: 4,
+  };
+  expect(() =>
+    filePage({
+      files: [state, state],
+      cursor: { epoch: vault.epoch, sequence: "1" },
+      nextAfter: file,
+      hasMore: false,
+    }),
+  ).toThrow();
+});
+
+it("loads one coherent snapshot and preserves BOM/CRLF rather than racing current bytes", async () => {
+  const text = "\ufeff# Note\r\n";
+  const content = await inlineContent(text);
+  const state = {
+    kind: "live",
+    fileId: file,
+    path: "A.md",
+    revision: "7",
+    sha256: content.sha256,
+    byteLength: content.byteLength,
+  } as const;
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(signedIn())
+    .mockResolvedValueOnce(json({ state, base64: content.base64 }));
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await client.login("fixture", "password");
+  expect(await client.read(vault.id, file)).toEqual({ state, text });
+  expect(String(fetcher.mock.calls[1][0])).toBe(
+    `${origin}/api/vaults/${vault.id}/files/${file}/note`,
+  );
+});
+
+it("waits for pending login before sending logout with its CSRF token", async () => {
+  let release: (value: Response) => void = () => {};
+  const fetcher = vi.fn<typeof fetch>().mockReturnValueOnce(
+    new Promise<Response>((resolve) => {
+      release = resolve;
+    }),
+  );
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  const pending = client.login("fixture", "password");
+  const logout = client.logout();
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  release(signedIn());
+  await pending;
+  await logout;
+  expect(
+    new Headers(fetcher.mock.calls[1][1]?.headers).get("X-CSRF-Token"),
+  ).toBe(csrf);
+  expect(String(fetcher.mock.calls[1][0])).toBe(`${origin}/api/auth/logout`);
+  expect(client.session).toBeNull();
+});
+
+it("restores CSRF only from its browser cookie and expires a rejected session visibly", async () => {
+  vi.spyOn(document, "cookie", "get").mockReturnValue(
+    `__Host-aether_csrf=${csrf}`,
+  );
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(json(session))
+    .mockResolvedValueOnce(json({ error: { code: "unauthenticated" } }, 401));
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  const expired = vi.fn();
+  client.onExpired = expired;
+  await client.restore();
+  await expect(client.files(vault)).rejects.toMatchObject({
+    code: "unauthenticated",
+    status: 401,
+  });
+  expect(
+    new Headers(fetcher.mock.calls[1][1]?.headers).get("X-CSRF-Token"),
+  ).toBe(csrf);
+  expect(expired).toHaveBeenCalledOnce();
+  expect(client.session).toBeNull();
+});
+
+it("never mixes catalog pages from different snapshots", async () => {
+  const content = await inlineContent("note");
+  const state = {
+    kind: "live",
+    fileId: file,
+    path: "A.md",
+    revision: "1",
+    sha256: content.sha256,
+    byteLength: 4,
+  };
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(signedIn())
+    .mockResolvedValueOnce(
+      json({
+        files: [state],
+        cursor: { epoch: vault.epoch, sequence: "1" },
+        nextAfter: file,
+        hasMore: true,
+      }),
+    )
+    .mockResolvedValueOnce(
+      json({
+        files: [],
+        cursor: { epoch: vault.epoch, sequence: "2" },
+        nextAfter: null,
+        hasMore: false,
+      }),
+    );
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await client.login("fixture", "password");
+  await expect(client.files(vault)).rejects.toMatchObject({
+    code: "catalog_changed",
+  });
+  expect(JSON.parse(String(fetcher.mock.calls[2][1]?.body))).toEqual({
+    after: file,
+    through: { epoch: vault.epoch, sequence: "1" },
+  });
+});
+
+it("retries the same prepared operation after a lost response and checks committed identity/content", async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(signedIn());
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await client.login("fixture", "password");
+  const content = await inlineContent("save\r\n");
+  const prepared = client.prepare(vault, {
+    kind: "update",
+    fileId: file,
+    expectedRevision: "1",
+    content,
+  });
+  const operation = decodeProtocol(prepared.body).message;
+  if (operation.type !== "operation") throw new Error("operation missing");
+  fetcher.mockRejectedValueOnce(new TypeError("connection lost"));
+  await expect(client.write(prepared)).rejects.toThrow("connection lost");
+  const result: Message = {
+    type: "operation_result",
+    vaultId: vault.id,
+    deviceId: device,
+    operationId: operation.operationId,
+    outcome: {
+      status: "committed",
+      group: {
+        groupId: operation.groupId,
+        operationId: operation.operationId,
+        deviceId: device,
+        cursor: { epoch: vault.epoch, sequence: "2" },
+        files: [
+          {
+            kind: "live",
+            fileId: file,
+            path: "A.md",
+            revision: "2",
+            sha256: content.sha256,
+            byteLength: content.byteLength,
+          },
+        ],
+      },
+    },
+  };
+  fetcher.mockResolvedValueOnce(json({ protocolVersion: 1, message: result }));
+  expect((await client.write(prepared)).revision).toBe("2");
+  expect(fetcher.mock.calls[1][1]?.body).toBe(fetcher.mock.calls[2][1]?.body);
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await client.logout();
+  await expect(client.write(prepared)).rejects.toMatchObject({
+    code: "operation_session_changed",
+  });
+});
+
+it("rejects corrupted snapshot bytes and bounds streaming JSON before parsing", async () => {
+  const content = await inlineContent("good");
+  const state = {
+    kind: "live",
+    fileId: file,
+    path: "A.md",
+    revision: "1",
+    sha256: content.sha256,
+    byteLength: 4,
+  };
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(signedIn())
+    .mockResolvedValueOnce(json({ state, base64: btoa("evil") }))
+    .mockResolvedValueOnce(new Response(" ".repeat(2 * 1024 * 1024 + 1)));
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await client.login("fixture", "password");
+  await expect(client.read(vault.id, file)).rejects.toMatchObject({
+    code: "invalid_response",
+  });
+  await expect(client.vaults()).rejects.toMatchObject({
+    code: "response_too_large",
+  });
+});
+
+it("keeps prepared bytes immutable and refuses delete/groups before any server side effect", async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(signedIn());
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await client.login("fixture", "password");
+  const content = await inlineContent("before");
+  const change = {
+    kind: "update",
+    fileId: file,
+    expectedRevision: "1",
+    content,
+  } as const;
+  const prepared = client.prepare(vault, change);
+  const body = prepared.body;
+  content.base64 = btoa("mutated");
+  expect(prepared.body).toBe(body);
+  const parsed = JSON.parse(body);
+  parsed.message.changes = [
+    { kind: "delete", fileId: file, expectedRevision: "1" },
+  ];
+  await expect(
+    client.write({ body: JSON.stringify(parsed) }),
+  ).rejects.toMatchObject({ code: "invalid_request" });
+  parsed.message.changes = [change, change];
+  await expect(
+    client.write({ body: JSON.stringify(parsed) }),
+  ).rejects.toThrow();
+  expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it("retains a session when network logout fails so the user can retry its revocation", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(signedIn())
+    .mockRejectedValueOnce(new TypeError("network down"))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await client.login("fixture", "password");
+  await expect(client.logout()).rejects.toThrow("network down");
+  expect(client.session).toEqual(session);
+  await client.logout();
+  expect(client.session).toBeNull();
+  expect(
+    new Headers(fetcher.mock.calls[2][1]?.headers).get("X-CSRF-Token"),
+  ).toBe(csrf);
+});

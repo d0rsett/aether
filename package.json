@@ -17,6 +17,7 @@
     "repo:check": "node scripts/check-repository.mjs",
     "test:protocol": "cargo test --locked -p aether-protocol",
     "test:server": "cargo test --locked -p aether-server",
+    "test:browser": "node scripts/test-browser-server.mjs",
     "build:server": "cargo build --locked --release -p aether-server",
     "server": "cargo run --locked -p aether-server --"
   },

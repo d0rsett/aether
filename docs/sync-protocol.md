@@ -2,7 +2,7 @@
 
 [Русский](sync-protocol.ru.md) · [Implementation plan](server-sync-implementation-plan.md) · [Environment boundaries](server-sync-stage-1-2.md)
 
-Status: section 1.3 contract, with section 2.2 [server storage operations](server-writes.md). The aether-protocol Rust package and TypeScript codec validate messages but perform no exchange. The server provides owner bootstrap, health/readiness, coordinated file changes, durable receipts, history, and journal pages through its Rust API. Network authentication, HTTP note APIs, and uploads remain unimplemented. The rules below constrain those adapters too.
+The `aether-protocol` Rust package and TypeScript codec validate protocol v1 messages. The server uses this contract for [coordinated storage](server-writes.md) and [authenticated HTTP operations and journal pages](server-access.md). The [browser editor](browser-editor.md) uses v1 envelopes for explicit note creation and saving. Uploads and automatic synchronization remain later workflows.
 
 ## 1. Encoding and compatibility
 
@@ -101,7 +101,7 @@ Keep full outcomes for at least the advertised period, with a 90-day minimum. Af
 
 groupId is unique per vault/epoch and belongs to one deviceId/operationId pair; another operation reusing it receives invalid_request. Retain this binding with the receipt even when journal data is collected.
 
-The server storage use cases implement receipt storage/replay and durable group binding. HTTP adapters and synchronization clients are not connected yet. Type tests alone do not prove server idempotency; storage tests also exercise real process termination and recovery.
+The server stores receipts and durable group bindings for the HTTP routes. The browser editor retries the same prepared request within its original session. After reauthentication, it keeps local text available for comparison with the current server revision. [Server acceptance](server-stage-2-4.md) exercises receipt replay across actual process termination and recovery.
 
 ## 6. Journal and cursors
 

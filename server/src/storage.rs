@@ -18,6 +18,8 @@ pub struct Store {
     pub layout: Layout,
     db: Mutex<Connection>,
     pub(crate) gate: Mutex<()>,
+    #[cfg(test)]
+    pub(crate) write_hook: Mutex<Option<crate::writes::TestHook>>,
     _writer_lock: File,
 }
 
@@ -52,6 +54,8 @@ impl Store {
             layout,
             db: Mutex::new(db),
             gate: Mutex::new(()),
+            #[cfg(test)]
+            write_hook: Mutex::new(None),
             _writer_lock: lock,
         };
         store.recover_writes()?;

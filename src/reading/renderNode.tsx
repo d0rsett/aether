@@ -108,7 +108,7 @@ export function Nodes({
   head?: boolean;
 }) {
   useLocale();
-  if (nodes.some((node) => node.kind === "literalHtml"))
+  if (!context.textOnly && nodes.some((node) => node.kind === "literalHtml"))
     return renderHtmlNodes(nodes, context, head);
   return nodes.map((node, index) => (
     <Fragment key={index}>{renderNode(node, context, head)}</Fragment>
@@ -119,6 +119,28 @@ export function renderNode(
   context: Context,
   head = false,
 ): ReactNode {
+  if (context.textOnly) {
+    if (
+      node.kind === "image" ||
+      node.kind === "embed" ||
+      node.kind === "embedLimit"
+    )
+      return (
+        <span className="browser-unavailable">
+          {node.target} — {t("Встраивание недоступно в браузере.")}
+        </span>
+      );
+    if (node.kind === "literalHtml") return <span>{node.text}</span>;
+    if (
+      (node.kind === "wiki" || node.kind === "link") &&
+      attachmentTarget.test(node.target)
+    )
+      return (
+        <span className="browser-unavailable">
+          {node.target} — {t("Вложение недоступно в браузере.")}
+        </span>
+      );
+  }
   const children = (
     <Nodes nodes={node.children} context={context} head={head} />
   );
@@ -127,6 +149,14 @@ export function renderNode(
     "data-source-end": node.endLine,
   };
   const open = (target: string, wiki: boolean) => {
+    if (context.textOnly) {
+      if (safeExternal(target)) {
+        window.open(target, "_blank", "noopener,noreferrer");
+        return;
+      }
+      context.onWiki(target);
+      return;
+    }
     if (!safeExternal(target) && attachmentTarget.test(target)) {
       revealAttachment(context, target, wiki);
       return;
@@ -304,6 +334,7 @@ export function renderNode(
         </a>
       );
       return !blocked &&
+        !context.textOnly &&
         !safeExternal(node.target) &&
         !attachmentTarget.test(node.target) ? (
         <NoteHover

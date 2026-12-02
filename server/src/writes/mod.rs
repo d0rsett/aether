@@ -1,7 +1,9 @@
-//! Serialized storage use cases. HTTP authentication/adapters are a later stage.
+//! Serialized storage use cases shared by the authenticated HTTP boundary.
+mod browsing;
 mod planning;
 mod queries;
 mod recovery;
+pub use browsing::FilePage;
 #[cfg(test)]
 mod tests;
 
@@ -18,8 +20,8 @@ use serde::{Deserialize, Serialize};
 /// rechecked against SQLite on every call, including retries and reads.
 #[derive(Clone)]
 pub struct Actor {
-    owner: String,
-    device: String,
+    pub(crate) owner: String,
+    pub(crate) device: String,
 }
 
 #[derive(Debug)]
@@ -45,7 +47,7 @@ struct Plan {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Boundary {
+pub(crate) enum Boundary {
     Prepared,
     Staged,
     History,
@@ -55,12 +57,22 @@ enum Boundary {
     Committed,
     Cleaned,
 }
+#[cfg(test)]
+pub(crate) type TestHook = Box<dyn Fn(Boundary) -> Result<()> + Send>;
 
 fn protocol<T>(error: ProtocolError) -> Result<T> {
     Err(Error::Protocol(error))
 }
 fn invalid<T>() -> Result<T> {
     protocol(ProtocolError::InvalidRequest {})
+}
+pub(crate) fn decode_error(error: DecodeError) -> Error {
+    Error::Protocol(match error {
+        DecodeError::UnsupportedProtocol(_) => ProtocolError::UnsupportedProtocol {
+            supported_versions: vec![PROTOCOL_VERSION],
+        },
+        DecodeError::InvalidMessage(_) => ProtocolError::InvalidRequest {},
+    })
 }
 fn state_path(state: &FileState) -> &str {
     match state {
@@ -83,6 +95,7 @@ fn scalar<T: TryFrom<String>>(value: impl Into<String>) -> Result<T> {
 }
 
 fn authorize(db: &Connection, actor: &Actor, vault: &VaultId) -> Result<()> {
+    crate::access::active_actor(db, actor)?;
     let allowed: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM devices d JOIN vaults v ON v.owner_id=d.owner_id WHERE d.id=?1 AND d.owner_id=?2 AND d.revoked_at IS NULL AND v.id=?3)",
         params![actor.device, actor.owner, vault.as_str()], |r| r.get(0))?;
@@ -103,7 +116,7 @@ impl Store {
         }
         self.connection()?
             .query_row(
-                "SELECT owner_id,id FROM devices WHERE credential_hash=?1 AND revoked_at IS NULL",
+                "SELECT owner_id,id FROM devices d WHERE credential_hash=?1 AND revoked_at IS NULL AND NOT EXISTS(SELECT 1 FROM browser_sessions s WHERE s.device_id=d.id)",
                 [revision(credential.as_bytes())],
                 |r| {
                     Ok(Actor {
@@ -118,14 +131,7 @@ impl Store {
 
     /// Strict bounded wire decoding is shared with the protocol crate.
     pub fn apply_json(&self, actor: &Actor, json: &str) -> Result<OperationResult> {
-        let envelope = decode_json(json).map_err(|error| {
-            Error::Protocol(match error {
-                DecodeError::UnsupportedProtocol(_) => ProtocolError::UnsupportedProtocol {
-                    supported_versions: vec![PROTOCOL_VERSION],
-                },
-                DecodeError::InvalidMessage(_) => ProtocolError::InvalidRequest {},
-            })
-        })?;
+        let envelope = decode_json(json).map_err(decode_error)?;
         match envelope.message {
             Message::Operation(operation) => self.apply(actor, operation),
             _ => invalid(),
@@ -133,7 +139,15 @@ impl Store {
     }
 
     pub fn apply(&self, actor: &Actor, operation: Operation) -> Result<OperationResult> {
-        self.apply_with_hook(actor, operation, &mut |_| Ok(()))
+        self.apply_with_hook(actor, operation, &mut |point| {
+            #[cfg(test)]
+            if let Some(hook) = self.write_hook.lock().map_err(|_| Error::Task)?.as_ref() {
+                hook(point)?;
+            }
+            #[cfg(not(test))]
+            let _ = point;
+            Ok(())
+        })
     }
 
     fn apply_with_hook(

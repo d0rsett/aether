@@ -1,9 +1,14 @@
+#[cfg(test)]
+mod acceptance;
+pub mod access;
 pub mod auth;
 pub mod config;
+pub mod http;
 pub mod layout;
 pub mod migrations;
 pub mod runtime;
 pub mod storage;
+mod transport;
 pub mod writes;
 
 #[derive(Debug, thiserror::Error)]
@@ -30,6 +35,8 @@ pub enum Error {
     OwnerRequired,
     #[error("Storage is blocked; stop the server, run check, restore the recorded files from backup, then run recover")]
     IntegrityBlocked,
+    #[error("The navigation catalog changed; restart pagination")]
+    CatalogChanged,
     #[error("Incompatible or modified metadata schema; restore a compatible backup")]
     Schema,
     #[error("Password must contain 12 or more characters, at most 1024 bytes, without control characters")]

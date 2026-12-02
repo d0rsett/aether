@@ -2,11 +2,11 @@
 
 [Русский](server-writes.ru.md) · [Administration](server.md) · [Protocol](sync-protocol.md) · [Implementation plan](server-sync-implementation-plan.md)
 
-Section 2.2 implements the storage use cases in `server/src/writes/`. The public Rust API provides `device_actor`, `apply_json`/`apply`, `read_file`, `read_revision`, and fenced `journal` pages. Network routes still provide only health/readiness. Device issuance, vault provisioning, browser sessions, HTTP note routes, and frontend connection are later stages. Tests provision synthetic metadata; editing production SQLite is unsupported.
+The storage use cases live in `server/src/writes/`. The public Rust API provides `device_actor`, `apply_json`/`apply`, `read_file`, `read_revision`, and fenced `journal` pages. The [access boundary](server-access.md) exposes these operations through explicitly enabled authenticated HTTP routes. The [browser editor](browser-editor.md) uses the same coordinator for revision-checked create and save. Vault provisioning/import is a later workflow. Tests use synthetic metadata, and production SQLite must be managed through supported workflows.
 
 ## Access and validation
 
-`device_actor` checks the SHA-256 of an existing device credential: 256 bits encoded as 64 lowercase hexadecimal characters. `Actor` has private fields. Every operation and read rechecks device ownership, revocation, and the selected vault in SQLite. An identity supplied inside an operation does not authorize it. Network credential issuance and transport protection remain part of section 2.3.
+`device_actor` checks the SHA-256 of an existing device credential: 256 bits encoded as 64 lowercase hexadecimal characters. `Actor` has private fields. Every operation and read rechecks device ownership, revocation, and the selected vault in SQLite. An identity supplied inside an operation does not authorize it. Network credential issuance and transport protection are described in [section 2.3](server-access.md).
 
 The protocol codec bounds messages to 2 MiB and validates the version, fields, identities, counters, group size, portable paths, and content encoding. Actual inline bytes must match both byte length and SHA-256. Inline content is at most 1 MiB per file; existing files and history reads are bounded to 64 MiB. A transaction admits at most 128 MiB of distinct old/new recovery bytes. Capacity and upload-unavailability responses do not consume operation identity. Upload references return `upload_not_ready`; upload finalization belongs to stage 7.
 
@@ -16,7 +16,7 @@ Core verifies actual destination occupancy and probes new names in a private, em
 
 ## Coordination and visibility
 
-Lock order is the data-directory OS writer lock, then the store gate, then SQLite. A single gate serializes whole groups across all vaults, current-file/history/journal reads, recovery, and inventory auditing. There are no per-file locks to order. Future HTTP handlers must call these use cases on blocking workers rather than implement their own filesystem paths or read SQLite/files directly.
+Lock order is the data-directory OS writer lock, then the store gate, then SQLite. A single gate serializes whole groups across all vaults, current-file/history/journal reads, recovery, and inventory auditing. There are no per-file locks to order. HTTP handlers call these use cases on blocking workers and leave filesystem access and SQLite coordination to the store.
 
 Server readers wait for the complete operation and see consistent metadata/content. The logical commit point is the SQLite transaction that records the result and journal event after filesystem verification. The writer releases the gate after cleanup or an error. If cleanup is interrupted, the committed receipt remains valid and subsequent recovery finishes cleanup without emitting another event.
 
@@ -41,7 +41,7 @@ New operations and file/history/journal reads currently perform a full integrity
 
 The CLI `recover` command also opens the store and therefore finishes known intents first. Its separate integrity-unblocking step still requires a complete match and never adopts independent edits. A stored integrity quarantine requires explicit recovery even after the recorded bytes return.
 
-Recovery copies are flushed files plus SQLite WAL with `synchronous=FULL`; Unix namespace barriers are repeated before commit and cleanup. Automated crash checks kill real processes at preparation, staging, history, each removal/publication, filesystem completion, commit, and cleanup. These establish process-crash/retry behavior on tested Windows storage. Abrupt power loss, storage-controller failures, physical disk exhaustion, Windows directory-entry persistence, and adversarial filesystem races are not certified by these tests. Windows has no equivalent directory flush in this implementation. Keep independent, consistent backups; do not infer power-loss atomicity from a successful SQLite commit.
+Recovery copies are flushed files plus SQLite WAL with `synchronous=FULL`; Unix namespace barriers are repeated before commit and cleanup. Automated crash checks kill real processes at preparation, staging, history, each removal/publication, filesystem completion, commit, and cleanup. [Section 2.4 acceptance](server-stage-2-4.md) also exercises these boundaries through authenticated HTTP on Windows and Linux, real Windows file-sharing denial, and actual ENOSPC on a private 32 MiB Linux tmpfs. These establish process-crash/retry and bounded allocation-failure behavior on the tested filesystems. Abrupt power loss, storage-controller failures, physical disk exhaustion, Windows directory-entry persistence, and adversarial filesystem races are not certified by these tests. Windows has no equivalent directory flush in this implementation. Keep independent, consistent backups; do not infer power-loss atomicity from a successful SQLite commit.
 
 ## Receipts, history, and journal
 

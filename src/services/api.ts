@@ -2,6 +2,9 @@ import { t } from "../i18n";
 import type { AppError, ServiceApi } from "./contracts";
 import { desktopServices } from "./runtime";
 import { previewApi } from "./preview";
+import { browserServer } from "./environment";
+import { BrowserClient } from "./browser/client";
+export const server = browserServer ? new BrowserClient(location.origin) : null;
 export type * from "./contracts";
 export { desktop } from "./environment";
 

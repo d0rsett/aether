@@ -2,7 +2,7 @@
 
 [Русский](server.ru.md) · [Plan](server-sync-implementation-plan.md) · [Protocol](sync-protocol.md)
 
-Status: sections 2.1–2.2 implemented. aether-server initializes its owner/metadata, checks storage, and serves only /health and /ready. Its Rust storage API supports coordinated file operations, history, receipts, and journal reads; see [file operations and recovery](server-writes.md). HTTP note APIs, network login, session issuance, device registration, web editing, and synchronization remain unimplemented.
+Status: sections 2.1–2.4 and browser section 3.1 implemented. The server initializes its owner/metadata and checks storage. Health/readiness remain available by default; an explicit HTTPS publicOrigin enables [authenticated access and diagnostics](server-access.md). Its HTTP routes use the [coordinated storage mechanism](server-writes.md). The opt-in [browser Markdown editor](browser-editor.md) uses [navigation routes](server-browsing.md). Vault provisioning/import, uploads, subscriptions and desktop synchronization remain future work.
 
 ## Deployment choice
 
@@ -52,11 +52,12 @@ Run init with the same configuration/data directory first. Uninitialized servers
 
 ## Configuration
 
-| JSON field          | CLI override              | Value                                                    |
-| ------------------- | ------------------------- | -------------------------------------------------------- |
-| dataDir             | --data-dir DIR            | Required dedicated empty or initialized server directory |
-| bind                | --bind IP:PORT            | Defaults to 127.0.0.1:4521; tests may use port zero      |
-| scanIntervalSeconds | --scan-interval-seconds N | 1–3600 seconds; default 5                                |
+| JSON field          | CLI override                 | Value                                                                           |
+| ------------------- | ---------------------------- | ------------------------------------------------------------------------------- |
+| dataDir             | --data-dir DIR               | Required dedicated empty or initialized server directory                        |
+| bind                | --bind IP:PORT               | Defaults to 127.0.0.1:4521; tests may use port zero                             |
+| scanIntervalSeconds | --scan-interval-seconds N    | 1–3600 seconds; default 5                                                       |
+| publicOrigin        | --public-origin HTTPS_ORIGIN | Optional canonical HTTPS origin; enables the authenticated API on loopback only |
 
 CLI overrides files. Relative JSON dataDir resolves from the config directory; CLI paths resolve from the working directory. Unknown fields, duplicate CLI options, and invalid values fail. Config is bounded to 64 KiB and accepts no passwords, tokens, cookies, or third-party credentials.
 
@@ -77,21 +78,21 @@ dataDir/
 
 Store::open refuses nonempty unmarked folders. Selecting a personal vault as dataDir is not an import. Reject symlinks, junctions, and unknown reparse points before opening metadata. New managed Unix directories use 0700 without silently changing existing permissions. On Windows choose a private service-account directory and configure ACLs. Adversarial filesystem-race hardening is not claimed.
 
-Migration 001 creates the singleton owner, devices, browser sessions, and integrity state. Migration 002 adds vaults, directories, files, revisions, tombstones, history, uploads, receipts, groups, and events. Migration 003 adds the active write intent, recovery BLOBs, and durable group bindings. SQLite uses foreign keys, WAL, and synchronous FULL. Schema version and SQL checksums are durable; unknown/modified/future schemas fail. Each migration is transactional; a failed next migration retains the previous schema/data.
+Migration 001 creates the singleton owner, devices, browser sessions, and integrity state. Migration 002 adds vaults, directories, files, revisions, tombstones, history, uploads, receipts, groups, and events. Migration 003 adds the active write intent, recovery BLOBs, and durable group bindings. Migration 004 binds expiring browser sessions to devices and persists the login-attempt budget. SQLite uses foreign keys, WAL, and synchronous FULL. Schema version and SQL checksums are durable; unknown/modified/future schemas fail. Each migration is transactional; a failed next migration retains the previous schema/data.
 
-This database is not a disposable search cache. Coordinated Rust use cases produce files, receipts, history, and journal entries; HTTP does not expose them yet. Startup completes recorded operations before auditing/serving. Editing SQLite, marker, and internal directories manually is unsupported.
+This database is not a disposable search cache. Coordinated Rust use cases produce files, receipts, history, and journal entries; The optional HTTP API delegates to these use cases. Startup completes recorded operations before auditing/serving. Editing SQLite, marker, and internal directories manually is unsupported.
 
 ## Single writer and shutdown
 
 Every command acquires the same writer.lock OS lock before SQLite access. A second server/init/check/recover refuses startup. The lock file remains after exit while closing its descriptor releases the lock. Never remove/replace it while running. Cooperative interprocess locking does not protect against an administrator rewriting the directory.
 
-Ctrl+C triggers graceful shutdown; Unix also supports SIGTERM. Listener admission stops, HTTP health requests get up to ten seconds to drain, and inventory work finishes before Store releases. There are no write endpoints; applying HTTP timeouts to future writes requires separate design. Full hash scans can delay startup/shutdown for large datasets.
+Ctrl+C triggers graceful shutdown; Unix also supports SIGTERM. Listener admission stops, HTTP health requests get up to ten seconds to drain, and inventory work finishes before Store releases. With the API enabled, request timeouts do not cancel admitted writes; shutdown cancels remaining sockets after the HTTP grace period and drains real workers. See [access and shutdown bounds](server-access.md#bounds-cancellation-and-diagnostics). Full hash scans can delay startup/shutdown for large datasets.
 
 ## Health, readiness, and external edits
 
 - GET /health returns liveness 200, service name, and wire version, without owner/configuration/paths/content.
 - GET /ready returns 200 when clean or 503 for persistent integrity blocks/storage-check errors, exposing only categories.
-- Other routes, including files/database/init/login, are absent. There is no static data-directory service.
+- Without publicOrigin, other routes are absent. With it, only the documented authenticated API is enabled. Database/init/static directory routes remain absent.
 
 At startup and periodically, compare actual registered vault files, history, and ready uploads with metadata: SHA-256, lengths, paths, types, and empty folders. Core owns the all-file scoped inventory. Unregistered entries block readiness too. Receiving uploads have no producer yet; upload-stage implementation must coordinate staged manifests with auditing first.
 
@@ -114,8 +115,8 @@ npm run server -- recover --data-dir .build-cache/server-dev
 
 recover does not merge, roll back files, or assign IDs. Database damage requires a compatible consistent backup rather than SQL edits. Complete backup restoration with epoch changes/reconnecting clients belongs to later stages and is not a supported networking workflow yet.
 
-## Access mechanism selected for the next stage
+## Authenticated access
 
-Use server-side opaque sessions and revocable device credentials: 256 random bits, stored secret hashes, expiry/revocation. Planned browser cookies use HttpOnly/Secure/SameSite with a synchronizer CSRF token and origin validation; desktop uses the OS credential store. Stage 2.3 implements these mechanisms/endpoints; their tables alone do not constitute working authentication.
+Server-side sessions and revocable device credentials use independent 256-bit secrets stored as hashes. Browser cookies use HttpOnly/Secure/SameSite with a synchronizer CSRF token and exact Origin/Host checks. Enable the API with publicOrigin and a loopback backend behind HTTPS. See [routes, limits, expiration and diagnostics](server-access.md). Desktop credential storage belongs to client integration.
 
 Maintained building blocks are [RustCrypto Argon2](https://docs.rs/argon2/0.6.0/argon2/), [Axum serve](https://docs.rs/axum/0.8.9/axum/fn.serve.html), [Tokio signals](https://docs.rs/tokio/latest/tokio/signal/index.html), and [standard file locking](https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock). No custom cryptography is introduced.

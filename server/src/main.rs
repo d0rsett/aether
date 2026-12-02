@@ -48,13 +48,19 @@ async fn run() -> Result<()> {
             store.require_owner()?;
             let listener = tokio::net::TcpListener::bind(options.config.bind).await?;
             println!(
-                "Aether server listening on {} (health/readiness only)",
-                listener.local_addr()?
+                "Aether server listening on {} ({})",
+                listener.local_addr()?,
+                if options.config.public_origin.is_some() {
+                    "authenticated API enabled"
+                } else {
+                    "health/readiness only"
+                }
             );
-            runtime::serve(
+            runtime::serve_with_origin(
                 store,
                 listener,
                 Duration::from_secs(options.config.scan_interval_seconds),
+                options.config.public_origin,
                 async {
                     if runtime::shutdown_signal().await.is_err() {
                         eprintln!("Shutdown signal registration failed; stopping server");

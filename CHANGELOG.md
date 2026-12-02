@@ -4,11 +4,27 @@
 
 ## Unreleased — server foundation and synchronization contracts
 
+### Browser Markdown workspace
+
+- Open the opt-in HTTPS browser editor with ?server=1: sign in, select a registered vault, create/read/save Markdown and follow note links in source or preview.
+- Keep recovery copies encrypted by owner and server, preserve unsaved text on expiry/logout, and recover copies even after the server note is deleted.
+- Switch between English and Russian, dark and light, or source and preview while keeping open editor buffers and undo history.
+- Compare server revisions before resolving a conflict; keep typing after a sent save snapshot dirty. Attachments, graph and Canvas remain unavailable in this initial browser UI.
+
+### Server access
+
+- Enable the authenticated API explicitly with a selected HTTPS public origin and a loopback backend behind TLS. Preserve health-only local/LAN configurations by default.
+- Sign in with the locally initialized owner, use secure browser cookies with CSRF and origin checks, expire idle/old sessions, and revoke them on logout.
+- Issue and revoke independent device secrets from the owner's browser session; native bearer credentials cannot administer other credentials.
+- Read owned vault/file metadata, exact current and historical content, submit revision-checked operations and retrieve journal pages through the existing durable coordinator.
+- Bound requests, connections, workers, login attempts and authenticated request frequency. Close stalled connections, drain admitted writes, and correlate generic failures without logging credentials or note content.
+- Vault provisioning/import, uploads, subscriptions and desktop synchronization remain future workflows.
+
 ### Server foundation
 
 - Add coordinated server storage operations for revision-checked create, update, rename, and recoverable delete, preserving exact bytes and immutable history.
 - Recover recorded writes after process interruption before serving; commit metadata, one journal event, and the saved outcome together. Return existing outcomes for identical retries and reject operation/group ID reuse.
-- Serialize file/history/journal reads with writes, enforce owner/device/vault access, and reject occupied destinations and filesystem aliases before publication. HTTP note routes and device issuance remain future work.
+- Serialize file/history/journal reads with writes, enforce owner/device/vault access, and reject occupied destinations and filesystem aliases before publication. Authenticated HTTP access is explicitly enabled through a configured HTTPS origin.
 
 - Build aether-server independently of the desktop app. Choose a local computer, home server, or VPS with configurable IPv4/IPv6 bind and a dedicated data directory; no provider account is required.
 - Initialize one owner locally before network startup, with hidden password confirmation and Argon2id password hashing. Refuse repeated bootstrap.

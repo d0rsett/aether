@@ -123,7 +123,11 @@ pub fn locate(content: &str, anchor: &str) -> Result<Location> {
                     }
                 }
                 Event::Text(_) if !code => {
-                    for (at, standalone) in &candidates {
+                    // Offset ranges can overlap, so use a bounded lookup rather than
+                    // a monotonic cursor. Scanning every marker per text event is quadratic.
+                    let start = candidates.partition_point(|(at, _)| *at < absolute.start);
+                    let end = candidates.partition_point(|(at, _)| *at < absolute.end);
+                    for (at, standalone) in &candidates[start..end] {
                         if absolute.contains(at) && seen.insert(*at) {
                             let current = stack
                                 .last()
@@ -210,6 +214,17 @@ pub fn locate(content: &str, anchor: &str) -> Result<Location> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dense_duplicate_block_markers_remain_ambiguous_across_text_events() {
+        let content =
+            "---\ntitle: Dense\n---\n".to_owned() + &"Text **bold** ^same\n\n".repeat(4096);
+        let error = locate(&content, "^same").expect_err("duplicate markers must be ambiguous");
+        assert!(matches!(error, Error::Navigation(_)));
+        let unique = content + "\n# Конец\n\nОдин **блок** ^unique\n";
+        let location =
+            locate(&unique, "^unique").expect("unique marker after dense unrelated markers");
+        assert!(location.line > 8192);
+    }
     #[test]
     fn comments_do_not_offer_heading_or_block_navigation() -> Result<()> {
         let content = "%%\n# Hidden\nText ^hidden\n%%\n\n# ==Visible==\n\nText ^visible\n";

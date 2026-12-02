@@ -1,0 +1,620 @@
+import { t, useLocale, setLocale } from "../../i18n";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  FilePlus2,
+  FileText,
+  LogOut,
+  RefreshCw,
+  Save,
+  SunMoon,
+} from "lucide-react";
+import { server } from "../../services/api";
+import { BrowserClient, type ServerNote } from "../../services/browser/client";
+import { BrandMark } from "../../components/BrandMark";
+import { Modal } from "../../components/Modal";
+import { MarkdownEditor } from "../../editor/MarkdownEditor";
+import { Nodes } from "../../reading/renderNode";
+import type { RenderDocument } from "../../services/contracts";
+import type { FileId } from "../../protocol/types";
+import {
+  BrowserWorkspace,
+  browserMessage,
+  type BrowserDocument,
+} from "./workspace";
+import "../../styles/browser.css";
+import { RecoveryDialog } from "./RecoveryDialog";
+
+function Preview({
+  model,
+  doc,
+  theme,
+}: {
+  model: BrowserWorkspace;
+  doc: BrowserDocument;
+  theme: string;
+}) {
+  const [document, setDocument] = useState<RenderDocument | null>(null),
+    [error, setError] = useState("");
+  const vault = model.getSnapshot().vault;
+  useEffect(() => {
+    let active = true;
+    setDocument(null);
+    setError("");
+    const timer = setTimeout(() => {
+      if (vault)
+        void model.client
+          .render(vault.id, doc.file.fileId, doc.text)
+          .then((value) => {
+            if (active) setDocument(value);
+          })
+          .catch((error) => {
+            if (active) setError(browserMessage(error));
+          });
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [model, vault?.id, doc.file.fileId, doc.text]);
+  return (
+    <article
+      className="reading-document browser-preview"
+      aria-label={t("Предпросмотр заметки")}
+    >
+      {error ? (
+        <p role="alert">{t(error)}</p>
+      ) : document ? (
+        <>
+          <p>{document.warning}</p>
+          <Nodes
+            nodes={document.nodes}
+            context={{
+              textOnly: true,
+              theme,
+              vaultId: vault?.id ?? "",
+              path: doc.file.path,
+              onWiki: (target) => void model.navigate(doc.file.fileId, target),
+              onError: (error) => model.report(error),
+            }}
+          />
+        </>
+      ) : (
+        <p>{t("Подготовка предпросмотра…")}</p>
+      )}
+    </article>
+  );
+}
+
+export function BrowserApp({
+  workspace,
+}: { workspace?: BrowserWorkspace } = {}) {
+  const locale = useLocale();
+  const [model] = useState(
+    () =>
+      workspace ??
+      new BrowserWorkspace(server ?? new BrowserClient(location.origin)),
+  );
+  const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
+  const [username, setUsername] = useState(""),
+    [password, setPassword] = useState("");
+  const [blocked, setBlocked] = useState(false),
+    [preview, setPreview] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    try {
+      return localStorage.getItem("aether.browser.theme") === "light"
+        ? "light"
+        : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+  const [newNote, setNewNote] = useState(false),
+    [path, setPath] = useState(t("Новая заметка.md"));
+  const [recovery, setRecovery] = useState<{
+    owner: string;
+    vault: string;
+  } | null>(null);
+  const [comparison, setComparison] = useState<{
+    id: FileId;
+    note: ServerNote;
+  } | null>(null);
+  const generation = useRef(0);
+  const active = state.documents.find(
+    (doc) => doc.file.fileId === state.active,
+  );
+  useEffect(() => {
+    const detach = model.attach();
+    void model.discover();
+    const channel =
+      typeof BroadcastChannel !== "undefined"
+        ? new BroadcastChannel("aether.browser.auth.v1")
+        : null;
+    model.client.onAuthChanged = () => channel?.postMessage("changed");
+    const changed = () => model.client.checkCookie();
+    if (channel) channel.onmessage = changed;
+    const timer = setInterval(changed, 1000);
+    window.addEventListener("focus", changed);
+    const unload = (event: BeforeUnloadEvent) => {
+      if (model.hasUnsaved) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", unload);
+    return () => {
+      detach();
+      channel?.close();
+      model.client.onAuthChanged = null;
+      clearInterval(timer);
+      window.removeEventListener("focus", changed);
+      window.removeEventListener("beforeunload", unload);
+    };
+  }, [model]);
+  useEffect(() => {
+    generation.current++;
+    setComparison(null);
+    setNewNote(false);
+    setRecovery(null);
+  }, [state.identity?.ownerId, state.vault?.id, state.phase]);
+  async function transition(action: () => Promise<void>) {
+    setBlocked(true);
+    try {
+      await action();
+    } finally {
+      setBlocked(false);
+    }
+  }
+  async function compare(id: FileId) {
+    const current = generation.current;
+    try {
+      const note = await model.serverVersion(id);
+      if (current === generation.current) setComparison({ id, note });
+    } catch (error) {
+      model.report(error);
+    }
+  }
+  if (state.phase === "login")
+    return (
+      <main className="browser-login">
+        <form
+          className="browser-login-card"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void model.login(username, password).finally(() => setPassword(""));
+          }}
+        >
+          <BrandMark />
+          <h1>Aether</h1>
+          <h2>{t("Вход в веб-редактор")}</h2>
+          <p className="browser-muted">
+            {t("Сервер:")} {model.client.origin}
+          </p>
+          <p>
+            {t(
+              "Используйте имя и пароль владельца сервера. Для восстановления черновиков пароль нужен после каждого открытия страницы.",
+            )}{" "}
+          </p>
+          <label>
+            {t("Имя пользователя")}{" "}
+            <input
+              autoComplete="username"
+              required
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              disabled={state.busy}
+            />
+          </label>
+          <label>
+            {t("Пароль")}{" "}
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              disabled={state.busy}
+            />
+          </label>
+          {state.error && (
+            <p role="alert" className="browser-error">
+              {t(state.error)}
+            </p>
+          )}
+          <button
+            className="primary-button"
+            disabled={state.busy}
+            type="submit"
+          >
+            {state.busy ? t("Вход…") : t("Войти")}
+          </button>
+          {state.sessionPending && (
+            <button
+              type="button"
+              disabled={state.busy}
+              onClick={() => void model.logout()}
+            >
+              {t("Выйти из сохранённой сессии")}
+            </button>
+          )}
+        </form>
+      </main>
+    );
+  const files = state.files
+    .filter((file) => /\.(md|markdown)$/i.test(file.path))
+    .sort((a, b) => a.path.localeCompare(b.path, locale, { numeric: true }));
+  return (
+    <main className="browser-shell app-shell">
+      <header className="browser-header">
+        <BrandMark />
+        <strong>Aether</strong>
+        <span className="browser-muted">{t("Веб-редактор")}</span>
+        <span className="browser-server">{model.client.origin}</span>
+        <button
+          aria-label={t("Сменить язык")}
+          onClick={() => {
+            if (!setLocale(locale === "ru" ? "en" : "ru"))
+              model.report("Не удалось сохранить язык в браузере.");
+          }}
+        >
+          {locale === "ru" ? "EN" : "RU"}
+        </button>
+        <button
+          aria-label={t("Сменить тему")}
+          onClick={() => {
+            const next = theme === "dark" ? "light" : "dark";
+            setTheme(next);
+            try {
+              localStorage.setItem("aether.browser.theme", next);
+            } catch {
+              model.report(t("Не удалось сохранить тему в браузере."));
+            }
+          }}
+        >
+          <SunMoon size={16} />
+        </button>
+        <button
+          disabled={state.busy || blocked}
+          onClick={() => void transition(() => model.logout())}
+        >
+          <LogOut size={16} />
+          {t("Выйти")}{" "}
+        </button>
+      </header>
+      {state.error && (
+        <div role="alert" className="browser-error browser-banner">
+          {t(state.error)}
+          <button
+            onClick={() => model.dismissError()}
+            aria-label={t("Закрыть сообщение")}
+          >
+            ×
+          </button>
+        </div>
+      )}
+      <div className="browser-body">
+        <aside
+          className="browser-sidebar"
+          aria-label={t("Навигация по заметкам")}
+        >
+          <label>
+            {t("Хранилище")}{" "}
+            <select
+              aria-label={t("Хранилище")}
+              value={state.vault?.id ?? ""}
+              disabled={state.busy || blocked}
+              onChange={(event) =>
+                void transition(() => model.selectVault(event.target.value))
+              }
+            >
+              <option value="" disabled>
+                {t("Выберите хранилище")}{" "}
+              </option>
+              {state.vaults.map((vault) => (
+                <option key={vault.id} value={vault.id}>
+                  {vault.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!state.vaults.length && (
+            <p>{t("На сервере нет зарегистрированных хранилищ.")}</p>
+          )}
+          {state.vault && (
+            <button
+              disabled={state.busy}
+              onClick={() => {
+                const owner = state.identity?.ownerId,
+                  vault = state.vault?.id;
+                if (owner && vault)
+                  void model.recoveries().then(() => {
+                    const current = model.getSnapshot();
+                    if (
+                      current.identity?.ownerId === owner &&
+                      current.vault?.id === vault
+                    )
+                      setRecovery({ owner, vault });
+                  });
+              }}
+            >
+              {t("Черновики хранилища")}{" "}
+            </button>
+          )}
+          {state.vault && (
+            <>
+              <div className="browser-sidebar-tools">
+                <button disabled={state.busy} onClick={() => setNewNote(true)}>
+                  <FilePlus2 size={16} />
+                  {t("Новая заметка")}{" "}
+                </button>
+                <button
+                  disabled={state.busy}
+                  onClick={() => void model.refresh()}
+                  aria-label={t("Обновить список")}
+                >
+                  <RefreshCw size={16} />
+                </button>
+              </div>
+              <nav aria-label={t("Список заметок")}>
+                {files.map((file) => (
+                  <button
+                    key={file.fileId}
+                    className={state.active === file.fileId ? "is-active" : ""}
+                    aria-current={
+                      state.active === file.fileId ? "page" : undefined
+                    }
+                    disabled={state.busy}
+                    onClick={() => void model.open(file)}
+                    title={file.path}
+                  >
+                    <FileText size={15} />
+                    <span>{file.path}</span>
+                    {state.documents.some(
+                      (d) =>
+                        d.file.fileId === file.fileId && d.text !== d.savedText,
+                    ) && <span aria-label={t("Есть изменения")}>•</span>}
+                  </button>
+                ))}
+              </nav>
+              {!files.length && (
+                <p className="browser-muted">
+                  {t("Markdown-заметок пока нет.")}
+                </p>
+              )}
+            </>
+          )}
+        </aside>
+        <section
+          className="browser-main"
+          aria-label={t("Рабочее пространство заметок")}
+          inert={blocked || undefined}
+        >
+          {active && state.vault ? (
+            <>
+              <div
+                className="browser-tabs"
+                role="tablist"
+                aria-label={t("Открытые заметки")}
+                onKeyDown={(event) => {
+                  if (
+                    state.busy ||
+                    !["ArrowLeft", "ArrowRight", "Home", "End"].includes(
+                      event.key,
+                    )
+                  )
+                    return;
+                  event.preventDefault();
+                  const index = state.documents.findIndex(
+                      (doc) => doc.file.fileId === state.active,
+                    ),
+                    count = state.documents.length;
+                  const next =
+                    event.key === "Home"
+                      ? 0
+                      : event.key === "End"
+                        ? count - 1
+                        : (index +
+                            (event.key === "ArrowRight" ? 1 : count - 1)) %
+                          count;
+                  void model.open(state.documents[next].file);
+                  event.currentTarget
+                    .querySelectorAll<HTMLButtonElement>('[role="tab"]')
+                    [next]?.focus();
+                }}
+              >
+                {state.documents.map((doc) => (
+                  <button
+                    role="tab"
+                    key={doc.file.fileId}
+                    aria-selected={doc.file.fileId === state.active}
+                    tabIndex={doc.file.fileId === state.active ? 0 : -1}
+                    id={`browser-tab-${doc.file.fileId}`}
+                    aria-controls="browser-editor-panel"
+                    onClick={() => void model.open(doc.file)}
+                    disabled={state.busy}
+                  >
+                    {doc.file.path}
+                    {doc.text !== doc.savedText ? " •" : ""}
+                  </button>
+                ))}
+              </div>
+              <div className="browser-note-toolbar">
+                <span title={active.file.path}>{active.file.path}</span>
+                <button
+                  disabled={state.busy}
+                  onClick={() => void model.save(active.file.fileId)}
+                >
+                  <Save size={16} />
+                  {state.busy ? t("Обработка…") : t("Сохранить")}
+                </button>
+                <button
+                  disabled={state.busy}
+                  onClick={() => void compare(active.file.fileId)}
+                >
+                  {t("Сравнить с сервером")}{" "}
+                </button>
+                <button
+                  aria-pressed={preview}
+                  onClick={() => setPreview(!preview)}
+                >
+                  {preview ? t("Исходник") : t("Предпросмотр")}
+                </button>
+              </div>
+              <div className="browser-status" role="status">
+                {active.pending
+                  ? t("Результат отправленного запроса ещё не подтверждён.")
+                  : active.text !== active.savedText
+                    ? t("Есть несохранённые изменения.")
+                    : t("Сохранено на сервере.")}{" "}
+                {active.persisted < active.edit
+                  ? t("Черновик сохраняется…")
+                  : ""}
+              </div>
+              {state.unreadable > 0 && (
+                <p role="alert">
+                  {t(
+                    "Некоторые черновики не удалось прочитать. Их исходные данные сохранены в браузере.",
+                  )}{" "}
+                </p>
+              )}
+              {active.copies.length > 0 && (
+                <section
+                  className="browser-recovery"
+                  aria-label={t("Восстановление черновика")}
+                >
+                  <strong>{t("Найдены черновики этой заметки")}</strong>
+                  {active.copies.map((copy) => (
+                    <button
+                      key={copy.id}
+                      disabled={state.busy}
+                      onClick={() =>
+                        void transition(() =>
+                          model.recover(active.file.fileId, copy),
+                        )
+                      }
+                    >
+                      {t("Восстановить черновик от")}{" "}
+                      {new Date(copy.updatedAt).toLocaleString(locale)}
+                    </button>
+                  ))}
+                </section>
+              )}
+              <div
+                className="browser-editors"
+                role="tabpanel"
+                id="browser-editor-panel"
+                aria-labelledby={`browser-tab-${active.file.fileId}`}
+              >
+                {state.documents.map((doc) => (
+                  <div
+                    className="browser-editor-panel"
+                    key={doc.file.fileId}
+                    hidden={doc.file.fileId !== state.active || preview}
+                  >
+                    <MarkdownEditor
+                      theme={theme}
+                      content={doc.text}
+                      onChange={(text) => model.change(doc.file.fileId, text)}
+                      onSave={() => void model.save(doc.file.fileId)}
+                      onWikiLink={(target) =>
+                        void model.navigate(doc.file.fileId, target)
+                      }
+                      navigation={doc.navigation}
+                      visible={doc.file.fileId === state.active && !preview}
+                      showLineNumbers
+                      onError={(error) => model.report(error)}
+                    />
+                  </div>
+                ))}
+                {preview && (
+                  <Preview model={model} doc={active} theme={theme} />
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="browser-empty">
+              <h1>
+                {state.vault ? state.vault.name : t("Выберите хранилище")}
+              </h1>
+              <p>
+                {state.vault
+                  ? t("Откройте заметку из списка или создайте новую.")
+                  : t("Доступные хранилища находятся слева.")}
+              </p>
+              <p className="browser-muted">
+                {t(
+                  "В этом веб-редакторе доступны Markdown-заметки. Вложения, граф и Canvas пока недоступны.",
+                )}{" "}
+              </p>
+            </div>
+          )}
+        </section>
+      </div>
+      {newNote && (
+        <Modal
+          title={t("Новая заметка")}
+          onClose={() => {
+            if (!state.busy) setNewNote(false);
+          }}
+        >
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void model.create(path).then(() => {
+                if (!model.getSnapshot().error) setNewNote(false);
+              });
+            }}
+          >
+            <label>
+              {t("Путь заметки")}{" "}
+              <input
+                autoFocus
+                required
+                value={path}
+                disabled={state.busy}
+                onChange={(event) => setPath(event.target.value)}
+              />
+            </label>
+            {state.error && <p role="alert">{t(state.error)}</p>}
+            <button type="submit" disabled={state.busy}>
+              {t("Создать")}{" "}
+            </button>
+          </form>
+        </Modal>
+      )}
+      {recovery &&
+        recovery.owner === state.identity?.ownerId &&
+        recovery.vault === state.vault?.id && (
+          <RecoveryDialog model={model} onClose={() => setRecovery(null)} />
+        )}
+      {comparison && (
+        <Modal
+          title={t("Сравнение с сервером")}
+          onClose={() => setComparison(null)}
+        >
+          <p>
+            {t(
+              "Локальный текст остаётся в редакторе. Проверьте серверную версию перед выбором новой базовой ревизии.",
+            )}{" "}
+          </p>
+          <pre className="browser-comparison" tabIndex={0}>
+            {comparison.note.text}
+          </pre>
+          {state.error && <p role="alert">{t(state.error)}</p>}
+          <button
+            disabled={state.busy}
+            onClick={() =>
+              void model.rebase(comparison.id, comparison.note).then(() => {
+                if (!model.getSnapshot().error) setComparison(null);
+              })
+            }
+          >
+            {t("Использовать эту ревизию, сохранив мой текст")}{" "}
+          </button>
+        </Modal>
+      )}
+    </main>
+  );
+}

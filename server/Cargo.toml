@@ -13,6 +13,7 @@ base64 = "0.23"
 argon2 = { version = "0.6", features = ["getrandom"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
 getrandom = "0.3"
+http-body = "1"
 rpassword = "7"
 rusqlite = { version = "0.40", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

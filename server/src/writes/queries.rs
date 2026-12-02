@@ -2,7 +2,11 @@ use super::planning::load_state;
 use super::*;
 
 impl Store {
-    fn read_gate(&self, actor: &Actor, vault: &VaultId) -> Result<std::sync::MutexGuard<'_, ()>> {
+    pub(super) fn read_gate(
+        &self,
+        actor: &Actor,
+        vault: &VaultId,
+    ) -> Result<std::sync::MutexGuard<'_, ()>> {
         let gate = self.gate.lock().map_err(|_| Error::Task)?;
         authorize(&*self.connection()?, actor, vault)?;
         self.recover_locked(&mut |_| Ok(()))?;
@@ -13,15 +17,28 @@ impl Store {
     }
 
     pub fn read_file(&self, actor: &Actor, vault: &VaultId, file: &FileId) -> Result<StoredFile> {
+        self.read_file_limited(actor, vault, file, u64::from(MAX_FILE_BYTES))
+    }
+
+    pub(super) fn read_file_limited(
+        &self,
+        actor: &Actor,
+        vault: &VaultId,
+        file: &FileId,
+        limit: u64,
+    ) -> Result<StoredFile> {
         let _gate = self.read_gate(actor, vault)?;
         let state = load_state(&*self.connection()?, vault, file)?
             .ok_or(Error::Protocol(ProtocolError::NotFound {}))?;
         let Some(hash) = state_hash(&state) else {
             return protocol(ProtocolError::NotFound {});
         };
-        let bytes = self
-            .vault(vault)?
-            .read_bytes(state_path(&state), u64::from(MAX_FILE_BYTES))?;
+        if matches!(&state, FileState::Live {byte_length,..} if u64::from(*byte_length)>limit) {
+            return protocol(ProtocolError::LimitExceeded {
+                limit: LimitKind::FileBytes,
+            });
+        }
+        let bytes = self.vault(vault)?.read_bytes(state_path(&state), limit)?;
         if revision(&bytes) != hash {
             return Err(Error::IntegrityBlocked);
         }

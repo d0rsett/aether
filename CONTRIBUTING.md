@@ -36,6 +36,8 @@ Run relevant [native tests](docs/native-testing.md) for desktop integration and 
 
 Use `npm run format` for frontend, documentation and scripts, and Cargo fmt for Rust. Prefer focused regression tests for meaningful behavior; do not add tests that merely mirror cosmetic implementation details.
 
+For changes to the authenticated browser workspace, run `npm run test:browser` with an installed Chrome or a Playwright channel selected through `AETHER_BROWSER_CHANNEL`. The runner builds the frontend, exercises isolated loopback HTTPS with synthetic vaults, and records the result and screenshots under ignored `.build-cache/`. See the [browser workspace guide](docs/browser-editor.md) and [3.1 verification record](docs/server-stage-3-1.md).
+
 ## Documentation
 
 Write product documentation as a lasting reference for behavior and usage. Omit conversational replies, prompt constraints and narratives about how screenshots or assets were produced. Keep capture procedures and privacy requirements in testing/contributor guides. Update English and Russian editions together. Release notes contain changes, downloads, checksum guidance and links to CI; local test totals and verification reports belong in commits, CI logs or engineering reports.

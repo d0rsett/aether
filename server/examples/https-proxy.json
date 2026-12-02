@@ -1,0 +1,6 @@
+{
+  "dataDir": "../../.aether-server-data",
+  "bind": "127.0.0.1:4521",
+  "publicOrigin": "https://aether.example.test",
+  "scanIntervalSeconds": 5
+}
