@@ -486,6 +486,13 @@ try {
   });
   await page.getByRole("button", { name: "Сменить тему" }).click();
   await page.setViewportSize({ width: 560, height: 800 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(560);
+  await expect(
+    page.getByRole("button", { name: "Сохранить", exact: true }),
+  ).toBeInViewport();
+  await expect(editor(page)).toBeInViewport();
   await page.screenshot({
     path: join(results, "narrow.png"),
     fullPage: true,
@@ -518,10 +525,18 @@ try {
   ).toHaveCount(0);
   await expect(editor(page)).not.toContainText("Encrypted recovery sentinel");
   await append(page, "\nExpired session recovery");
-  await writeFile(join(nextDirectory, "expire"), "expire");
-  await waitFor(
-    () => existsSync(join(nextDirectory, "expired")),
-    "session expiry",
+  // Expire the real session after Save has started, before the server receives it.
+  await page.route(
+    "**/api/operations",
+    async (route) => {
+      await writeFile(join(nextDirectory, "expire"), "expire");
+      await waitFor(
+        () => existsSync(join(nextDirectory, "expired")),
+        "in-flight session expiry",
+      );
+      await route.continue();
+    },
+    { times: 1 },
   );
   await page.getByRole("button", { name: "Сохранить", exact: true }).click();
   await expect(
@@ -756,6 +771,97 @@ try {
     await expect(page.getByRole("status")).toContainText(
       "Сохранено на сервере",
     );
+    // Hold a real render response until another note is active.
+    await page
+      .getByRole("navigation", { name: "Список заметок" })
+      .getByRole("button", { name: "Guide.md", exact: true })
+      .click();
+    let releaseRender;
+    const renderGate = new Promise((resolve) => {
+      releaseRender = resolve;
+    });
+    let renderStarted = false;
+    let renderFinished = false;
+    await page.route(
+      "**/api/vaults/*/render",
+      async (route) => {
+        const response = await route.fetch();
+        renderStarted = true;
+        await renderGate;
+        await route.fulfill({ response });
+        renderFinished = true;
+      },
+      { times: 1 },
+    );
+    await page
+      .getByRole("button", { name: "Предпросмотр", exact: true })
+      .click();
+    await expect.poll(() => renderStarted).toBe(true);
+    await page.getByRole("tab", { name: /A.md/ }).click();
+    await expect(
+      page.getByRole("article", { name: "Предпросмотр заметки" }),
+    ).toContainText("Protected local typing");
+    releaseRender();
+    await expect.poll(() => renderFinished).toBe(true);
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    await expect(
+      page.getByRole("article", { name: "Предпросмотр заметки" }),
+    ).toContainText("Protected local typing");
+    await expect(
+      page.getByRole("article", { name: "Предпросмотр заметки" }),
+    ).not.toContainText("Встраивание недоступно");
+    await expect(page.getByRole("tab", { name: /A.md/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.getByRole("button", { name: "Исходник", exact: true }).click();
+
+    // A failed explicit save must survive a complete page reload through encrypted recovery.
+    const beforeOffline = await snapshot(page);
+    await page.route("**/api/operations", (route) => route.abort("failed"));
+    await append(page, "\nOffline reload recovery sentinel");
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Не удалось связаться с сервером",
+    );
+    expect((await snapshot(page)).state.revision).toBe(
+      beforeOffline.state.revision,
+    );
+    await page.reload();
+    await login(page);
+    await openA(page);
+    await page
+      .getByRole("button", { name: /Восстановить черновик/ })
+      .first()
+      .click();
+    await expect(editor(page)).toContainText(
+      "Offline reload recovery sentinel",
+    );
+    await page.unroute("**/api/operations");
+    await page
+      .getByRole("button", { name: "Сравнить с сервером", exact: true })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "Использовать эту ревизию, сохранив мой текст",
+        exact: true,
+      })
+      .click();
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText(
+      "Сохранено на сервере",
+    );
+    await page.reload();
+    await login(page);
+    await openA(page);
+    await expect(editor(page)).toContainText(
+      "Offline reload recovery sentinel",
+    );
     await remoteContext.close();
     await isolated.close();
   }
@@ -767,6 +873,9 @@ try {
         scenarios: [
           "login rejection",
           "save",
+          "save and reopen after reload",
+          "late preview response after note switch",
+          "failed save and encrypted recovery after reload",
           "journal clean update between independent sessions",
           "journal preserves dirty text on remote update",
           "journal catch-up after interrupted polling",
@@ -779,7 +888,7 @@ try {
           "preview/link navigation",
           "cross-tab logout",
           "owner isolation",
-          "session expiry recovery",
+          "session expiry during save and recovery",
           "injected browser storage failure with unload guard",
           "orphan recovery after server deletion",
           "storage setup failure revokes session and retries without reload",

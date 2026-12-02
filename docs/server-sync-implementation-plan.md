@@ -161,9 +161,11 @@ Results: [section 3.2 verification](server-stage-3-2.md). Change detection uses 
 
 ### 3.3. Verification and exit
 
-- [ ] Test sign-in, vault selection, open, edit, save, and reopen.
-- [ ] Test two tabs, stale responses after note switching, and session expiry during save.
-- [ ] Verify text recovery, keyboard use, narrow layouts, themes, and localization.
+- [x] Test sign-in, vault selection, open, edit, save, and reopen.
+- [x] Test two tabs, stale responses after note switching, and session expiry during save.
+- [x] Verify text recovery, keyboard use, narrow layouts, themes, and localization.
+
+Results: [section 3.3 verification](server-stage-3-3.md). Stage 3 exit acceptance is complete; desktop connection remains stage 4.
 
 Exit: real-server browser editing works and failures preserve typed text. This is milestone I.
 
