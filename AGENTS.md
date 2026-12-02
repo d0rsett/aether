@@ -2,6 +2,16 @@
 
 These instructions apply throughout this repository. Keep changes focused on the user's request and preserve existing work.
 
+## Work Scope and Duration
+
+- Before implementation, briefly state the boundaries of the current task, the expected result, and the necessary checks.
+- Deliver the smallest complete scope that fully satisfies the task. Do not include adjacent stages or optional improvements.
+- Record substantial additional tasks separately. Discuss any expansion of the agreed scope with the user beforehand.
+- Choose checks based on the behavior being changed. Do not repeat passing checks without new changes or a concrete reason.
+- If work takes substantially longer than expected, explain why, state what remains, and revise the plan. Do not silently keep expanding the task.
+
+Required fixes for data loss and security issues remain part of the current task.
+
 ## Project Idea and Product Direction
 
 Aether is a personal workspace for writing, organizing, and connecting knowledge. The goal is to make capturing a thought, developing a note, attaching supporting material, and following connections feel like one continuous workflow in a calm desktop interface.
