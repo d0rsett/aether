@@ -11,6 +11,8 @@
 - Switch between English and Russian, dark and light, or source and preview while keeping open editor buffers and undo history.
 - Compare server revisions before resolving a conflict; keep typing after a sent save snapshot dirty. Attachments, graph and Canvas remain unavailable in this initial browser UI.
 
+- The browser editor polls the journal and catches up after interrupted connections. Clean notes update while dirty buffers retain their text and offer comparison.
+
 ### Server access
 
 - Enable the authenticated API explicitly with a selected HTTPS public origin and a loopback backend behind TLS. Preserve health-only local/LAN configurations by default.

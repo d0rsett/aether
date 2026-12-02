@@ -8,6 +8,7 @@ import {
 } from "../../protocol/codec";
 import type {
   Change,
+  Cursor,
   FileId,
   FileState,
   Message,
@@ -290,6 +291,11 @@ export class BrowserClient {
     return vaultList(parseJson(await this.request("/api/vaults")));
   }
   async files(vault: ServerVault): Promise<LiveFile[]> {
+    return (await this.catalog(vault)).files;
+  }
+  async catalog(
+    vault: ServerVault,
+  ): Promise<{ files: LiveFile[]; cursor: Cursor }> {
     const generation = this.generation;
     decodeIdentity(vault.id, "vlt");
     const files: LiveFile[] = [];
@@ -316,11 +322,39 @@ export class BrowserClient {
       if (previous && page.files.some((file) => file.fileId <= previous))
         throw new BrowserError("invalid_response");
       for (const file of page.files) if (file.kind === "live") files.push(file);
-      if (!page.hasMore) return files;
+      if (!page.hasMore) return { files, cursor: page.cursor };
       after = page.nextAfter;
       through = page.cursor;
     }
     throw new BrowserError("catalog_too_large");
+  }
+  async journal(vault: ServerVault, after: Cursor, through?: Cursor) {
+    const request: Message = {
+      type: "journal_request",
+      vaultId: vault.id,
+      after,
+      limit: 100,
+      ...(through ? { through } : {}),
+    };
+    const bytes = await this.request(
+      "/api/journal",
+      JSON.parse(encodeProtocol({ protocolVersion: 1, message: request })),
+    );
+    const page = decodeProtocol(
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+    ).message;
+    if (page.type === "error") throw new BrowserError(page.error.code);
+    if (
+      page.type !== "journal_page" ||
+      page.vaultId !== vault.id ||
+      page.after.epoch !== after.epoch ||
+      page.after.sequence !== after.sequence ||
+      (through &&
+        (page.through.epoch !== through.epoch ||
+          page.through.sequence !== through.sequence))
+    )
+      throw new BrowserError("invalid_response");
+    return page;
   }
   async read(vault: VaultId, file: FileId): Promise<ServerNote> {
     const generation = this.generation;

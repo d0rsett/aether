@@ -294,6 +294,11 @@ export function BrowserApp({
           </button>
         </div>
       )}
+      {state.updatesError && (
+        <p className="browser-banner" aria-live="polite">
+          {t(state.updatesError)}
+        </p>
+      )}
       <div className="browser-body">
         <aside
           className="browser-sidebar"
@@ -472,6 +477,13 @@ export function BrowserApp({
                   ? t("Черновик сохраняется…")
                   : ""}
               </div>
+              {active.serverChanged && (
+                <p aria-live="polite">
+                  {t(
+                    "На сервере заметка изменилась или удалена. Ваш текст сохранён в редакторе. Сравните с сервером.",
+                  )}
+                </p>
+              )}
               {state.unreadable > 0 && (
                 <p role="alert">
                   {t(

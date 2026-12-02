@@ -1,5 +1,5 @@
 import { decodeProtocol } from "../../protocol/codec";
-import type { FileId, OwnerId } from "../../protocol/types";
+import type { Cursor, FileId, OwnerId } from "../../protocol/types";
 import {
   BrowserClient,
   inlineContent,
@@ -30,6 +30,7 @@ export interface BrowserDocument {
   consumed: StoredBrowserDraft[];
   edit: number;
   persisted: number;
+  serverChanged?: boolean;
   navigation?: AnchorLocation & { id: number };
 }
 export interface BrowserState {
@@ -43,6 +44,7 @@ export interface BrowserState {
   active: FileId | null;
   busy: boolean;
   error: string;
+  updatesError: string;
   unreadable: number;
   recovery: StoredBrowserDraft[];
 }
@@ -111,11 +113,17 @@ export class BrowserWorkspace {
     active: null,
     busy: false,
     error: "",
+    updatesError: "",
     unreadable: 0,
   };
   private listeners = new Set<() => void>();
   private drafts: BrowserDrafts | null = null;
   private generation = 0;
+  private actionGeneration = 0;
+  private syncing = false;
+  private updatesGeneration = 0;
+  private cursor: Cursor | null = null;
+  private through: Cursor | undefined;
   private settling: Promise<void> = Promise.resolve();
   private creates = new Map<string, PreparedWrite>();
   private retained = new Map<
@@ -135,7 +143,15 @@ export class BrowserWorkspace {
   attach() {
     const expired = () => this.expire();
     this.client.onExpired = expired;
+    const poll = () => void this.synchronize();
+    const timer = setInterval(poll, 3000);
+    window.addEventListener("online", poll);
+    window.addEventListener("focus", poll);
     return () => {
+      this.updatesGeneration++;
+      clearInterval(timer);
+      window.removeEventListener("online", poll);
+      window.removeEventListener("focus", poll);
       if (this.client.onExpired === expired) this.client.onExpired = null;
     };
   }
@@ -159,6 +175,7 @@ export class BrowserWorkspace {
   ): Promise<void> {
     if (this.state.busy) return;
     const generation = this.generation;
+    this.actionGeneration++;
     this.set({ busy: true, error: "" });
     try {
       await action(generation);
@@ -177,6 +194,8 @@ export class BrowserWorkspace {
       this.set({ sessionPending: true });
       try {
         this.creates.clear();
+        this.cursor = null;
+        this.through = undefined;
         const vaults = await this.client.vaults();
         this.check(generation);
         const previous = this.retained.get(identity.ownerId);
@@ -309,19 +328,157 @@ export class BrowserWorkspace {
       if (!vault) throw new BrowserError("not_found");
       await this.persistAll();
       this.check(generation);
-      const files = await this.client.files(vault);
+      const catalog = await this.client.catalog(vault);
       this.check(generation);
       await this.persistAll();
       this.check(generation);
+      this.cursor = catalog.cursor;
+      this.through = undefined;
       this.set({
         vault,
-        files,
+        files: catalog.files,
+        updatesError: "",
         documents: [],
         recovery: [],
         active: null,
         unreadable: 0,
       });
     });
+  }
+  // One bounded journal page per tick; cursor advances only after safe application.
+  async synchronize() {
+    const vault = this.state.vault;
+    if (
+      !vault ||
+      this.state.busy ||
+      this.syncing ||
+      this.state.phase !== "workspace"
+    )
+      return;
+    const generation = this.generation,
+      updatesGeneration = this.updatesGeneration,
+      actionGeneration = this.actionGeneration;
+    const current = () =>
+      generation === this.generation &&
+      updatesGeneration === this.updatesGeneration &&
+      actionGeneration === this.actionGeneration &&
+      this.state.vault === vault &&
+      !this.state.busy;
+    this.syncing = true;
+    try {
+      const after = this.cursor ?? { epoch: vault.epoch, sequence: "0" };
+      const page = await this.client.journal(vault, after, this.through);
+      if (!current()) return;
+      const changed = new Map(
+        page.groups
+          .flatMap((group) => group.files)
+          .map((file) => [file.fileId, file]),
+      );
+      // Undo can make a previously protected buffer clean after its event was consumed.
+      for (const doc of this.state.documents) {
+        if (
+          doc.serverChanged &&
+          doc.epoch === vault.epoch &&
+          doc.text === doc.savedText &&
+          !doc.pending &&
+          !changed.has(doc.file.fileId)
+        ) {
+          const file = this.state.files.find(
+            (file) => file.fileId === doc.file.fileId,
+          );
+          if (file) changed.set(file.fileId, file);
+        }
+      }
+      for (const [id, file] of changed) {
+        const initial = this.state.documents.find(
+          (doc) => doc.file.fileId === id,
+        );
+        if (
+          !initial ||
+          (!initial.serverChanged &&
+            initial.epoch === vault.epoch &&
+            BigInt(initial.file.revision) >= BigInt(file.revision))
+        )
+          continue;
+        if (
+          file.kind !== "live" ||
+          initial.epoch !== vault.epoch ||
+          initial.text !== initial.savedText ||
+          initial.pending
+        ) {
+          this.replace(id, (doc) => ({ ...doc, serverChanged: true }));
+          continue;
+        }
+        let note;
+        try {
+          note = await this.client.read(vault.id, id);
+        } catch (error) {
+          if (!current()) return;
+          if (
+            error instanceof BrowserError &&
+            ["not_found", "unsupported_note"].includes(error.code)
+          ) {
+            this.replace(id, (doc) => ({ ...doc, serverChanged: true }));
+            continue;
+          }
+          throw error;
+        }
+        if (!current()) return;
+        this.replace(id, (doc) =>
+          doc.edit !== initial.edit || doc.text !== doc.savedText || doc.pending
+            ? { ...doc, serverChanged: true }
+            : {
+                ...doc,
+                file: note.state,
+                epoch: vault.epoch,
+                text: note.text,
+                savedText: note.text,
+                serverChanged: false,
+              },
+        );
+      }
+      const files = new Map(
+        this.state.files.map((file) => [file.fileId, file]),
+      );
+      for (const [id, file] of changed) {
+        const known = files.get(id);
+        if (known && BigInt(known.revision) > BigInt(file.revision)) continue;
+        if (file.kind === "live") files.set(id, file);
+        else files.delete(id);
+      }
+      this.cursor = page.next;
+      this.through = page.hasMore ? page.through : undefined;
+      this.set({ files: [...files.values()], updatesError: "" });
+    } catch (error) {
+      if (!current()) return;
+      if (error instanceof BrowserError && error.code === "epoch_mismatch") {
+        try {
+          const vaults = await this.client.vaults();
+          if (!current()) return;
+          const restored = vaults.find((row) => row.id === vault.id);
+          if (!restored) throw new BrowserError("not_found");
+          const catalog = await this.client.catalog(restored);
+          if (!current()) return;
+          this.cursor = catalog.cursor;
+          this.through = undefined;
+          this.set({
+            vaults,
+            vault: restored,
+            files: catalog.files,
+            documents: this.state.documents.map((doc) => ({
+              ...doc,
+              serverChanged: true,
+            })),
+            updatesError: browserMessage(error),
+          });
+        } catch (recoveryError) {
+          if (current())
+            this.set({ updatesError: browserMessage(recoveryError) });
+        }
+      } else this.set({ updatesError: browserMessage(error) });
+    } finally {
+      this.syncing = false;
+    }
   }
   async refresh() {
     await this.run(async (generation) => {
@@ -506,6 +663,7 @@ export class BrowserWorkspace {
         ...doc,
         file,
         savedText: snapshot,
+        serverChanged: false,
         pending: null,
       }));
       const current = this.document(id);
@@ -638,6 +796,7 @@ export class BrowserWorkspace {
         ...doc,
         file: note.state,
         savedText: note.text,
+        serverChanged: false,
         pending: null,
         epoch: vault.epoch,
       }));

@@ -145,17 +145,19 @@ Results: [section 2.4 acceptance and reproduction](server-stage-2-4.md). Full-fi
 - [x] Define safe retention of unsaved text on logout and recovery only for its original owner.
 - [x] Initially expose note navigation and editing; unsupported attachments, graph, and Canvas must not appear functional.
 
-Results: [section 3.1 verification](server-stage-3-1.md) and [browser editor guide](browser-editor.md). Browser access requires a registered vault and frontend hosting at the same HTTPS origin as the API. Subscriptions, journal catch-up, and desktop synchronization remain later work.
+Results: [section 3.1 verification](server-stage-3-1.md) and [browser editor guide](browser-editor.md). Browser access requires a registered vault and frontend hosting at the same HTTPS origin as the API. Saves and incoming updates are covered in section 3.2; desktop synchronization remains later work.
 
 ### 3.2. Saves and incoming changes
 
-- [ ] Save only on explicit command, sending a buffer snapshot and expected server revision.
-- [ ] Acknowledge only the submitted snapshot; text entered during the request remains modified.
-- [ ] Preserve local content on conflict and offer server-version retrieval/comparison.
-- [ ] Add change notifications and journal catch-up on reconnect; notifications are hints, not the durable source.
-- [ ] Protect dirty buffers; apply clean-buffer updates through existing editor lifecycle rules.
-- [ ] Restore drafts after network errors, session expiry, and reload; report browser storage failures.
-- [ ] Preserve HTML, SVG, Mermaid, external-resource, and CSP restrictions; arbitrary server URL fetching is excluded here.
+- [x] Save only on explicit command, sending a buffer snapshot and expected server revision.
+- [x] Acknowledge only the submitted snapshot; text entered during the request remains modified.
+- [x] Preserve local content on conflict and offer server-version retrieval/comparison.
+- [x] Add change notifications and journal catch-up on reconnect; notifications are hints, not the durable source.
+- [x] Protect dirty buffers; apply clean-buffer updates through existing editor lifecycle rules.
+- [x] Restore drafts after network errors, session expiry, and reload; report browser storage failures.
+- [x] Preserve HTML, SVG, Mermaid, external-resource, and CSP restrictions; arbitrary server URL fetching is excluded here.
+
+Results: [section 3.2 verification](server-stage-3-2.md). Change detection uses periodic HTTPS journal polling; push subscriptions are not implemented. Overall exit acceptance in 3.3 remains separate.
 
 ### 3.3. Verification and exit
 

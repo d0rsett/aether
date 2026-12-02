@@ -289,6 +289,7 @@ try {
   expect(
     Buffer.from((await snapshot(page)).base64, "base64").toString("utf8"),
   ).toContain("Browser save");
+
   await page
     .getByRole("button", { name: "Новая заметка", exact: true })
     .click();
@@ -684,6 +685,80 @@ try {
     Buffer.from((await snapshot(setupPage)).base64, "base64").toString("utf8"),
   ).toContain("Recovered after storage setup failure");
   expect(errors).toEqual([]);
+
+  // Keep the new scenarios in a separate fixture so existing login budgets stay meaningful.
+  await stopFixture();
+  await startFixture();
+  {
+    const isolated = await browser.newContext({ ignoreHTTPSErrors: true });
+    const page = await isolated.newPage();
+    await page.goto(origin + "/?server=1");
+    await login(page);
+    await openA(page);
+    // A second independent session writes through the same real HTTPS server.
+    const remoteContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    const remotePage = await remoteContext.newPage();
+    await remotePage.goto(origin + "/?server=1");
+    await login(remotePage);
+    await openA(remotePage);
+    await append(remotePage, "\nIncoming clean update");
+    await remotePage
+      .getByRole("button", { name: "Сохранить", exact: true })
+      .click();
+    await expect(editor(page)).toContainText("Incoming clean update", {
+      timeout: 15000,
+    });
+
+    await page.route("**/api/journal", (route) => route.abort("failed"));
+    await append(remotePage, "\nMissed while disconnected");
+    await remotePage
+      .getByRole("button", { name: "Сохранить", exact: true })
+      .click();
+    await expect(
+      page.getByText(
+        "Не удалось связаться с сервером. Текст остаётся в редакторе. Повторите действие после восстановления соединения.",
+        { exact: true },
+      ),
+    ).toBeVisible({ timeout: 15000 });
+    await expect(editor(page)).not.toContainText("Missed while disconnected");
+    await page.unroute("**/api/journal");
+    await expect(editor(page)).toContainText("Missed while disconnected", {
+      timeout: 15000,
+    });
+    await append(page, "\nProtected local typing");
+    await append(remotePage, "\nIncoming conflicting update");
+    await remotePage
+      .getByRole("button", { name: "Сохранить", exact: true })
+      .click();
+    await expect(
+      page.getByText(
+        "На сервере заметка изменилась или удалена. Ваш текст сохранён в редакторе. Сравните с сервером.",
+        { exact: true },
+      ),
+    ).toBeVisible({ timeout: 15000 });
+    await expect(editor(page)).toContainText("Protected local typing");
+    await expect(editor(page)).not.toContainText("Incoming conflicting update");
+
+    await page
+      .getByRole("button", { name: "Сравнить с сервером", exact: true })
+      .click();
+    await expect(page.getByRole("dialog")).toContainText(
+      "Incoming conflicting update",
+    );
+    await page
+      .getByRole("button", {
+        name: "Использовать эту ревизию, сохранив мой текст",
+        exact: true,
+      })
+      .click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText(
+      "Сохранено на сервере",
+    );
+    await remoteContext.close();
+    await isolated.close();
+  }
   await writeFile(
     join(results, "result.json"),
     JSON.stringify(
@@ -692,6 +767,9 @@ try {
         scenarios: [
           "login rejection",
           "save",
+          "journal clean update between independent sessions",
+          "journal preserves dirty text on remote update",
+          "journal catch-up after interrupted polling",
           "create",
           "large escaped 1 MiB note saves",
           "legacy encrypted recovery compatibility",

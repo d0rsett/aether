@@ -1,5 +1,6 @@
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { BrowserError } from "../src/services/browser/contracts";
 import { BrowserWorkspace } from "../src/app/browser/workspace";
 import {
   BrowserClient,
@@ -110,6 +111,18 @@ async function fixture() {
   return {
     model,
     client,
+    transport,
+    remote: async (text: string, revision = "3") => {
+      const content = await inlineContent(text);
+      state = {
+        ...state,
+        revision,
+        sha256: content.sha256,
+        byteLength: content.byteLength,
+      };
+      base64 = content.base64;
+      return state;
+    },
     writes,
     hold: (pending: Promise<void>) => {
       hold = pending;
@@ -282,4 +295,237 @@ it("revokes a granted session when draft setup fails and exposes failed revocati
   expect(model.getSnapshot().phase).toBe("login");
   expect(model.getSnapshot().sessionPending).toBe(false);
   expect(revoke).toHaveBeenCalledTimes(3);
+});
+
+function journalPage(
+  files: LiveFile[],
+  sequence = "2",
+  hasMore = false,
+): Extract<Message, { type: "journal_page" }> {
+  return {
+    type: "journal_page" as const,
+    vaultId: vault.id,
+    after: { epoch: vault.epoch, sequence: String(BigInt(sequence) - 1n) },
+    through: { epoch: vault.epoch, sequence: hasMore ? "3" : sequence },
+    next: { epoch: vault.epoch, sequence },
+    hasMore,
+    groups: [
+      {
+        groupId: "grp_00000000000000000000000000000002" as const,
+        operationId: "op_00000000000000000000000000000002" as const,
+        deviceId: device,
+        cursor: { epoch: vault.epoch, sequence },
+        files,
+      },
+    ],
+  };
+}
+it("updates a clean open buffer from the journal without writing to the server", async () => {
+  const { model, client, remote, writes } = await fixture();
+  const state = await remote("incoming text");
+  const journal = vi
+    .spyOn(client, "journal")
+    .mockResolvedValue(journalPage([state]));
+  await model.synchronize();
+  expect(journal).toHaveBeenCalledWith(
+    vault,
+    { epoch: vault.epoch, sequence: "1" },
+    undefined,
+  );
+  expect(model.getSnapshot().documents[0]).toMatchObject({
+    text: "incoming text",
+    savedText: "incoming text",
+    serverChanged: false,
+  });
+  expect(writes).toEqual([]);
+});
+it("preserves a dirty buffer and its expected revision when incoming changes arrive", async () => {
+  const { model, client, remote } = await fixture();
+  model.change(file, "local unsaved");
+  const state = await remote("other device");
+  vi.spyOn(client, "journal").mockResolvedValue(journalPage([state]));
+  const read = vi.spyOn(client, "read");
+  await model.synchronize();
+  expect(read).not.toHaveBeenCalled();
+  expect(model.getSnapshot().documents[0]).toMatchObject({
+    text: "local unsaved",
+    savedText: "server\n",
+    file: { revision: "1" },
+    serverChanged: true,
+  });
+});
+it("preserves typing that starts during an incoming read", async () => {
+  const { model, client, remote } = await fixture();
+  const state = await remote("remote text");
+  vi.spyOn(client, "journal").mockResolvedValue(journalPage([state]));
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const read = client.read.bind(client);
+  const reading = vi
+    .spyOn(client, "read")
+    .mockImplementation(async (...args) => {
+      await hold;
+      return read(...args);
+    });
+  const incoming = model.synchronize();
+  await vi.waitFor(() => expect(reading).toHaveBeenCalled());
+  expect(model.getSnapshot().busy).toBe(false);
+  model.change(file, "typing during download");
+  release();
+  await incoming;
+  expect(model.getSnapshot().documents[0]).toMatchObject({
+    text: "typing during download",
+    file: { revision: "1" },
+    serverChanged: true,
+  });
+});
+it("retries the same journal cursor after disconnect and keeps the page fence", async () => {
+  const { model, client, remote } = await fixture();
+  const state = await remote("caught up");
+  const journal = vi
+    .spyOn(client, "journal")
+    .mockRejectedValueOnce(new TypeError("offline"))
+    .mockResolvedValueOnce(journalPage([state], "2", true))
+    .mockResolvedValueOnce(journalPage([state], "3"));
+  await model.synchronize();
+  expect(model.getSnapshot().updatesError).toContain("связаться");
+  await model.synchronize();
+  await model.synchronize();
+  expect(journal.mock.calls.map((call) => call[1].sequence)).toEqual([
+    "1",
+    "1",
+    "2",
+  ]);
+  expect(journal.mock.calls[2][2]).toEqual({
+    epoch: vault.epoch,
+    sequence: "3",
+  });
+  expect(model.getSnapshot().updatesError).toBe("");
+});
+it("does not advance past a failed incoming read and ignores results after detach", async () => {
+  const { model, client, remote } = await fixture();
+  const state = await remote("retry content");
+  const journal = vi
+    .spyOn(client, "journal")
+    .mockResolvedValue(journalPage([state]));
+  vi.spyOn(client, "read").mockRejectedValueOnce(new TypeError("disconnected"));
+  await model.synchronize();
+  await model.synchronize();
+  expect(journal.mock.calls.map((call) => call[1].sequence)).toEqual([
+    "1",
+    "1",
+  ]);
+  const detach = model.attach();
+  let release!: (page: ReturnType<typeof journalPage>) => void;
+  journal.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  const incoming = model.synchronize();
+  detach();
+  release(journalPage([await remote("stale after unmount", "4")]));
+  await incoming;
+  expect(model.getSnapshot().documents[0].text).toBe("retry content");
+});
+it("keeps an open deleted note available and removes it only from the catalog", async () => {
+  const { model, client } = await fixture();
+  const page = journalPage([]);
+  vi.spyOn(client, "journal").mockResolvedValue({
+    ...page,
+    groups: [
+      {
+        ...page.groups[0],
+        files: [{ kind: "deleted", fileId: file, path: "A.md", revision: "2" }],
+      },
+    ],
+  });
+  await model.synchronize();
+  expect(model.getSnapshot().files).toEqual([]);
+  expect(model.getSnapshot().documents[0]).toMatchObject({
+    text: "server\n",
+    serverChanged: true,
+  });
+});
+
+it("keeps previous-epoch buffers when a restored server requires a new catalog", async () => {
+  const { model, client } = await fixture();
+  const restored = {
+    ...vault,
+    epoch: "epc_00000000000000000000000000000002" as const,
+  };
+  vi.spyOn(client, "journal").mockRejectedValue(
+    new BrowserError("epoch_mismatch"),
+  );
+  vi.spyOn(client, "vaults").mockResolvedValue([restored]);
+  vi.spyOn(client, "catalog").mockResolvedValue({
+    files: [],
+    cursor: { epoch: restored.epoch, sequence: "0" },
+  });
+  await model.synchronize();
+  expect(model.getSnapshot().vault?.epoch).toBe(restored.epoch);
+  expect(model.getSnapshot().documents[0]).toMatchObject({
+    text: "server\n",
+    epoch: vault.epoch,
+    serverChanged: true,
+  });
+});
+it("advances past a file removed between the journal page and note read", async () => {
+  const { model, client, remote } = await fixture();
+  vi.spyOn(client, "journal").mockResolvedValue(
+    journalPage([await remote("gone")]),
+  );
+  vi.spyOn(client, "read").mockRejectedValue(new BrowserError("not_found"));
+  await model.synchronize();
+  expect(model.getSnapshot().updatesError).toBe("");
+  expect(model.getSnapshot().documents[0]).toMatchObject({
+    text: "server\n",
+    serverChanged: true,
+  });
+});
+
+it("discards an incoming read when a user action starts and finishes while it waits", async () => {
+  const { model, client, remote } = await fixture();
+  const state = await remote("delayed remote");
+  vi.spyOn(client, "journal").mockResolvedValue(journalPage([state]));
+  const read = client.read.bind(client);
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const reading = vi
+    .spyOn(client, "read")
+    .mockImplementation(async (...args) => {
+      const note = await read(...args);
+      await hold;
+      return note;
+    });
+  const incoming = model.synchronize();
+  await vi.waitFor(() => expect(reading).toHaveBeenCalled());
+  await model.refresh();
+  release();
+  await incoming;
+  expect(model.getSnapshot().documents[0].text).toBe("server\n");
+});
+
+it("updates a protected note after undo makes it clean even without another event", async () => {
+  const { model, client, remote } = await fixture();
+  model.change(file, "temporary local edits");
+  const page = journalPage([await remote("new server text")]);
+  const journal = vi
+    .spyOn(client, "journal")
+    .mockResolvedValueOnce(page)
+    .mockResolvedValueOnce({ ...page, after: page.next, groups: [] });
+  await model.synchronize();
+  model.change(file, "server\n");
+  await model.synchronize();
+  expect(journal).toHaveBeenCalledTimes(2);
+  expect(model.getSnapshot().documents[0]).toMatchObject({
+    text: "new server text",
+    savedText: "new server text",
+    serverChanged: false,
+  });
 });

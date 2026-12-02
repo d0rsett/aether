@@ -23,6 +23,14 @@ A conflict keeps local text intact. **Compare with server** shows the server tex
 
 Ctrl-click wiki links in source or follow links in preview. Relative paths, aliases, ambiguity, headings and blocks use core parsing/resolution. Ambiguous/missing links report an error without replacing the editor. The first UI exposes Markdown writing; attachments, embedded media, graph and Canvas do not appear as working features. Raw HTML is displayed as text in browser preview.
 
+## Incoming updates
+
+The editor checks the server journal every three seconds, on focus, and when the network returns. This is periodic HTTPS polling, without a WebSocket/SSE subscription. Checks do not block typing, comparison or saving. The initial catalog and cursor are coherent; subsequent checks process one bounded journal page at a time. Pages retain their upper fence, and network failures retry from the last applied cursor. An update signal does not replace journal verification.
+
+A clean open note receives new content through its existing editor instance. Dirty notes, unconfirmed writes and typing that starts during a read retain their text and base revision. A warning offers server-version comparison. Deleted notes leave the catalog while their open buffers remain available; unsaved text uses the normal recovery mechanism. Restoring a server with a new epoch reloads the catalog and requires explicit comparison for previous buffers. Late responses after user actions, vault/session changes or interface disposal are ignored.
+
+The cursor is held in page memory. Reload starts from a new coherent catalog while unsaved text is recovered separately from encrypted copies. Network failures are visible. Browsers may throttle checks in background tabs.
+
 ## Recovery copies
 
 New recovery copies are stored as ciphertext in IndexedDB (`aether.browser.recovery.v1`). The editor can also read older encrypted localStorage records. Recovery copies stay separate from desktop storage and original Markdown. Their scope includes server origin, owner ID, vault ID, file ID, and a unique editor-copy ID, so separate tabs keep their own copies. The non-extractable decryption key stays in memory and is derived from the owner's password. Reopening the page requires entering the password even if the cookie remains valid. Passwords, session tokens, and CSRF tokens are never written to draft storage.
@@ -37,6 +45,6 @@ A confirmed clean recovery copy is removed without deleting later typing. Unread
 
 The tested browser is Chromium on Windows over HTTPS. Web Crypto is required; Web Locks coordinate cookie transitions and safe deletion of restored copies across tabs. Own confirmed copies can be cleaned through their local writer queue when Web Locks is absent, while deleting another instance's recovery copy remains unavailable.
 
-Browser note reads and saves support UTF-8 Markdown up to 1 MiB and preserve BOM and line endings. Preview and anchor requests accept up to 256 KiB of UTF-8. The catalog accepts up to 16,384 entries. Link resolution is bounded to 2,048 Markdown notes and 8 MiB total note bytes. **Refresh note list** reloads the catalog. Open editor buffers keep their contents. Subscriptions, automatic journal reconciliation, and desktop synchronization remain later work.
+Browser note reads and saves support UTF-8 Markdown up to 1 MiB and preserve BOM and line endings. Preview and anchor requests accept up to 256 KiB of UTF-8. The catalog accepts up to 16,384 entries. Link resolution is bounded to 2,048 Markdown notes and 8 MiB total note bytes. **Refresh note list** reloads the catalog. Dirty open buffers retain their content; automatic updates arrive through the journal. Push subscriptions and desktop synchronization remain later work.
 
 Run `npm run test:browser` for isolated HTTPS acceptance using the real server API and an owned headless browser. It requires the existing Rust/Node toolchain and Chrome (`AETHER_BROWSER_CHANNEL` can select an installed Playwright channel). The runner generates an ephemeral certificate without changing OS trust, creates synthetic vaults, stops only its own processes, and leaves screenshots/results under ignored `.build-cache/`. This is not a public deployment or a native Tauri interaction test.

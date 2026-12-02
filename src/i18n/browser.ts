@@ -35,6 +35,8 @@ export const browserEnglish: Record<string, string> = {
   "Открытые заметки": "Open notes",
   "Обработка…": "Working…",
   Сохранить: "Save",
+  "На сервере заметка изменилась или удалена. Ваш текст сохранён в редакторе. Сравните с сервером.":
+    "The note changed or was deleted on the server. Your text remains in the editor. Compare it with the server.",
   "Сравнить с сервером": "Compare with server",
   Исходник: "Source",
   Предпросмотр: "Preview",

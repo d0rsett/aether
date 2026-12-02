@@ -313,3 +313,53 @@ it("retains a session when network logout fails so the user can retry its revoca
     new Headers(fetcher.mock.calls[2][1]?.headers).get("X-CSRF-Token"),
   ).toBe(csrf);
 });
+
+it("validates journal identity, cursor and fence while sending cookie CSRF", async () => {
+  const after = { epoch: vault.epoch, sequence: "1" },
+    through = { epoch: vault.epoch, sequence: "1" };
+  const page = {
+    type: "journal_page",
+    vaultId: vault.id,
+    after,
+    through,
+    next: after,
+    hasMore: false,
+    groups: [],
+  };
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(signedIn())
+    .mockResolvedValueOnce(json({ protocolVersion: 1, message: page }))
+    .mockResolvedValueOnce(
+      json({
+        protocolVersion: 1,
+        message: { ...page, vaultId: "vlt_00000000000000000000000000000002" },
+      }),
+    )
+    .mockResolvedValueOnce(
+      json({
+        protocolVersion: 1,
+        message: {
+          ...page,
+          after: { ...after, sequence: "0" },
+          next: { ...after, sequence: "0" },
+          through: { ...after, sequence: "0" },
+        },
+      }),
+    );
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await client.login("fixture", "password");
+  expect(await client.journal(vault, after, through)).toEqual(page);
+  expect(
+    new Headers(fetcher.mock.calls[1][1]?.headers).get("X-CSRF-Token"),
+  ).toBe(csrf);
+  expect(
+    decodeProtocol(String(fetcher.mock.calls[1][1]?.body)).message,
+  ).toMatchObject({ type: "journal_request", after, through });
+  await expect(client.journal(vault, after, through)).rejects.toMatchObject({
+    code: "invalid_response",
+  });
+  await expect(client.journal(vault, after, through)).rejects.toMatchObject({
+    code: "invalid_response",
+  });
+});
