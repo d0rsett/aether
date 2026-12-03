@@ -1,4 +1,43 @@
 export const syncEnglish: Record<string, string> = {
+  "Выполняется обмен заметкой…": "Exchanging note…",
+  "Обменять заметку с сервером": "Exchange note with server",
+  "Обмен заметкой завершён.": "Note exchange completed.",
+  "Мой текст сохранён и подготовлен к отправке. Выполните обмен заметкой.":
+    "Your text is saved and ready to send. Run note exchange.",
+  "Сохранить копию версии": "Save version copy",
+  "Исходная заметка останется без изменений. Существующий файл не заменяется.":
+    "The original note stays unchanged. Existing files are not replaced.",
+  "Копия версии сохранена.": "Version copy saved.",
+  "Серверная версия": "Server version",
+  "Сохранённая локальная версия": "Retained local version",
+  "Сохранённый черновик": "Retained draft",
+  "Локальная версия после внешней правки": "Local version after external edit",
+  "Версии заметки расходятся": "Note versions differ",
+  "Решить позже": "Decide later",
+  "Использовать серверную версию": "Use server version",
+  "Сохранить мой текст для отправки": "Save my text for sending",
+  "Обе версии удерживаются для восстановления. Выберите текст или сохраните отдельную копию; автоматическое объединение не выполняется.":
+    "Both versions are retained for recovery. Choose the text or save a separate copy; versions are not merged automatically.",
+  "Мой текущий текст": "My current text",
+  "Сохранить эту версию отдельным файлом":
+    "Save this version as a separate file",
+  "Серверная заметка удалена, перемещена или имеет неподдерживаемый текстовый формат. Сохраните доступные версии отдельными файлами.":
+    "The server note was deleted, moved, or has an unsupported text format. Save the available versions as separate files.",
+  "Обмен заметкой не завершён. Ваши версии сохранены; проверьте подключение и повторите действие.":
+    "Note exchange did not finish. Your versions are retained; check the connection and try again.",
+  "Эта заметка ещё не подключена к обмену. Сначала выполните начальную передачу хранилища.":
+    "This note is not connected for exchange yet. Complete the initial vault transfer first.",
+  "В очереди остаются неподтверждённые изменения. Разрешите конфликт или выполните обмен предыдущей заметкой.":
+    "Unconfirmed changes remain queued. Resolve the conflict or exchange the preceding note.",
+  "Сначала завершите начальную передачу хранилища.":
+    "Complete the initial vault transfer first.",
+  "Выберите версию заметки.": "Choose a note version.",
+  "Часть изменений получена. Обмен прерван; версии сохранены, повторите действие для продолжения.":
+    "Some changes were received. Exchange was interrupted; versions are retained. Try again to continue.",
+  "Для обмена открытой Markdown-заметкой используйте действие «Обменять заметку с сервером» в меню заметки.":
+    "Use Exchange note with server in the note menu to exchange the open Markdown note.",
+  "Заметка сохранена на диск. Подготовка обмена не завершена; сохранённая версия удерживается для восстановления.":
+    "The note is saved on disk. Synchronization preparation did not finish; the saved version is retained for recovery.",
   "Укажите название нового серверного хранилища.":
     "Enter a name for the new server vault.",
   "Введите имя новой папки без пути.":

@@ -24,7 +24,7 @@ fn transfer(error: aether_sync::Error) -> Error {
         _=>Error::Io("Начальная передача не завершена. Существующие файлы сохранены. Проверьте свободное место и повторите действие.".into()),
     }
 }
-fn generation(state: &AppState, id: &str) -> Result<u64> {
+pub(super) fn generation(state: &AppState, id: &str) -> Result<u64> {
     let guard = state.vault.lock().map_err(|_| Error::NoVault)?;
     let current = guard.as_ref().ok_or(Error::NoVault)?;
     if current.vault.info().id != id {

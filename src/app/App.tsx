@@ -16,6 +16,7 @@ import {
   type ShortcutCommand,
 } from "../workspace/shortcuts";
 import { SettingsDialog } from "../components/settings/SettingsDialog";
+import { SyncConflictDialog } from "../components/SyncConflictDialog";
 import {
   preferencesKey,
   readPreferences,
@@ -374,6 +375,20 @@ export function App() {
       mode={mode}
       dragged={dragged}
     >
+      {app.syncReview && (
+        <SyncConflictDialog
+          review={app.syncReview}
+          error={app.error}
+          current={
+            app.workspace.tabs.find((tab) => tab.path === app.syncReview?.path)
+              ?.content ?? ""
+          }
+          busy={app.busy}
+          close={app.closeSync}
+          resolve={(choice) => void app.resolveSync(choice)}
+          copy={(version) => void app.copySync(version)}
+        />
+      )}
       {settings && (
         <SettingsDialog
           vaultId={app.vault?.id}

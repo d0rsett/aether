@@ -239,7 +239,7 @@ export interface ServiceApi {
     path: string,
     content: string,
     revision: string,
-  ): Promise<string>;
+  ): Promise<string | { revision: string; syncWarning: boolean }>;
   create(vaultId: string, path: string, content?: string): Promise<Note>;
   createCanvas(vaultId: string, path: string, content: string): Promise<Note>;
   mkdir(vaultId: string, path: string): Promise<void>;
@@ -314,6 +314,36 @@ export interface SyncCredentials {
   password: string;
 }
 export interface SyncApi {
+  note(input: {
+    vaultId: string;
+    path: string;
+    draft: string | null;
+  }): Promise<NoteExchange>;
+  protectDraft(input: {
+    vaultId: string;
+    path: string;
+    id: string;
+    draft: string;
+  }): Promise<NoteExchange>;
+  versions(input: {
+    vaultId: string;
+    path: string;
+    id: string;
+  }): Promise<NoteVersions>;
+  resolveNote(input: {
+    vaultId: string;
+    path: string;
+    id: string;
+    choice: "local" | "server";
+    content: string;
+    revision: string;
+  }): Promise<NoteExchange>;
+  exportVersion(input: {
+    vaultId: string;
+    id: string;
+    version: "server" | "local" | "draft" | "observed";
+    destination: string;
+  }): Promise<Note>;
   initialUpload(
     input: SyncCredentials & { vaultId: string; label: string; name: string },
   ): Promise<InitialResult>;
@@ -333,6 +363,25 @@ export interface SyncApi {
     },
   ): Promise<{ warning: string | null }>;
   disconnect(vaultId: string): Promise<void>;
+}
+export interface NoteConflict {
+  id: string;
+  path: string;
+  server: import("../protocol/types").FileState;
+  hasDraft: boolean;
+}
+export interface NoteExchange {
+  note: Note;
+  conflicts: NoteConflict[];
+  applied: string[];
+  warning: string | null;
+}
+export interface NoteVersions {
+  serverText: string | null;
+  localText: string | null;
+  draftText: string | null;
+  observedText: string | null;
+  canResolve: boolean;
 }
 export interface InitialResult {
   files: number;

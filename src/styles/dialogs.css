@@ -47,6 +47,29 @@
   padding: 0;
   overflow: hidden;
 }
+.sync-conflict-dialog {
+  width: 820px;
+}
+.sync-conflict-dialog .sync-version {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+.sync-conflict-dialog .sync-version label {
+  display: grid;
+  gap: 8px;
+}
+.sync-conflict-dialog textarea {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+  padding: 10px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
 .modal[open] {
   display: flex;
   flex-direction: column;

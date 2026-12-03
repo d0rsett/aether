@@ -20,6 +20,11 @@ import type {
 } from "./contracts";
 import type { KnowledgeEvent, WindowHost, SyncApi } from "./contracts";
 export const desktopSync: SyncApi = {
+  note: (input) => invoke("sync_note", { ...input }),
+  protectDraft: (input) => invoke("sync_protect_draft", { ...input }),
+  versions: (input) => invoke("sync_note_versions", { ...input }),
+  resolveNote: (input) => invoke("sync_resolve_note", { ...input }),
+  exportVersion: (input) => invoke("sync_export_version", { ...input }),
   initialUpload: (input) => invoke("sync_initial_upload", { ...input }),
   initialDownload: (input) => invoke("sync_initial_download", { ...input }),
   initialRetry: (vaultId) => invoke("sync_initial_retry", { vaultId }),
@@ -167,12 +172,15 @@ export const desktopApi: ServiceApi = {
       path,
     }),
   save: (vaultId: string, path: string, content: string, revision: string) =>
-    invoke<string>(/\.canvas$/i.test(path) ? "save_canvas" : "save_note", {
-      vaultId,
-      path,
-      content,
-      revision,
-    }),
+    invoke<string | { revision: string; syncWarning: boolean }>(
+      /\.canvas$/i.test(path) ? "save_canvas" : "save_note",
+      {
+        vaultId,
+        path,
+        content,
+        revision,
+      },
+    ),
   create: (vaultId: string, path: string, content = "") =>
     invoke<Note>("create_note", { vaultId, path, content }),
   createCanvas: (vaultId: string, path: string, content: string) =>

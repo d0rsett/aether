@@ -457,6 +457,7 @@ export function WorkspaceMain({
         <footer className="status-bar">
           <div>
             {app.busy && <span>{t("Выполняется операция\u2026")}</span>}
+            {app.syncBusy && <span>{t("Выполняется обмен заметкой…")}</span>}
             {app.notice && (
               <button
                 className="status-notice"

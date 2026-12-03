@@ -644,7 +644,7 @@ export function NoteHeader({
         <Popover
           label={t("Действия с заметкой")}
           icon={<MoreHorizontal size={18} />}
-          disabled={app.busy}
+          disabled={app.busy || app.syncBusy}
         >
           <button disabled={!dirty(app.active)} onClick={() => void app.save()}>
             <span>{t("Сохранить заметку")}</span>
@@ -659,6 +659,11 @@ export function NoteHeader({
           <button onClick={() => void app.reload()}>
             {t("Перечитать с диска")}
           </button>
+          {capabilities.nativeWindow && (
+            <button onClick={() => void app.synchronize()}>
+              {t("Обменять заметку с сервером")}
+            </button>
+          )}
           {app.renameState && (
             <button onClick={() => void app.undoRename()}>
               {app.renameState.pending

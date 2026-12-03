@@ -1,0 +1,434 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { nativeServer } from "./server-fixture";
+
+export function registerNoteCase<T extends { page: Page }>(
+  launch: (data: string, profile: string, relations: boolean) => Promise<T>,
+  stop: (app: T | undefined) => Promise<void>,
+) {
+  test("one-note exchange retries a lost reply and protects concurrent typing and conflict choices", async () => {
+    const root = resolve(import.meta.dirname, "../..");
+    const run = await mkdtemp(join(root, ".build-cache/native-note-"));
+    const vault = join(run, "Native-MVP"),
+      data = join(run, "data"),
+      control = join(run, "control");
+    await Promise.all([mkdir(vault), mkdir(data), mkdir(control)]);
+    await writeFile(join(vault, "Main.md"), "\ufeff# Main\r\nInitial note\r\n");
+    await writeFile(
+      join(data, "settings.json"),
+      JSON.stringify({ lastVault: vault }),
+    );
+    let bearer = "",
+      vaultId = "",
+      deviceId = "",
+      fileId = "",
+      drop = false,
+      held = false;
+    let release: () => void = () => {};
+    let droppedOperation = "";
+    let retryCount = 0;
+    let failJournal = false,
+      journalPages = 0,
+      holdJournal = false,
+      incomingHeld = false;
+    let releaseJournal: () => void = () => {};
+    const fixture = await nativeServer(
+      root,
+      control,
+      async (req, res, upstream) => {
+        if (req.headers.authorization) bearer = req.headers.authorization;
+        if (
+          req.url === "/api/journal" &&
+          upstream.statusCode === 200 &&
+          failJournal
+        ) {
+          const chunks: Buffer[] = [];
+          for await (const chunk of upstream) chunks.push(Buffer.from(chunk));
+          const bytes = Buffer.concat(chunks),
+            body = JSON.parse(bytes.toString("utf8"));
+          if (body.message.groups.length) {
+            journalPages++;
+            if (journalPages === 2) {
+              failJournal = false;
+              res.destroy();
+              return true;
+            }
+            if (holdJournal) {
+              holdJournal = false;
+              incomingHeld = true;
+              await new Promise<void>((done) => {
+                releaseJournal = done;
+              });
+            }
+          }
+          res.writeHead(upstream.statusCode, upstream.headers);
+          res.end(bytes);
+          return true;
+        }
+        if (
+          req.method === "POST" &&
+          req.url === "/api/operations" &&
+          upstream.statusCode === 200
+        ) {
+          const chunks: Buffer[] = [];
+          for await (const chunk of upstream) chunks.push(Buffer.from(chunk));
+          const bytes = Buffer.concat(chunks),
+            body = JSON.parse(bytes.toString("utf8"));
+          if (body.message.outcome.status === "committed") {
+            const group = body.message.outcome.group;
+            vaultId = body.message.vaultId;
+            deviceId = body.message.deviceId;
+            fileId = group.files[0].fileId;
+            if (body.message.operationId === droppedOperation) retryCount++;
+            if (drop) {
+              drop = false;
+              droppedOperation = body.message.operationId;
+              res.destroy();
+              return true;
+            }
+            if (held) {
+              held = false;
+              await new Promise<void>((done) => {
+                release = done;
+              });
+            }
+          }
+          res.writeHead(upstream.statusCode, upstream.headers);
+          res.end(bytes);
+          return true;
+        }
+        return false;
+      },
+    );
+    const serverText = async () => {
+      const response = await fetch(
+        fixture.origin + `/api/vaults/${vaultId}/files/${fileId}/content`,
+        { headers: { Authorization: bearer } },
+      );
+      expect(response.status).toBe(200);
+      return response.text();
+    };
+    const serverEdit = async (text: string) => {
+      const headers = { Authorization: bearer };
+      const state = await (
+        await fetch(fixture.origin + `/api/vaults/${vaultId}/files/${fileId}`, {
+          headers,
+        })
+      ).json();
+      const vaults = await (
+        await fetch(fixture.origin + "/api/vaults", { headers })
+      ).json();
+      const selected = (Array.isArray(vaults) ? vaults : vaults.vaults).find(
+        (v: { id: string }) => v.id === vaultId,
+      );
+      const bytes = Buffer.from(text);
+      const response = await fetch(fixture.origin + "/api/operations", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          protocolVersion: 1,
+          message: {
+            type: "operation",
+            vaultId,
+            deviceId,
+            epoch: selected.epoch,
+            operationId: "op_" + randomUUID().replaceAll("-", ""),
+            groupId: "grp_" + randomUUID().replaceAll("-", ""),
+            changes: [
+              {
+                kind: "update",
+                fileId,
+                expectedRevision: state.revision,
+                content: {
+                  kind: "inline",
+                  base64: bytes.toString("base64"),
+                  sha256: createHash("sha256").update(bytes).digest("hex"),
+                  byteLength: bytes.length,
+                },
+              },
+            ],
+          },
+        }),
+      });
+      expect(response.status).toBe(200);
+      expect((await response.json()).message.outcome.status).toBe("committed");
+    };
+    let app: T | undefined;
+    try {
+      app = await launch(data, join(run, "profile"), false);
+      const page = app.page;
+      await page.getByRole("button", { name: "Main", exact: true }).click();
+      const editor = page.getByRole("textbox", { name: "Markdown-редактор" });
+      await page.keyboard.press("Control+,");
+      const settings = page.getByRole("dialog", { name: "Настройки" });
+      await settings
+        .getByRole("button", { name: "Синхронизация", exact: true })
+        .click();
+      await settings
+        .getByLabel("Адрес сервера", { exact: true })
+        .fill(fixture.origin);
+      await settings
+        .getByLabel("Имя пользователя", { exact: true })
+        .fill("fixture");
+      await settings
+        .getByLabel("Пароль владельца сервера", { exact: true })
+        .fill("synthetic-acceptance-password");
+      await settings
+        .getByLabel("Название нового серверного хранилища", { exact: true })
+        .fill("Native note exchange");
+      await settings
+        .getByRole("button", {
+          name: "Загрузить локальное хранилище в новое серверное",
+          exact: true,
+        })
+        .click();
+      await expect(
+        settings.getByText("Начальная передача завершена. Файлов: 1"),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      const exchange = async () => {
+        await page
+          .getByRole("button", { name: "Действия с заметкой", exact: true })
+          .click();
+        await page
+          .getByRole("button", {
+            name: "Обменять заметку с сервером",
+            exact: true,
+          })
+          .click();
+      };
+      const settled = () =>
+        expect(
+          page.getByRole("button", {
+            name: "Действия с заметкой",
+            exact: true,
+          }),
+        ).toBeEnabled();
+      const replace = async (text: string) => {
+        await editor.click();
+        await editor.press("Control+A");
+        await page.keyboard.insertText(text);
+      };
+      await replace("# Main\nLocal saved snapshot\n");
+      await page.keyboard.press("Control+s");
+      await expect
+        .poll(async () =>
+          (await readFile(join(vault, "Main.md"), "utf8")).replaceAll(
+            "\r\n",
+            "\n",
+          ),
+        )
+        .toBe("# Main\nLocal saved snapshot\n");
+      drop = true;
+      await exchange();
+      await settled();
+      await expect(page.getByRole("alert")).toBeVisible();
+      expect(await serverText()).toBe(
+        await readFile(join(vault, "Main.md"), "utf8"),
+      );
+      await exchange();
+      await settled();
+      await expect(
+        page.getByText("Обмен заметкой завершён.", { exact: true }),
+      ).toBeVisible();
+      expect(retryCount).toBe(1);
+      await replace("# Main\nSecond saved snapshot\n");
+      await page.keyboard.press("Control+s");
+      await expect
+        .poll(async () =>
+          (await readFile(join(vault, "Main.md"), "utf8")).replaceAll(
+            "\r\n",
+            "\n",
+          ),
+        )
+        .toBe("# Main\nSecond saved snapshot\n");
+      held = true;
+      await exchange();
+      await expect.poll(() => held).toBe(false);
+      await editor.click();
+      await editor.press("Control+End");
+      await page.keyboard.insertText("Typed while sending");
+      await expect(editor).toContainText("Typed while sending");
+      release();
+      await settled();
+      await expect(
+        page.getByText("Обмен заметкой завершён.", { exact: true }),
+      ).toBeVisible();
+      await expect(editor).toContainText("Typed while sending");
+      expect(await serverText()).not.toContain("Typed while sending");
+      await page.keyboard.press("Control+s");
+      await exchange();
+      await settled();
+      await expect.poll(serverText).toContain("Typed while sending");
+      await replace("# Main\nSaving locally during network\n");
+      await page.keyboard.press("Control+s");
+      held = true;
+      await exchange();
+      await expect.poll(() => held).toBe(false);
+      await editor.click();
+      await editor.press("Control+End");
+      await page.keyboard.insertText("New local save while exchanging");
+      await page.keyboard.press("Control+s");
+      await expect
+        .poll(() => readFile(join(vault, "Main.md"), "utf8"))
+        .toContain("New local save while exchanging");
+      expect(await serverText()).not.toContain(
+        "New local save while exchanging",
+      );
+      release();
+      await settled();
+      await expect
+        .poll(serverText)
+        .toContain("New local save while exchanging");
+      await serverEdit("# Main\nClean incoming version\n");
+      await exchange();
+      await settled();
+      await expect(editor).toContainText("Clean incoming version");
+      expect(await readFile(join(vault, "Main.md"), "utf8")).toBe(
+        "# Main\nClean incoming version\n",
+      );
+      await editor.press("Control+End");
+      await page.keyboard.insertText("Unsaved competing draft");
+      await serverEdit("# Main\nIndependent server version\n");
+      await exchange();
+      const conflict = page.getByRole("dialog", {
+        name: "Версии заметки расходятся",
+      });
+      await expect(conflict).toBeVisible();
+      await expect(conflict.getByLabel("Мой текущий текст")).toHaveValue(
+        /Unsaved competing draft/,
+      );
+      const copy = conflict
+        .getByRole("button", {
+          name: "Сохранить эту версию отдельным файлом",
+          exact: true,
+        })
+        .first();
+      await copy.click();
+      const copyDialog = page.getByRole("dialog", {
+        name: "Сохранить копию версии",
+        exact: true,
+      });
+      await copyDialog.getByRole("textbox").fill("Main.md");
+      await copyDialog
+        .getByRole("button", { name: "Сохранить копию", exact: true })
+        .click();
+      await expect(conflict.getByRole("alert")).toBeVisible();
+      expect(await readFile(join(vault, "Main.md"), "utf8")).toBe(
+        "# Main\nClean incoming version\n",
+      );
+      await copy.click();
+      await copyDialog.getByRole("textbox").fill("Recovered server.md");
+      await copyDialog
+        .getByRole("button", { name: "Сохранить копию", exact: true })
+        .click();
+      await expect
+        .poll(() =>
+          readFile(join(vault, "Recovered server.md"), "utf8").catch(
+            () => null,
+          ),
+        )
+        .toBe("# Main\nIndependent server version\n");
+      await page.screenshot({
+        path: join(root, ".build-cache/stage-4-3-conflict.png"),
+      });
+      await conflict
+        .getByRole("button", {
+          name: "Использовать серверную версию",
+          exact: true,
+        })
+        .click();
+      await expect(conflict).toHaveCount(0);
+      await expect(editor).toContainText("Independent server version");
+      await editor.click();
+      await editor.press("Control+z");
+      await expect(editor).toContainText("Unsaved competing draft");
+      await serverEdit("# Main\nAnother server version\n");
+      await exchange();
+      await settled();
+      await expect(conflict).toBeVisible();
+      await conflict
+        .getByRole("button", {
+          name: "Сохранить мой текст для отправки",
+          exact: true,
+        })
+        .click();
+      await expect(conflict).toHaveCount(0);
+      await exchange();
+      await settled();
+      await expect.poll(serverText).toContain("Unsaved competing draft");
+      await expect(editor).toContainText("Unsaved competing draft");
+      await serverEdit("# Main\nPartial incoming version\n");
+      await serverEdit("# Main\nFinal incoming version\n");
+      failJournal = true;
+      holdJournal = true;
+      await exchange();
+      await expect.poll(() => incomingHeld).toBe(true);
+      await editor.click();
+      await editor.press("Control+End");
+      await page.keyboard.insertText("Typed during partial receive");
+      await expect(editor).toContainText("Typed during partial receive");
+      releaseJournal();
+      await settled();
+      await expect(conflict).toBeVisible();
+      await expect(conflict.getByRole("alert")).toContainText(
+        "Часть изменений получена.",
+      );
+      await expect(editor).toContainText("Typed during partial receive");
+      expect(await readFile(join(vault, "Main.md"), "utf8")).toBe(
+        "# Main\nPartial incoming version\n",
+      );
+      await conflict
+        .getByRole("button", { name: "Решить позже", exact: true })
+        .click();
+      await exchange();
+      await settled();
+      await expect(conflict).toBeVisible();
+      await expect(
+        conflict.getByRole("textbox", {
+          name: "Серверная версия",
+          exact: true,
+        }),
+      ).toHaveValue("# Main\nFinal incoming version\n");
+      await conflict
+        .getByRole("button", {
+          name: "Использовать серверную версию",
+          exact: true,
+        })
+        .click();
+      await expect(conflict).toHaveCount(0);
+      await expect(editor).toContainText("Final incoming version");
+    } finally {
+      release();
+      releaseJournal();
+      if (app)
+        await app.page
+          .evaluate(async () => {
+            const runtime = window as unknown as {
+              __TAURI_INTERNALS__: {
+                invoke: (
+                  command: string,
+                  args?: Record<string, unknown>,
+                ) => Promise<unknown>;
+              };
+            };
+            const vaults = (await runtime.__TAURI_INTERNALS__.invoke(
+              "list_vaults",
+            )) as { id: string }[];
+            for (const vault of vaults) {
+              await runtime.__TAURI_INTERNALS__.invoke("switch_vault", {
+                vaultId: vault.id,
+              });
+              await runtime.__TAURI_INTERNALS__.invoke("sync_disconnect", {
+                vaultId: vault.id,
+              });
+            }
+          })
+          .catch(() => {});
+      await stop(app);
+      await fixture.close();
+    }
+  });
+}

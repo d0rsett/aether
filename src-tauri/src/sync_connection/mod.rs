@@ -2,6 +2,7 @@
 mod credentials;
 mod http;
 pub(crate) mod initial;
+pub(crate) mod note;
 mod transfer_http;
 use super::{blocking, AppState};
 use aether_core::{vault::Vault, Error, Result};
@@ -20,6 +21,31 @@ fn exchange(error: aether_sync::Error) -> Error {
 fn store(state: &AppState) -> Result<Store> {
     let parent = state.settings_path.parent().ok_or(Error::NoVault)?;
     Store::open(&parent.join("sync/exchange.sqlite3")).map_err(exchange)
+}
+pub(crate) fn save_local_note(
+    state: &AppState,
+    vault: &Vault,
+    path: &str,
+    content: &str,
+    expected: &str,
+) -> Result<aether_sync::saves::SaveOutcome> {
+    let database = state
+        .settings_path
+        .parent()
+        .ok_or(Error::NoVault)?
+        .join("sync/exchange.sqlite3");
+    if !Store::tracks_note(&database, vault, path).map_err(exchange)? {
+        return Ok(aether_sync::saves::SaveOutcome {
+            revision: vault.save_note(path, content, expected)?,
+            sync_warning: false,
+        });
+    }
+    store(state)?
+        .save_note(vault, path, content, expected)
+        .map_err(|error| match error {
+            aether_sync::Error::Core(error) => error,
+            other => exchange(other),
+        })
 }
 fn active(state: &AppState, id: &str) -> Result<Vault> {
     let guard = state.vault.lock().map_err(|_| Error::NoVault)?;
@@ -48,7 +74,7 @@ pub async fn sync_status(state: State<'_, AppState>, vault_id: String) -> Result
         let binding = db.binding(&vault).map_err(exchange)?;
         let pending = binding
             .as_ref()
-            .map(|b| db.pending(b))
+            .map(|b| Ok::<u64, aether_sync::Error>(db.pending(b)? + db.unsubmitted_saves(b)?))
             .transpose()
             .map_err(exchange)?
             .unwrap_or(0);

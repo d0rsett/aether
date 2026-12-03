@@ -237,6 +237,6 @@ fn version_one_migration_preserves_binding_and_exact_pending_request() {
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap(),
-        2
+        4
     );
 }

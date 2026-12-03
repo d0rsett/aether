@@ -1,6 +1,9 @@
 //! Durable exchange state. HTTP, credentials and Tauri belong to the desktop host.
 pub mod initial;
+pub mod notes;
+mod outgoing;
 pub mod records;
+pub mod saves;
 mod store;
 use aether_protocol::{DeviceId, Epoch, OwnerId, VaultId};
 use serde::{Deserialize, Serialize};

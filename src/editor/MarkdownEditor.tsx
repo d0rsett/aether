@@ -1,4 +1,5 @@
 import { showEditorContextMenu } from "./contextMenu";
+import { externalContentChange } from "./externalContent";
 import { highlight, defaultShortcuts, editorBindings } from "./configuration";
 import type { Typography } from "../workspace/typography";
 import { t, useLocale } from "../i18n";
@@ -18,7 +19,7 @@ import { propertyBodyStart } from "./properties";
 import { joinEditors, syncEditors, type SharedEditors } from "./sharedViews";
 import type { NotePreviews } from "../services/notePreviews";
 import type { RenderNode } from "../services/api";
-import { Compartment, EditorState, Text, Transaction } from "@codemirror/state";
+import { Compartment, EditorState, Transaction } from "@codemirror/state";
 import type { AnchorLocation } from "../services/api";
 import {
   EditorView,
@@ -36,6 +37,7 @@ import {
   indentWithTab,
   undo,
   redo,
+  isolateHistory,
 } from "@codemirror/commands";
 import { useContextMenu } from "../components/ContextMenu";
 import { attachmentInput } from "./attachments";
@@ -358,11 +360,8 @@ export function MarkdownEditor({
       replacing.current = true;
       try {
         view.dispatch({
-          changes: {
-            from: 0,
-            to: view.state.doc.length,
-            insert: Text.of(content.split(/\r\n|\n/)),
-          },
+          changes: externalContentChange(view.state.doc, content),
+          annotations: isolateHistory.of("full"),
           effects: lineSeparator.current.reconfigure(
             EditorState.lineSeparator.of(
               content.includes("\r\n") ? "\r\n" : "\n",

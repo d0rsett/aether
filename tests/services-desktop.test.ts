@@ -22,10 +22,13 @@ beforeEach(() => {
 });
 
 it("preserves Markdown/Canvas save snapshots, revisions and host errors", async () => {
-  native.invoke.mockResolvedValueOnce("r2").mockResolvedValueOnce("c2");
-  expect(await api.save("v", "Заметка.md", "\ufeff# Текст\r\n", "r1")).toBe(
-    "r2",
-  );
+  native.invoke
+    .mockResolvedValueOnce({ revision: "r2", syncWarning: true })
+    .mockResolvedValueOnce("c2");
+  expect(await api.save("v", "Заметка.md", "\ufeff# Текст\r\n", "r1")).toEqual({
+    revision: "r2",
+    syncWarning: true,
+  });
   expect(native.invoke).toHaveBeenNthCalledWith(1, "save_note", {
     vaultId: "v",
     path: "Заметка.md",

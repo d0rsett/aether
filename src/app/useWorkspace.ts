@@ -14,6 +14,7 @@ import type { ReviewRename } from "../components/RenameDialog";
 import type { RequestVault } from "../components/CreateVaultDialog";
 import { initialWorkspace, workspaceReducer } from "../workspace/model";
 import { useEntryIcons } from "../workspace/entryIconStorage";
+import { useWorkspaceSync } from "./workspaceSync";
 
 export type { Ask, Question } from "./workspaceTypes";
 export function useWorkspace(
@@ -75,6 +76,16 @@ export function useWorkspace(
       setRefresh,
       setTitleFocus,
     });
+  const sync = useWorkspaceSync({
+    vault,
+    getCurrent: () => ref.current,
+    task,
+    dispatch,
+    ask,
+    setNotice,
+    setError,
+    setRefresh: () => setRefresh((value) => value + 1),
+  });
   const persist = useWorkspacePersistence({
     snapshot: ref,
     running,
@@ -113,6 +124,7 @@ export function useWorkspace(
     reload,
     removeDirectory,
   } = useWorkspaceFiles({
+    syncBusy: sync.syncBusy,
     getCurrent: () => ref.current,
     task,
     dispatch,
@@ -146,6 +158,7 @@ export function useWorkspace(
     setEntryEdit,
   });
   return {
+    ...sync,
     vault,
     entryIcons,
     startupOverride,

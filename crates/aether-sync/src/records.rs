@@ -207,12 +207,25 @@ impl Store {
     }
     /// Minimal conservative ordering: an unresolved first operation blocks later operations.
     pub fn claim(&mut self, binding: &Binding) -> Result<Option<Queued>> {
+        self.claim_expected(binding, None)
+    }
+    pub fn claim_exact(&mut self, binding: &Binding, id: &OperationId) -> Result<Option<Queued>> {
+        self.claim_expected(binding, Some(id))
+    }
+    fn claim_expected(
+        &mut self,
+        binding: &Binding,
+        expected: Option<&OperationId>,
+    ) -> Result<Option<Queued>> {
         self.require(binding)?;
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let row: Option<(String,String,String)> = tx.query_row("SELECT operation_id,body,state FROM queue WHERE binding_id=?1 AND state!='confirmed' ORDER BY ordinal LIMIT 1", [&binding.id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+        let row: Option<(String,String,String)> = tx.query_row("SELECT operation_id,body,state FROM queue q WHERE binding_id=?1 AND state!='confirmed' AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=q.binding_id AND r.operation_id=q.operation_id) ORDER BY ordinal LIMIT 1", [&binding.id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
         let result = if let Some((id, body, state)) = row {
+            if expected.is_some_and(|expected| expected.as_str() != id) {
+                return Ok(None);
+            }
             if !matches!(state.as_str(), "waiting" | "unknown") {
                 return Ok(None);
             }

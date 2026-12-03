@@ -464,10 +464,11 @@ async fn save_note(
     path: String,
     content: String,
     revision: String,
-) -> Result<String> {
+) -> Result<aether_sync::saves::SaveOutcome> {
+    let app = state.inner().clone();
     with_vault(state.inner().clone(), vault_id, move |v| {
         renaming::assert_writable(v, &path)?;
-        v.save_note(&path, &content, &revision)
+        sync_connection::save_local_note(&app, v, &path, &content, &revision)
     })
     .await
 }
@@ -1140,6 +1141,11 @@ pub fn run() {
             sync_connection::initial::sync_initial_upload,
             sync_connection::initial::sync_initial_download,
             sync_connection::initial::sync_initial_retry,
+            sync_connection::note::sync_note,
+            sync_connection::note::sync_protect_draft,
+            sync_connection::note::sync_note_versions,
+            sync_connection::note::sync_resolve_note,
+            sync_connection::note::sync_export_version,
             restore_vault,
             choose_vault,
             list_vaults,

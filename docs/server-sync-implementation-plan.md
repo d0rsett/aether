@@ -194,13 +194,15 @@ Results: [section 4.1 verification](server-stage-4-1.md). Connection and local s
 
 ### 4.3. One-note bidirectional exchange
 
-- [ ] Durably enqueue explicit local saves and recover the gap between file write and queue insertion.
-- [ ] Send the server base revision, not the local filesystem revision.
-- [ ] Check current local file and pending edits before applying an incoming version.
-- [ ] Preserve both independently changed versions immediately, even with a basic conflict UI.
-- [ ] Never replace dirty buffers or acknowledge text typed after the saved snapshot.
-- [ ] Avoid echoing inbound changes using provenance and verified state, not just watcher suppression.
-- [ ] Advance the cursor only after durable file application or durable conflict preservation with its content.
+- [x] Durably enqueue explicit local saves and recover the gap between file write and queue insertion.
+- [x] Send the server base revision, not the local filesystem revision.
+- [x] Check current local file and pending edits before applying an incoming version.
+- [x] Preserve both independently changed versions immediately, even with a basic conflict UI.
+- [x] Never replace dirty buffers or acknowledge text typed after the saved snapshot.
+- [x] Avoid echoing inbound changes using provenance and verified state, not just watcher suppression.
+- [x] Advance the cursor only after durable file application or durable conflict preservation with its content.
+
+> Results: [section 4.3 verification](server-stage-4-3.md). Manual one-note exchange is ready; exit acceptance remains in 4.4.
 
 ### 4.4. Verification and exit
 

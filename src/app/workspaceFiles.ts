@@ -1,12 +1,13 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   type Dispatch,
   type SetStateAction,
   type RefObject,
 } from "react";
 import { t } from "../i18n";
-import { api, type Note, type VaultInfo } from "../services/api";
+import { api, errorMessage, type Note, type VaultInfo } from "../services/api";
 import { capabilities } from "../services/environment";
 import {
   dirty,
@@ -26,6 +27,7 @@ import type {
   TitleFocus,
 } from "./workspaceTypes";
 interface FileContext {
+  syncBusy: boolean;
   getCurrent: () => WorkspaceSnapshot;
   task: WorkspaceTask;
   dispatch: Dispatch<Action>;
@@ -45,6 +47,7 @@ interface FileContext {
   setTitleFocus: Dispatch<SetStateAction<TitleFocus | null>>;
 }
 export function useWorkspaceFiles({
+  syncBusy,
   getCurrent,
   task,
   dispatch,
@@ -62,13 +65,16 @@ export function useWorkspaceFiles({
   setTitleFocus,
 }: FileContext) {
   const saveSnapshot = useCallback(async (vaultId: string, tab: Tab) => {
+    const context = getCurrent().vault;
     try {
-      const revision = await api.save(
+      const result = await api.save(
         vaultId,
         tab.path,
         tab.content,
         tab.revision,
       );
+      const revision = typeof result === "string" ? result : result.revision;
+      if (getCurrent().vault !== context) return;
       dispatch({
         type: "saved",
         path: tab.path,
@@ -76,16 +82,36 @@ export function useWorkspaceFiles({
         revision,
       });
       setNotice(t("Изменения сохранены на диск."));
+      if (typeof result !== "string" && result.syncWarning) {
+        setError(
+          t(
+            "Заметка сохранена на диск. Подготовка обмена не завершена; сохранённая версия удерживается для восстановления.",
+          ),
+        );
+      }
     } catch (error) {
       throw error;
     }
   }, []);
-  const save = (path = getCurrent().workspace.active) =>
-    task(async () => {
+  const saving = useRef(false);
+  const save = (path = getCurrent().workspace.active) => {
+    if (saving.current) return;
+    const context = getCurrent().vault;
+    const perform = async () => {
       const { vault: current, workspace: state } = getCurrent();
       const tab = state.tabs.find((t) => t.path === path);
       if (current && tab && dirty(tab)) await saveSnapshot(current.id, tab);
-    });
+    };
+    if (!syncBusy) return task(perform);
+    saving.current = true;
+    return perform()
+      .catch((error) => {
+        if (getCurrent().vault === context) setError(errorMessage(error));
+      })
+      .finally(() => {
+        saving.current = false;
+      });
+  };
 
   useEffect(() => {
     if (!capabilities.localFilePolling || !vault || !activeCanvas) return;

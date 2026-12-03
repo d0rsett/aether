@@ -57,6 +57,13 @@ export function useAppCommands({
   const groups = app.workspace.groups;
   const commands = [
     {
+      title: t("Обменять заметку с сервером"),
+      shortcut: "",
+      action: () => void app.synchronize(),
+      enabled:
+        capabilities.nativeWindow && !!app.active && !app.busy && !app.syncBusy,
+    },
+    {
       title: t("Разделить рабочую область"),
       shortcut: "",
       enabled:

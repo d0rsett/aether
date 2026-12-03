@@ -13,6 +13,16 @@ const syncUnavailable = () =>
   Promise.reject({ code: "UnsupportedEnvironment" });
 export const syncApi: SyncApi = services
   ? {
+      note: (input) =>
+        services.then(({ desktopSync }) => desktopSync.note(input)),
+      protectDraft: (input) =>
+        services.then(({ desktopSync }) => desktopSync.protectDraft(input)),
+      versions: (input) =>
+        services.then(({ desktopSync }) => desktopSync.versions(input)),
+      resolveNote: (input) =>
+        services.then(({ desktopSync }) => desktopSync.resolveNote(input)),
+      exportVersion: (input) =>
+        services.then(({ desktopSync }) => desktopSync.exportVersion(input)),
       initialUpload: (...args) =>
         services.then(({ desktopSync }) => desktopSync.initialUpload(...args)),
       initialDownload: (...args) =>
@@ -31,6 +41,11 @@ export const syncApi: SyncApi = services
         services.then(({ desktopSync }) => desktopSync.disconnect(...args)),
     }
   : {
+      note: syncUnavailable,
+      protectDraft: syncUnavailable,
+      versions: syncUnavailable,
+      resolveNote: syncUnavailable,
+      exportVersion: syncUnavailable,
       initialUpload: syncUnavailable,
       initialDownload: syncUnavailable,
       initialRetry: syncUnavailable,

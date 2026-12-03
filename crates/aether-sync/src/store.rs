@@ -17,7 +17,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version > 2 {
+        if version > 4 {
             return Err(Error::Schema);
         }
         if version == 0 {
@@ -27,6 +27,14 @@ impl Store {
         if version < 2 {
             tx.execute_batch(include_str!("initial.sql"))?;
             tx.pragma_update(None, "user_version", 2)?;
+        }
+        if version < 3 {
+            tx.execute_batch(include_str!("saves.sql"))?;
+            tx.pragma_update(None, "user_version", 3)?;
+        }
+        if version < 4 {
+            tx.execute_batch(include_str!("notes.sql"))?;
+            tx.pragma_update(None, "user_version", 4)?;
         }
         tx.commit()?;
         Ok(Self { db })
@@ -103,7 +111,7 @@ impl Store {
     pub fn pending(&self, binding: &Binding) -> Result<u64> {
         self.require(binding)?;
         let count: i64 = self.db.query_row(
-            "SELECT count(*) FROM queue WHERE binding_id=?1 AND state!='confirmed'",
+            "SELECT count(*) FROM queue q WHERE binding_id=?1 AND state!='confirmed' AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=q.binding_id AND r.operation_id=q.operation_id)",
             [&binding.id],
             |r| r.get(0),
         )?;

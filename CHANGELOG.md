@@ -15,6 +15,8 @@
 
 ### Desktop server connection
 
+- Exchange an existing tracked Markdown note manually: send explicit saves, receive verified updates and keep typing while the network waits. Select a conflict version or save a separate copy; retained alternatives, unknown outcomes and partial progress remain recoverable.
+
 - Connect a local vault to a selected server and registered server vault from Settings, retain the device secret in system credential storage, and disconnect without changing local notes. Explicit initial upload creates a new server vault; verified snapshot download creates a separate local folder and catches up changes made during transfer. Interrupted operations can resume without merging existing folders. Automatic bidirectional exchange remains unavailable.
 
 ### Server access
