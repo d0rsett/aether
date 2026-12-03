@@ -67,6 +67,10 @@ impl Store {
             position(&tx, binding, file, &event.cursor)?;
         }
         tx.commit()?;
+        #[cfg(feature = "e2e")]
+        if apply {
+            crate::checkpoint::reach("incoming_prepared")?;
+        }
         Ok(Some(id))
     }
 
@@ -127,6 +131,8 @@ impl Store {
             let bytes = bytes.as_deref().ok_or(Error::Invalid)?;
             let text = std::str::from_utf8(bytes).map_err(|_| Error::Invalid)?;
             vault.save_note(&path, text, expected.as_deref().ok_or(Error::Invalid)?)?;
+            #[cfg(feature = "e2e")]
+            crate::checkpoint::reach("incoming_written")?;
         }
         let tx = self.db.transaction()?;
         let zero = Cursor {

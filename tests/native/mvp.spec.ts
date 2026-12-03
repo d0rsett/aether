@@ -21,10 +21,12 @@ import { createHash } from "node:crypto";
 import { registerSyncCase } from "./sync-case";
 import { registerInitialCase } from "./initial-case";
 import { registerNoteCase } from "./note-case";
+import { registerAcceptanceCase } from "./acceptance-case";
 
 registerSyncCase(launch, stop);
 registerInitialCase(launch, stop);
 registerNoteCase(launch, stop);
+registerAcceptanceCase(launch, stop);
 
 const root = resolve(import.meta.dirname, "../..");
 const executable = resolve(root, "src-tauri/target/e2e/release/aether.exe");

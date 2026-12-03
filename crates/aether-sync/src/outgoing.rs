@@ -118,6 +118,8 @@ impl Store {
             };
             let body = encode_json(&request).map_err(|_| Error::Invalid)?;
             self.enqueue(binding, &body)?;
+            #[cfg(feature = "e2e")]
+            crate::checkpoint::reach("operation_queued")?;
             // An interruption here is recovered by the deterministic operation lookup above.
             self.db.execute(
                 "UPDATE local_saves SET operation_id=?2 WHERE id=?1",

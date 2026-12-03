@@ -10,7 +10,7 @@ exclude = ["crates/aether-core"]
 resolver = "2"
 
 [features]
-e2e = []
+e2e = ["aether-sync/e2e"]
 
 [lib]
 name = "aether_lib"

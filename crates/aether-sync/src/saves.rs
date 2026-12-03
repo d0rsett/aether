@@ -192,7 +192,15 @@ impl Store {
         expected: &str,
     ) -> Result<SaveOutcome> {
         let intent = self.prepare_local_save(vault, path, content.as_bytes(), expected)?;
+        #[cfg(feature = "e2e")]
+        if intent.is_some() {
+            crate::checkpoint::reach("save_prepared")?;
+        }
         let hash = vault.save_note(path, content, expected)?;
+        #[cfg(feature = "e2e")]
+        if intent.is_some() {
+            crate::checkpoint::reach("save_written")?;
+        }
         let sync_warning =
             intent.is_some_and(|intent| self.finish_local_save(&intent, &hash).is_err());
         Ok(SaveOutcome {

@@ -206,11 +206,13 @@ Results: [section 4.1 verification](server-stage-4-1.md). Connection and local s
 
 ### 4.4. Verification and exit
 
-- [ ] Exercise desktop A → server → browser → desktop A with one Markdown note.
-- [ ] Type during sending and receiving; verify buffer, undo, and subsequent save behavior.
-- [ ] Restart between local write, enqueue, and incoming file application.
+- [x] Exercise desktop A → server → browser → desktop A with one Markdown note.
+- [x] Type during sending and receiving; verify buffer, undo, and subsequent save behavior.
+- [x] Restart between local write, enqueue, and incoming file application.
 
 Exit: one note transfers both ways; conflicts and restart never cause unconditional overwrite.
+
+Results: [section 4.4 verification](server-stage-4-4.md).
 
 ## 8. Stage 5 — offline queue and recovery
 

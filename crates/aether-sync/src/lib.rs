@@ -1,4 +1,6 @@
 //! Durable exchange state. HTTP, credentials and Tauri belong to the desktop host.
+#[cfg(feature = "e2e")]
+mod checkpoint;
 pub mod initial;
 pub mod notes;
 mod outgoing;

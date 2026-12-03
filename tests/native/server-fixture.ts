@@ -19,6 +19,7 @@ export async function nativeServer(
     res: ServerResponse,
     upstream: IncomingMessage,
   ) => boolean | Promise<boolean>,
+  publicOrigin = "https://native.fixture.test",
 ) {
   const build = spawnSync(
     "cargo",
@@ -58,7 +59,7 @@ export async function nativeServer(
       env: {
         ...process.env,
         AETHER_BROWSER_UI_CONTROL: control,
-        AETHER_BROWSER_UI_ORIGIN: "https://native.fixture.test",
+        AETHER_BROWSER_UI_ORIGIN: publicOrigin,
       },
     },
   );
@@ -72,8 +73,8 @@ export async function nativeServer(
         path: req.url,
         headers: {
           ...req.headers,
-          host: "native.fixture.test",
-          origin: "https://native.fixture.test",
+          host: new URL(publicOrigin).host,
+          origin: publicOrigin,
         },
       },
       (response) => {

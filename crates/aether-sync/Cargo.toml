@@ -6,6 +6,9 @@ rust-version = "1.90"
 publish = false
 description = "Durable desktop synchronization state"
 
+[features]
+e2e = []
+
 [dependencies]
 aether-core = { path = "../../src-tauri/crates/aether-core" }
 aether-protocol = { path = "../aether-protocol" }
