@@ -21,6 +21,7 @@ npm test
 npm run build
 npm run format:check
 npm run repo:check
+npm run test:sync
 npm run test:protocol
 npm run test:server
 npm run build:server
@@ -32,7 +33,7 @@ cargo test --locked --manifest-path src-tauri/crates/aether-core/Cargo.toml
 cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
 ```
 
-Run relevant [native tests](docs/native-testing.md) for desktop integration and inspect visual changes. The core crate has a separate manifest and lockfile. Keep all three Cargo lockfiles and `package-lock.json`. The root workspace builds `crates/aether-protocol` and `server` independently of the desktop host, using core as a path dependency. Protocol/server versions are independent of the app; the core entry in the root lockfile follows the app version. See [server configuration, deployment choices, and recovery](docs/server.md). Server CI also checks Linux/macOS; local runtime verification currently covers Windows. See the [minimal synchronization contract](docs/sync-protocol.md). CI runs on Windows and also builds the ordinary application. It does not replace local native interaction checks.
+Run relevant [native tests](docs/native-testing.md) for desktop integration and inspect visual changes. The core crate has a separate manifest and lockfile. Keep all three Cargo lockfiles and `package-lock.json`. The root workspace builds `crates/aether-protocol`, `crates/aether-sync` and `server` independently of the desktop host, using core as a path dependency. Protocol/server versions are independent of the app; the core entry in the root lockfile follows the app version. See [server configuration, deployment choices, and recovery](docs/server.md). Server CI also checks Linux/macOS; local runtime verification currently covers Windows. See the [minimal synchronization contract](docs/sync-protocol.md). CI runs on Windows and also builds the ordinary application. It does not replace local native interaction checks.
 
 Use `npm run format` for frontend, documentation and scripts, and Cargo fmt for Rust. Prefer focused regression tests for meaningful behavior; do not add tests that merely mirror cosmetic implementation details.
 

@@ -1,4 +1,4 @@
 [workspace]
-members = ["crates/aether-protocol", "server"]
+members = ["crates/aether-protocol", "crates/aether-sync", "server"]
 exclude = ["src-tauri", "src-tauri/crates/aether-core"]
 resolver = "2"

@@ -26,6 +26,42 @@ fn wide_path(path: &Path) -> io::Result<Vec<u16>> {
     Ok(wide)
 }
 
+pub(crate) fn directory_identity(path: &Path) -> io::Result<String> {
+    #[repr(C)]
+    struct FileIdInfo {
+        volume: u64,
+        id: [u8; 16],
+    }
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(0x02000000 | 0x00200000)
+        .open(path)?;
+    let mut info = FileIdInfo {
+        volume: 0,
+        id: [0; 16],
+    };
+    // FileIdInfo (18) includes the volume and stable 128-bit file identity.
+    if unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            18,
+            (&mut info as *mut FileIdInfo).cast(),
+            std::mem::size_of::<FileIdInfo>() as u32,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(format!(
+        "{:016x}-{}",
+        info.volume,
+        info.id
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    ))
+}
+
 pub(crate) fn move_file(source: &Path, target: &Path, replace: bool) -> io::Result<()> {
     let source = wide_path(source)?;
     let target = wide_path(target)?;

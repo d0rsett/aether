@@ -1,5 +1,5 @@
 import { t } from "../i18n";
-import type { AppError, ServiceApi } from "./contracts";
+import type { AppError, ServiceApi, SyncApi } from "./contracts";
 import { desktopServices } from "./runtime";
 import { previewApi } from "./preview";
 import { browserServer } from "./environment";
@@ -9,6 +9,25 @@ export type * from "./contracts";
 export { desktop } from "./environment";
 
 const services = desktopServices;
+const syncUnavailable = () =>
+  Promise.reject({ code: "UnsupportedEnvironment" });
+export const syncApi: SyncApi = services
+  ? {
+      status: (...args) =>
+        services.then(({ desktopSync }) => desktopSync.status(...args)),
+      vaults: (...args) =>
+        services.then(({ desktopSync }) => desktopSync.vaults(...args)),
+      connect: (...args) =>
+        services.then(({ desktopSync }) => desktopSync.connect(...args)),
+      disconnect: (...args) =>
+        services.then(({ desktopSync }) => desktopSync.disconnect(...args)),
+    }
+  : {
+      status: syncUnavailable,
+      vaults: syncUnavailable,
+      connect: syncUnavailable,
+      disconnect: syncUnavailable,
+    };
 
 export const api: ServiceApi = services
   ? {

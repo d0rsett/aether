@@ -18,9 +18,11 @@ use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 mod external_media;
+mod sync_connection;
 
 #[derive(Clone)]
 struct AppState {
+    sync_gate: Arc<Mutex<()>>,
     vault: Arc<Mutex<Option<Session>>>,
     settings_path: PathBuf,
     app: tauri::AppHandle,
@@ -1111,7 +1113,18 @@ pub fn run() {
             let settings_path = std::env::var_os("AETHER_E2E_DATA_DIR")
                 .map(|directory| PathBuf::from(directory).join("settings.json"))
                 .unwrap_or(settings_path);
+            let exchange_path = settings_path
+                .with_file_name("sync")
+                .join("exchange.sqlite3");
+            if exchange_path.exists() {
+                if let Err(error) =
+                    aether_sync::Store::open(&exchange_path).and_then(|db| db.recover_sends())
+                {
+                    eprintln!("Exchange recovery unavailable: {error}");
+                }
+            }
             app.manage(AppState {
+                sync_gate: Arc::new(Mutex::new(())),
                 vault: Arc::new(Mutex::new(None)),
                 settings_path,
                 app: app.handle().clone(),
@@ -1120,6 +1133,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            sync_connection::sync_status,
+            sync_connection::sync_vaults,
+            sync_connection::sync_connect,
+            sync_connection::sync_disconnect,
             restore_vault,
             choose_vault,
             list_vaults,

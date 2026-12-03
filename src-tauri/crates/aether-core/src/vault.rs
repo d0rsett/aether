@@ -64,6 +64,32 @@ impl Vault {
         &self.root
     }
 
+    /// OS directory identity distinguishes a replacement folder at the same path.
+    pub fn directory_identity(&self) -> Result<String> {
+        #[cfg(windows)]
+        {
+            Ok(crate::windows_files::directory_identity(&self.root)?)
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let metadata = std::fs::metadata(&self.root)?;
+            let created = metadata
+                .created()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|time| time.as_nanos())
+                .unwrap_or_default();
+            Ok(format!("{}-{}-{created}", metadata.dev(), metadata.ino()))
+        }
+        #[cfg(not(any(windows, unix)))]
+        {
+            Err(Error::Io(
+                "Directory identity is unavailable on this platform".into(),
+            ))
+        }
+    }
+
     pub fn info(&self) -> VaultInfo {
         let path = self.root.to_string_lossy().into_owned();
         VaultInfo {

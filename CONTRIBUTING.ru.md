@@ -21,6 +21,7 @@ npm test
 npm run build
 npm run format:check
 npm run repo:check
+npm run test:sync
 npm run test:protocol
 npm run test:server
 npm run build:server
@@ -32,7 +33,7 @@ cargo test --locked --manifest-path src-tauri/crates/aether-core/Cargo.toml
 cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
 ```
 
-Для интеграции с рабочим столом запускайте подходящие [нативные сценарии](docs/native-testing.ru.md), для визуальных правок осматривайте интерфейс. У ядра отдельные manifest и lock-файл. Сохраняйте все три Cargo lock-файла и `package-lock.json`. Корневой workspace независимо от desktop host собирает `crates/aether-protocol` и `server`, используя ядро как path dependency. Версии протокола и сервера независимы; запись ядра в корневом lockfile следует версии приложения. См. [конфигурацию, варианты размещения и восстановление сервера](docs/server.ru.md). Серверный CI также проверяет Linux/macOS; локально исполнение проверено на Windows. См. [минимальный контракт синхронизации](docs/sync-protocol.ru.md). CI работает на Windows и собирает обычное приложение, но не заменяет локальные проверки взаимодействия.
+Для интеграции с рабочим столом запускайте подходящие [нативные сценарии](docs/native-testing.ru.md), для визуальных правок осматривайте интерфейс. У ядра отдельные manifest и lock-файл. Сохраняйте все три Cargo lock-файла и `package-lock.json`. Корневой workspace независимо от desktop host собирает `crates/aether-protocol`, `crates/aether-sync` и `server`, используя ядро как path dependency. Версии протокола и сервера независимы; запись ядра в корневом lockfile следует версии приложения. См. [конфигурацию, варианты размещения и восстановление сервера](docs/server.ru.md). Серверный CI также проверяет Linux/macOS; локально исполнение проверено на Windows. См. [минимальный контракт синхронизации](docs/sync-protocol.ru.md). CI работает на Windows и собирает обычное приложение, но не заменяет локальные проверки взаимодействия.
 
 Для форматирования frontend, документации и скриптов используйте `npm run format`, для Rust — Cargo fmt. Добавляйте содержательные регрессионные тесты поведения, а не проверки, повторяющие косметическую реализацию.
 

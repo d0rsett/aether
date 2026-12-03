@@ -4,6 +4,8 @@
 
 Start with the [project overview](../README.md) and [development guide](../CONTRIBUTING.md).
 
+Desktop connections and their current limits are described in [desktop server connection](desktop-server.md).
+
 | Guide                                                      | Contents                                                                        |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | [Search and graph](search-graph.md)                        | Query syntax, index migration, graph picking and measured limits                |

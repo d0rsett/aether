@@ -13,6 +13,10 @@
 
 - The browser editor polls the journal and catches up after interrupted connections. Clean notes update while dirty buffers retain their text and offer comparison.
 
+### Desktop server connection
+
+- Connect a local vault to a selected server and registered server vault from Settings, retain the device secret in system credential storage, and disconnect without changing local notes. File transfer remains unavailable in this stage.
+
 ### Server access
 
 - Enable the authenticated API explicitly with a selected HTTPS public origin and a loopback backend behind TLS. Preserve health-only local/LAN configurations by default.

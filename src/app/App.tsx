@@ -376,6 +376,7 @@ export function App() {
     >
       {settings && (
         <SettingsDialog
+          vaultId={app.vault?.id}
           shortcuts={shortcuts}
           onShortcuts={changeShortcuts}
           preferences={preferences}

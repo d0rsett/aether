@@ -285,6 +285,45 @@ export interface ServiceApi {
 }
 
 export type Unsubscribe = () => void;
+export interface SyncBinding {
+  id: string;
+  localPath: string;
+  folderIdentity: string;
+  server: string;
+  ownerId: string;
+  deviceId: string;
+  vaultId: string;
+  epoch: string;
+  name: string;
+  connected: boolean;
+}
+export interface SyncStatus {
+  binding: SyncBinding | null;
+  pending: number;
+  credentialAvailable: boolean;
+}
+export interface RemoteVault {
+  id: string;
+  name: string;
+  epoch: string;
+}
+export interface SyncCredentials {
+  server: string;
+  username: string;
+  password: string;
+}
+export interface SyncApi {
+  status(vaultId: string): Promise<SyncStatus>;
+  vaults(input: SyncCredentials): Promise<RemoteVault[]>;
+  connect(
+    input: SyncCredentials & {
+      vaultId: string;
+      remoteVault: string;
+      label: string;
+    },
+  ): Promise<{ warning: string | null }>;
+  disconnect(vaultId: string): Promise<void>;
+}
 export interface KnowledgeEvent {
   vaultId: string;
   status: IndexStatus;

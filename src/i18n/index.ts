@@ -2,7 +2,13 @@ import { useSyncExternalStore } from "react";
 import { english as frontendEnglish } from "./en";
 import { backendEnglish } from "./backend";
 import { browserEnglish } from "./browser";
-const english = { ...backendEnglish, ...frontendEnglish, ...browserEnglish };
+import { syncEnglish } from "./sync";
+const english = {
+  ...backendEnglish,
+  ...frontendEnglish,
+  ...browserEnglish,
+  ...syncEnglish,
+};
 
 export type Locale = "ru" | "en";
 const storageKey = "aether.ui.language";

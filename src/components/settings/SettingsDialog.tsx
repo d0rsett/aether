@@ -1,4 +1,6 @@
 import { GeneralSettings } from "./GeneralSettings";
+import { SyncSettings } from "./SyncSettings";
+import { desktop } from "../../services/api";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { WorkspaceSettings } from "./WorkspaceSettings";
 import { AttachmentsSettings } from "./AttachmentsSettings";
@@ -108,6 +110,7 @@ export function SettingsDialog(props: Props) {
         ]
       : []),
     { id: "shortcuts", label: "Горячие клавиши", icon: Keyboard },
+    ...(desktop ? [{ id: "sync", label: "Синхронизация", icon: Globe }] : []),
   ];
   return (
     <DialogSurface
@@ -149,6 +152,9 @@ export function SettingsDialog(props: Props) {
             {t(sections.find((item) => item.id === section)?.label ?? "Общие")}
           </h3>
           {section === "general" && <GeneralSettings {...props} />}
+          {section === "sync" && (
+            <SyncSettings key={props.vaultId} vaultId={props.vaultId} />
+          )}
           {section === "appearance" && <AppearanceSettings {...props} />}
           {section === "workspace" && preferences && (
             <WorkspaceSettings {...props} />

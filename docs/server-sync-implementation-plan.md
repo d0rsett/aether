@@ -173,12 +173,14 @@ Exit: real-server browser editing works and failures preserve typed text. This i
 
 ### 4.1. Connection and local exchange state
 
-- [ ] Add `aether-sync` using the protocol and safe core operations; keep HTTP/authentication out of the core.
-- [ ] Add server address, device registration, vault selection, and disconnect controls.
-- [ ] Store device secrets in the OS credential store, not plain configuration.
-- [ ] Scope the local exchange database to device, server, and vault; define moved/copied-folder behavior.
-- [ ] Persist base versions, outbound queue, downloads, conflicts, and inbound application records with migrations.
-- [ ] Introduce a minimal durable queue now; stage 5 expands offline and recovery behavior.
+- [x] Add `aether-sync` using the protocol and safe core operations; keep HTTP/authentication out of the core.
+- [x] Add server address, device registration, vault selection, and disconnect controls.
+- [x] Store device secrets in the OS credential store, not plain configuration.
+- [x] Scope the local exchange database to device, server, and vault; define moved/copied-folder behavior.
+- [x] Persist base versions, outbound queue, downloads, conflicts, and inbound application records with migrations.
+- [x] Introduce a minimal durable queue now; stage 5 expands offline and recovery behavior.
+
+Results: [section 4.1 verification](server-stage-4-1.md). Connection and local state are ready; file transfer remains in 4.2–4.3.
 
 ### 4.2. Initial transfer
 

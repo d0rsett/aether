@@ -18,7 +18,13 @@ import type {
   SearchPage,
   Resolution,
 } from "./contracts";
-import type { KnowledgeEvent, WindowHost } from "./contracts";
+import type { KnowledgeEvent, WindowHost, SyncApi } from "./contracts";
+export const desktopSync: SyncApi = {
+  status: (vaultId) => invoke("sync_status", { vaultId }),
+  vaults: (input) => invoke("sync_vaults", { ...input }),
+  connect: (input) => invoke("sync_connect", { ...input }),
+  disconnect: (vaultId) => invoke("sync_disconnect", { vaultId }),
+};
 export const desktopApi: ServiceApi = {
   graph: (vaultId: string) =>
     invoke<{

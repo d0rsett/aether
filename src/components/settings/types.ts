@@ -5,6 +5,7 @@ import { type Shortcuts } from "../../workspace/shortcuts";
 import { type Locale } from "../../i18n";
 
 export interface SettingsProps {
+  vaultId?: string;
   shortcuts?: Shortcuts;
   onShortcuts?: (shortcuts: Shortcuts) => void;
   preferences?: Preferences;
