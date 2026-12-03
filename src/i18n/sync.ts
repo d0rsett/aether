@@ -1,4 +1,37 @@
 export const syncEnglish: Record<string, string> = {
+  "Укажите название нового серверного хранилища.":
+    "Enter a name for the new server vault.",
+  "Введите имя новой папки без пути.":
+    "Enter a new folder name without a path.",
+  "Файлы скачаны и подключены, но список недавних хранилищ не сохранён. Откройте новую папку через выбор хранилища.":
+    "Files were downloaded and connected, but the recent vault list could not be saved. Open the new folder using the vault picker.",
+  "Начальная передача выполняется явно. Автоматический двусторонний обмен пока недоступен. Несохранённый текст редактора не передаётся.":
+    "Initial transfer is explicit. Automatic two-way synchronization is not available yet. Unsaved editor text is not transferred.",
+  "Продолжить передачу сохранённого снимка":
+    "Continue transferring the saved snapshot",
+  "Имя новой локальной папки": "New local folder name",
+  "Скачать серверное хранилище в новую папку":
+    "Download server vault into a new folder",
+  "Название нового серверного хранилища": "New server vault name",
+  "Загрузить локальное хранилище в новое серверное":
+    "Upload local vault into a new server vault",
+  "Выполняется действие. Не закрывайте приложение до завершения передачи.":
+    "Working. Keep the application open until the transfer finishes.",
+  "Начальная передача завершена. Файлов": "Initial transfer complete. Files",
+  "Откройте скачанную папку через меню хранилища. Текущие заметки остаются открытыми.":
+    "Open the downloaded folder from the vault menu. Your current notes remain open.",
+  "Не удалось передать файлы. Сохранённые данные не изменены; повторите действие после восстановления соединения.":
+    "Could not transfer files. Saved data is unchanged; try again after reconnecting.",
+  "Срок действия снимка истёк. Повторите скачивание в новую папку.":
+    "The snapshot expired. Restart the download into a new folder.",
+  "Хранилище изменилось. Начальная передача остановлена; существующие файлы сохранены.":
+    "The active vault changed. Initial transfer stopped; existing files are preserved.",
+  "Папка уже существует. Выберите другое имя; объединение хранилищ не выполняется.":
+    "The folder already exists. Choose another name; vaults are not merged.",
+  "Начальная передача не завершена. Существующие файлы сохранены. Проверьте свободное место и повторите действие.":
+    "Initial transfer did not finish. Existing files are preserved. Check free space and try again.",
+  "Файлы скачаны, но подключение новой папки не сохранено. Откройте её как локальное хранилище и подключите заново.":
+    "Files were downloaded, but the new folder's connection was not saved. Open it as a local vault and reconnect.",
   "Подключение сохранено. Временная сессия входа не завершена и истечёт автоматически.":
     "The connection was saved. The temporary sign-in session could not be closed and will expire automatically.",
   Синхронизация: "Synchronization",

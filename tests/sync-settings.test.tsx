@@ -8,6 +8,7 @@ const disconnected: SyncStatus = {
   binding: null,
   pending: 0,
   credentialAvailable: false,
+  initialUploadPending: false,
 };
 afterEach(() => {
   cleanup();
@@ -76,6 +77,7 @@ it("ignores late status after unmount and shows unavailable credential recovery"
     },
     pending: 2,
     credentialAvailable: false,
+    initialUploadPending: false,
   });
   vi.spyOn(syncApi, "disconnect").mockResolvedValue();
   render(<SyncSettings vaultId="second" />);
@@ -88,4 +90,41 @@ it("ignores late status after unmount and shows unavailable credential recovery"
   await waitFor(() =>
     expect(syncApi.disconnect).toHaveBeenCalledWith("second"),
   );
+});
+
+it("uploads explicitly, clears the password, and reports the file count", async () => {
+  vi.spyOn(syncApi, "status").mockResolvedValue(disconnected);
+  const upload = vi
+    .spyOn(syncApi, "initialUpload")
+    .mockResolvedValue({ files: 2, path: null, warning: null });
+  render(<SyncSettings vaultId="local" />);
+  await userEvent.type(
+    screen.getByLabelText("Адрес сервера"),
+    "https://server.example.test",
+  );
+  await userEvent.type(screen.getByLabelText("Имя пользователя"), "owner");
+  await userEvent.type(
+    screen.getByLabelText("Пароль владельца сервера"),
+    "synthetic password",
+  );
+  await userEvent.type(
+    screen.getByLabelText("Название нового серверного хранилища"),
+    "New remote",
+  );
+  await userEvent.click(
+    screen.getByRole("button", {
+      name: "Загрузить локальное хранилище в новое серверное",
+    }),
+  );
+  await screen.findByText("Начальная передача завершена. Файлов: 2");
+  expect(upload).toHaveBeenCalledWith(
+    expect.objectContaining({
+      vaultId: "local",
+      name: "New remote",
+      password: "synthetic password",
+    }),
+  );
+  expect(
+    screen.getByLabelText<HTMLInputElement>("Пароль владельца сервера").value,
+  ).toBe("");
 });

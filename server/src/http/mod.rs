@@ -2,6 +2,7 @@
 pub(crate) mod audit;
 mod browsing;
 mod handlers;
+mod initial;
 mod response;
 #[cfg(test)]
 mod tests;
@@ -38,6 +39,7 @@ pub(crate) struct ApiState {
     admission: Arc<Semaphore>,
     blocking: Arc<Semaphore>,
     logins: Arc<Semaphore>,
+    transfers: Arc<Semaphore>,
     window: Arc<Mutex<HashMap<String, (Instant, u32)>>>,
     stopping: Arc<AtomicBool>,
     audit: audit::Audit,
@@ -138,6 +140,7 @@ fn build(store: Arc<Store>, origin: ApiOrigin) -> Result<Api> {
         admission: Arc::new(Semaphore::new(32)),
         blocking: Arc::new(Semaphore::new(8)),
         logins: Arc::new(Semaphore::new(2)),
+        transfers: Arc::new(Semaphore::new(2)),
         window: Arc::new(Mutex::new(HashMap::new())),
         stopping: Arc::new(AtomicBool::new(false)),
         audit: audit::Audit::new()?,
@@ -153,7 +156,24 @@ fn build(store: Arc<Store>, origin: ApiOrigin) -> Result<Api> {
         .route("/api/devices/{device}", delete(handlers::revoke_device))
         .route("/api/operations", post(handlers::operation))
         .route("/api/journal", post(handlers::journal))
-        .route("/api/vaults", get(handlers::vaults))
+        .route(
+            "/api/vaults",
+            get(handlers::vaults).post(initial::create_vault),
+        )
+        .route(
+            "/api/initial/{vault}/blobs/{upload}",
+            axum::routing::put(initial::blob),
+        )
+        .route("/api/initial/{vault}/snapshots", post(initial::snapshot))
+        .route("/api/snapshots/{snapshot}", delete(initial::release))
+        .route(
+            "/api/snapshots/{snapshot}/pages/{offset}",
+            get(initial::page),
+        )
+        .route(
+            "/api/snapshots/{snapshot}/files/{file}",
+            get(initial::content),
+        )
         .route("/api/vaults/{vault}/tree", post(browsing::tree))
         .route("/api/vaults/{vault}/render", post(browsing::render))
         .route("/api/vaults/{vault}/resolve", post(browsing::resolve))
@@ -376,6 +396,11 @@ async fn guard(State(state): State<ApiState>, mut request: Request, next: Next) 
 
 fn failure(id: &str, error: Error) -> Response {
     match error {
+        Error::SnapshotExpired => (
+            StatusCode::GONE,
+            Json(json!({"requestId":id,"error":{"code":"snapshot_expired"}})),
+        )
+            .into_response(),
         Error::CatalogChanged => (
             StatusCode::CONFLICT,
             Json(json!({"requestId":id,"error":{"code":"catalog_changed"}})),

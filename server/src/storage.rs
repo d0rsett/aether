@@ -58,6 +58,7 @@ impl Store {
             write_hook: Mutex::new(None),
             _writer_lock: lock,
         };
+        store.recover_initial_vaults()?;
         store.recover_writes()?;
         Ok(store)
     }
@@ -126,6 +127,7 @@ impl Store {
     }
 
     pub(crate) fn check_integrity_locked(&self, clear: bool) -> Result<IntegrityReport> {
+        self.finish_initial_vaults()?;
         let db = self.connection()?;
         let pending: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM write_intent)", [], |r| {
             r.get(0)

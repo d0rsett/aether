@@ -1,4 +1,5 @@
 //! Durable exchange state. HTTP, credentials and Tauri belong to the desktop host.
+pub mod initial;
 pub mod records;
 mod store;
 use aether_protocol::{DeviceId, Epoch, OwnerId, VaultId};
@@ -19,6 +20,12 @@ pub enum Error {
     Database(#[from] rusqlite::Error),
     #[error("Synchronization storage failure")]
     Io(#[from] std::io::Error),
+    #[error("{0}")]
+    Core(#[from] aether_core::Error),
+    #[error("{0}")]
+    Remote(String),
+    #[error("The initial snapshot expired")]
+    SnapshotExpired,
 }
 pub type Result<T> = std::result::Result<T, Error>;
 

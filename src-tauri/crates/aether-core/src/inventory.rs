@@ -12,10 +12,27 @@ impl Vault {
     /// Includes empty folders and arbitrary ordinary files, unlike the filtered UI tree.
     /// Protected metadata, links and unsupported filesystem entries are rejected.
     pub fn inventory(&self) -> Result<BTreeMap<String, Stamp>> {
+        self.inventory_entries(false)
+    }
+    /// Portable saved content only. Application and VCS metadata stay local.
+    pub fn transfer_inventory(&self) -> Result<BTreeMap<String, Stamp>> {
+        self.inventory_entries(true)
+    }
+    fn inventory_entries(&self, portable: bool) -> Result<BTreeMap<String, Stamp>> {
         let mut result = BTreeMap::new();
         for entry in walkdir::WalkDir::new(self.root())
             .follow_links(false)
             .min_depth(1)
+            .into_iter()
+            .filter_entry(|entry| {
+                !portable
+                    || ![".aether", ".obsidian", ".git"].iter().any(|name| {
+                        entry
+                            .file_name()
+                            .to_string_lossy()
+                            .eq_ignore_ascii_case(name)
+                    })
+            })
         {
             let entry = entry.map_err(|e| Error::Io(e.to_string()))?;
             let relative = entry

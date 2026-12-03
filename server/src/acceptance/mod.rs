@@ -3,6 +3,7 @@ mod browser_ui;
 mod browsing;
 #[cfg(target_os = "linux")]
 mod enospc;
+mod initial;
 mod process;
 mod security;
 mod support;

@@ -127,6 +127,7 @@ for (const file of files) {
     problems.push(`${file}: personal absolute home path`);
 }
 const probes = [
+  ".aether-initial-probe/private.md",
   ".agents/session.json",
   ".aether-server-data/files/probe.md",
   "target/debug/protocol-probe",

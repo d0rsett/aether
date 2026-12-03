@@ -57,6 +57,30 @@ struct Login {
 #[serde(rename_all = "camelCase")]
 struct Identity {
     owner_id: OwnerId,
+    device_id: DeviceId,
+}
+pub fn verify_device(
+    server: &str,
+    secret: &str,
+    owner: &OwnerId,
+    device: &DeviceId,
+) -> Result<bool> {
+    let server = address(server)?;
+    let client = Client::builder()
+        .redirect(Policy::none())
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|_| failure())?;
+    let response = client
+        .get(format!("{server}/api/auth/session"))
+        .bearer_auth(secret)
+        .send()
+        .map_err(|_| failure())?;
+    if matches!(response.status().as_u16(), 401 | 403 | 404) {
+        return Ok(false);
+    }
+    let identity: Identity = decode(response)?;
+    Ok(&identity.owner_id == owner && &identity.device_id == device)
 }
 #[derive(Deserialize)]
 struct Grant {
@@ -112,6 +136,14 @@ fn decode<T: DeserializeOwned>(mut response: reqwest::blocking::Response) -> Res
     serde_json::from_slice(&bytes).map_err(|_| failure())
 }
 impl Session {
+    pub fn create_vault(&self, id: &VaultId, name: &str) -> Result<RemoteVault> {
+        decode(
+            self.request(Method::POST, "/api/vaults")
+                .json(&json!({"id":id,"name":name}))
+                .send()
+                .map_err(|_| failure())?,
+        )
+    }
     pub fn login(server: &str, username: &str, password: &str) -> Result<Self> {
         let server = address(server)?;
         if username.is_empty()

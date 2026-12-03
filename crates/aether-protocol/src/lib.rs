@@ -1,9 +1,11 @@
 //! Minimal wire contracts. No authentication, disk access, queue, or server is implemented here.
 
 mod scalars;
+mod snapshot;
 use base64::{engine::general_purpose::STANDARD, Engine};
 pub use scalars::*;
 use serde::{Deserialize, Serialize};
+pub use snapshot::*;
 use std::collections::BTreeSet;
 
 pub const PROTOCOL_VERSION: u32 = 1;

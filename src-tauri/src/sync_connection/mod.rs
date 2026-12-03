@@ -1,6 +1,8 @@
 //! Desktop-owned transport and OS credential adapters. No secret crosses the IPC response.
 mod credentials;
 mod http;
+pub(crate) mod initial;
+mod transfer_http;
 use super::{blocking, AppState};
 use aether_core::{vault::Vault, Error, Result};
 use aether_protocol::VaultId;
@@ -33,6 +35,7 @@ pub struct Status {
     binding: Option<Binding>,
     pending: u64,
     credential_available: bool,
+    initial_upload_pending: bool,
 }
 
 #[tauri::command]
@@ -53,6 +56,13 @@ pub async fn sync_status(state: State<'_, AppState>, vault_id: String) -> Result
             .as_ref()
             .is_some_and(|b| credentials::get(&b.id).is_ok());
         Ok(Status {
+            initial_upload_pending: binding
+                .as_ref()
+                .map(|b| db.pending_initial_upload(b))
+                .transpose()
+                .map_err(exchange)?
+                .flatten()
+                .is_some(),
             binding,
             pending,
             credential_available,

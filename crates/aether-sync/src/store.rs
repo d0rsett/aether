@@ -17,12 +17,16 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version > 1 {
+        if version > 2 {
             return Err(Error::Schema);
         }
         if version == 0 {
             tx.execute_batch(include_str!("schema.sql"))?;
             tx.pragma_update(None, "user_version", 1)?;
+        }
+        if version < 2 {
+            tx.execute_batch(include_str!("initial.sql"))?;
+            tx.pragma_update(None, "user_version", 2)?;
         }
         tx.commit()?;
         Ok(Self { db })
@@ -46,33 +50,10 @@ impl Store {
             .transpose()
     }
     pub fn bind(&mut self, vault: &Vault, binding: &Binding) -> Result<()> {
-        if binding.local_path != vault.info().id
-            || binding.folder_identity != vault.directory_identity().map_err(|_| Error::Binding)?
-            || !binding.connected
-            || binding.id.len() != 32
-        {
-            return Err(Error::Binding);
-        }
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let existing: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM bindings WHERE local_path=?1 AND folder_identity=?2 AND connected=1)",
-            params![binding.local_path,binding.folder_identity],
-            |r| r.get(0),
-        )?;
-        if existing {
-            return Err(Error::Bound);
-        }
-        tx.execute(
-            "INSERT INTO bindings(id,local_path,folder_identity,connected,json) VALUES(?1,?2,?3,1,?4)",
-            params![
-                binding.id,
-                binding.local_path,
-                binding.folder_identity,
-                serde_json::to_string(binding).map_err(|_| Error::Invalid)?
-            ],
-        )?;
+        insert_binding(&tx, vault, binding)?;
         tx.commit()?;
         Ok(())
     }
@@ -128,4 +109,32 @@ impl Store {
         )?;
         u64::try_from(count).map_err(|_| Error::Invalid)
     }
+}
+
+pub(crate) fn insert_binding(db: &Connection, vault: &Vault, binding: &Binding) -> Result<()> {
+    if binding.local_path != vault.info().id
+        || binding.folder_identity != vault.directory_identity().map_err(|_| Error::Binding)?
+        || !binding.connected
+        || binding.id.len() != 32
+    {
+        return Err(Error::Binding);
+    }
+    let existing: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM bindings WHERE local_path=?1 AND folder_identity=?2 AND connected=1)",
+            params![binding.local_path,binding.folder_identity],
+            |r| r.get(0),
+        )?;
+    if existing {
+        return Err(Error::Bound);
+    }
+    db.execute(
+        "INSERT INTO bindings(id,local_path,folder_identity,connected,json) VALUES(?1,?2,?3,1,?4)",
+        params![
+            binding.id,
+            binding.local_path,
+            binding.folder_identity,
+            serde_json::to_string(binding).map_err(|_| Error::Invalid)?
+        ],
+    )?;
+    Ok(())
 }

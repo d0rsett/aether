@@ -57,6 +57,8 @@ version = "0.1.0"
 dependencies = [
  "aether-core",
  "aether-protocol",
+ "aether-server",
+ "base64",
  "getrandom 0.3.4",
  "rusqlite",
  "serde",

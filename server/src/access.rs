@@ -109,7 +109,7 @@ impl Store {
         let db = self.connection()?;
         active_actor(&db, actor)?;
         let vaults = db
-            .prepare("SELECT id,name,epoch FROM vaults WHERE owner_id=?1 ORDER BY id LIMIT 256")?
+            .prepare("SELECT id,name,epoch FROM vaults WHERE owner_id=?1 AND NOT EXISTS(SELECT 1 FROM initial_vaults i WHERE i.vault_id=vaults.id AND i.ready=0) ORDER BY id LIMIT 256")?
             .query_map([&actor.owner], |r| {
                 Ok(VaultInfo {
                     id: r.get(0)?,

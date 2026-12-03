@@ -37,6 +37,8 @@ pub enum Error {
     IntegrityBlocked,
     #[error("The navigation catalog changed; restart pagination")]
     CatalogChanged,
+    #[error("The initial-transfer snapshot expired; start a new snapshot")]
+    SnapshotExpired,
     #[error("Incompatible or modified metadata schema; restore a compatible backup")]
     Schema,
     #[error("Password must contain 12 or more characters, at most 1024 bytes, without control characters")]

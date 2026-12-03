@@ -240,6 +240,14 @@ impl Store {
         Ok(())
     }
     pub fn receipt(&mut self, binding: &Binding, result: &OperationResult) -> Result<()> {
+        self.receipt_with_initial(binding, result, None)
+    }
+    pub(crate) fn receipt_with_initial(
+        &mut self,
+        binding: &Binding,
+        result: &OperationResult,
+        job: Option<&str>,
+    ) -> Result<()> {
         self.require(binding)?;
         let json = wire(Message::OperationResult(result.clone()))?;
         if result.vault_id != binding.vault_id || result.device_id != binding.device_id {
@@ -253,14 +261,10 @@ impl Store {
             params![binding.id, result.operation_id.as_str()],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
-        if let Some(previous) = previous {
-            return if previous == json {
-                Ok(())
-            } else {
-                Err(Error::Invalid)
-            };
+        if previous.as_ref().is_some_and(|previous| previous != &json) {
+            return Err(Error::Invalid);
         }
-        if !matches!(state.as_str(), "sending" | "unknown") {
+        if previous.is_none() && !matches!(state.as_str(), "sending" | "unknown") {
             return Err(Error::Invalid);
         }
         let op = operation(binding, &body)?;
@@ -287,6 +291,35 @@ impl Store {
             "UPDATE queue SET state=?3,receipt=?4 WHERE binding_id=?1 AND operation_id=?2",
             params![binding.id, result.operation_id.as_str(), next, json],
         )?;
+        if let OperationOutcome::Committed { group } = &result.outcome {
+            // A write receipt acknowledges these files, not intervening journal events.
+            let unread = aether_protocol::Cursor {
+                epoch: binding.epoch.clone(),
+                sequence: "0".to_owned().try_into().map_err(|_| Error::Invalid)?,
+            };
+            acknowledge(&tx, binding, &group.files, &unread)?;
+            if let Some(job) = job {
+                let saved:Option<String>=tx.query_row("SELECT cursor_json FROM initial_transfers WHERE id=?1 AND binding_id=?2 AND direction='upload'",params![job,binding.id],|r|r.get(0))?;
+                let cursor = saved
+                    .map(|s| {
+                        serde_json::from_str::<aether_protocol::Cursor>(&s)
+                            .map_err(|_| Error::Invalid)
+                    })
+                    .transpose()?;
+                if cursor
+                    .as_ref()
+                    .is_none_or(|cursor| cursor.sequence.number() < group.cursor.sequence.number())
+                {
+                    tx.execute(
+                        "UPDATE initial_transfers SET cursor_json=?2 WHERE id=?1",
+                        params![
+                            job,
+                            serde_json::to_string(&group.cursor).map_err(|_| Error::Invalid)?
+                        ],
+                    )?;
+                }
+            }
+        }
         tx.commit()?;
         Ok(())
     }
@@ -354,4 +387,72 @@ impl Store {
         }
         self.put_record(binding, "incoming", value.group.group_id.as_str(), value)
     }
+}
+
+pub(crate) fn acknowledge(
+    db: &rusqlite::Connection,
+    binding: &Binding,
+    files: &[FileState],
+    cursor: &aether_protocol::Cursor,
+) -> Result<()> {
+    if cursor.epoch != binding.epoch {
+        return Err(Error::Binding);
+    }
+    let number = |file: &FileState| match file {
+        FileState::Live { revision, .. } | FileState::Deleted { revision, .. } => {
+            revision.as_str().parse::<u64>().map_err(|_| Error::Invalid)
+        }
+    };
+    for file in files {
+        let previous: Option<String> = db
+            .query_row(
+                "SELECT json FROM bases WHERE binding_id=?1 AND file_id=?2",
+                params![binding.id, file.file_id().as_str()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(previous) = previous {
+            let previous: Base = serde_json::from_str(&previous).map_err(|_| Error::Invalid)?;
+            if previous.epoch != binding.epoch {
+                return Err(Error::Binding);
+            }
+            let before = number(&previous.file)?;
+            let after = number(file)?;
+            if before == after && previous.file != *file {
+                return Err(Error::Invalid);
+            }
+            if before >= after {
+                continue;
+            }
+        }
+        let base = Base {
+            file: file.clone(),
+            epoch: binding.epoch.clone(),
+            content: None,
+        };
+        db.execute("INSERT INTO bases(binding_id,file_id,json) VALUES(?1,?2,?3) ON CONFLICT(binding_id,file_id) DO UPDATE SET json=excluded.json",params![binding.id,file.file_id().as_str(),serde_json::to_string(&base).map_err(|_|Error::Invalid)?])?;
+    }
+    let before: Option<String> = db
+        .query_row(
+            "SELECT cursor_json FROM binding_cursors WHERE binding_id=?1",
+            [&binding.id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let before = before
+        .map(|s| serde_json::from_str::<aether_protocol::Cursor>(&s).map_err(|_| Error::Invalid))
+        .transpose()?;
+    if before
+        .as_ref()
+        .is_some_and(|before| before.epoch != cursor.epoch)
+    {
+        return Err(Error::Binding);
+    }
+    if before
+        .as_ref()
+        .is_none_or(|before| before.sequence.number() < cursor.sequence.number())
+    {
+        db.execute("INSERT INTO binding_cursors VALUES(?1,?2) ON CONFLICT(binding_id) DO UPDATE SET cursor_json=excluded.cursor_json",params![binding.id,serde_json::to_string(cursor).map_err(|_|Error::Invalid)?])?;
+    }
+    Ok(())
 }

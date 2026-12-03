@@ -1,0 +1,210 @@
+//! Assemble a verified sibling tree and publish the directory without replacing anything.
+use crate::{files::revision, vault::Vault, Error, Result};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
+
+pub struct Import {
+    parent: Vault,
+    parent_identity: String,
+    target: PathBuf,
+    staging: Vault,
+    staging_identity: String,
+    temporary: Option<tempfile::TempDir>,
+    expected: BTreeSet<String>,
+    written: BTreeSet<String>,
+}
+impl Import {
+    pub fn destination(parent: &Path, name: &str) -> Result<PathBuf> {
+        if name.is_empty() || name.contains(['/', '\\']) {
+            return Err(Error::InvalidPath(
+                "Введите имя новой папки без пути.".into(),
+            ));
+        }
+        Vault::open(parent)?.resolve(name, false)
+    }
+    pub fn begin(parent: &Path, name: &str, paths: &[String]) -> Result<Self> {
+        if name.is_empty() || name.contains(['/', '\\']) {
+            return Err(Error::InvalidPath(
+                "Введите имя новой папки без пути.".into(),
+            ));
+        }
+        let parent = Vault::open(parent)?;
+        let target = parent.resolve(name, false)?;
+        if target.exists() {
+            return Err(Error::AlreadyExists);
+        }
+        let temporary = tempfile::Builder::new()
+            .prefix(".aether-initial-")
+            .tempdir_in(parent.root())?;
+        let staging = Vault::open(temporary.path())?;
+        staging.validate_new_paths(paths, &staging)?;
+        let expected = paths.iter().cloned().collect::<BTreeSet<_>>();
+        if expected.len() != paths.len() {
+            return Err(Error::AlreadyExists);
+        }
+        Ok(Self {
+            parent_identity: parent.directory_identity()?,
+            parent,
+            target,
+            staging_identity: staging.directory_identity()?,
+            staging,
+            temporary: Some(temporary),
+            expected,
+            written: BTreeSet::new(),
+        })
+    }
+    fn owned(&self) -> Result<()> {
+        if self.parent.directory_identity()? != self.parent_identity
+            || self.staging.directory_identity()? != self.staging_identity
+        {
+            return Err(Error::Conflict);
+        }
+        Ok(())
+    }
+    pub fn file(&mut self, path: &str, bytes: &[u8], sha256: &str) -> Result<()> {
+        self.owned()?;
+        if revision(bytes) != sha256 {
+            return Err(Error::Conflict);
+        }
+        if !self.expected.contains(path) || self.written.contains(path) {
+            return Err(Error::AlreadyExists);
+        }
+        if let Some((parent, _)) = path.rsplit_once('/') {
+            let mut prefix = String::new();
+            for segment in parent.split('/') {
+                if !prefix.is_empty() {
+                    prefix.push('/');
+                }
+                prefix.push_str(segment);
+                let resolved = self.staging.resolve(&prefix, false)?;
+                if !resolved.exists() {
+                    self.staging.create_directory_durable(&prefix)?;
+                } else if !resolved.is_dir() {
+                    return Err(Error::AlreadyExists);
+                }
+            }
+        }
+        self.staging.stage_bytes(path, bytes)?;
+        self.written.insert(path.to_owned());
+        Ok(())
+    }
+    pub fn identity(&self) -> &str {
+        &self.staging_identity
+    }
+    pub fn target(&self) -> &Path {
+        &self.target
+    }
+    pub fn finish(mut self) -> Result<Vault> {
+        self.owned()?;
+        if self.written != self.expected {
+            return Err(Error::Conflict);
+        }
+        move_directory(self.staging.root(), &self.target)?;
+        if let Some(temporary) = self.temporary.take() {
+            let _ = temporary.keep();
+        }
+        crate::durable::sync_directory(self.parent.root())?;
+        Vault::open(&self.target)
+    }
+}
+impl Drop for Import {
+    fn drop(&mut self) {
+        // Never let TempDir cleanup remove a replacement at a path we no longer own.
+        if self.owned().is_err() {
+            if let Some(temporary) = self.temporary.take() {
+                let _ = temporary.keep();
+            }
+        }
+    }
+}
+#[cfg(windows)]
+fn move_directory(source: &Path, target: &Path) -> Result<()> {
+    crate::windows_files::move_file(source, target, false).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            Error::AlreadyExists
+        } else {
+            error.into()
+        }
+    })
+}
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn move_directory(source: &Path, target: &Path) -> Result<()> {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let source = CString::new(source.as_os_str().as_bytes())
+        .map_err(|_| Error::InvalidPath("Invalid directory path".into()))?;
+    let target = CString::new(target.as_os_str().as_bytes())
+        .map_err(|_| Error::InvalidPath("Invalid directory path".into()))?;
+    #[cfg(target_os = "linux")]
+    let result = {
+        extern "C" {
+            fn renameat2(
+                oldfd: i32,
+                old: *const std::ffi::c_char,
+                newfd: i32,
+                new: *const std::ffi::c_char,
+                flags: u32,
+            ) -> i32;
+        }
+        // AT_FDCWD and RENAME_NOREPLACE; unsupported filesystems fail closed.
+        unsafe { renameat2(-100, source.as_ptr(), -100, target.as_ptr(), 1) }
+    };
+    #[cfg(target_os = "macos")]
+    let result = {
+        extern "C" {
+            fn renamex_np(
+                old: *const std::ffi::c_char,
+                new: *const std::ffi::c_char,
+                flags: u32,
+            ) -> i32;
+        }
+        // Apple's RENAME_EXCL prevents replacement of even an empty directory.
+        unsafe { renamex_np(source.as_ptr(), target.as_ptr(), 4) }
+    };
+    if result != 0 {
+        let error = std::io::Error::last_os_error();
+        return Err(if error.kind() == std::io::ErrorKind::AlreadyExists {
+            Error::AlreadyExists
+        } else {
+            error.into()
+        });
+    }
+    Ok(())
+}
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+fn move_directory(_source: &Path, _target: &Path) -> Result<()> {
+    Err(Error::Io(
+        "Exclusive directory publication is unavailable".into(),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn publishes_only_complete_verified_trees_without_merging() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        std::fs::create_dir(tmp.path().join("Existing"))?;
+        std::fs::write(tmp.path().join("Existing/keep.md"), b"keep")?;
+        assert!(Import::begin(tmp.path(), "Existing", &["A.md".into()]).is_err());
+        let mut import = Import::begin(tmp.path(), "New", &["Nested/A.md".into()])?;
+        assert!(import
+            .file("Nested/A.md", b"corrupt", &revision(b"original"))
+            .is_err());
+        assert!(!tmp.path().join("New").exists());
+        let bytes = b"\xef\xbb\xbfOriginal\r\n";
+        import.file("Nested/A.md", bytes, &revision(bytes))?;
+        assert!(import.file("Nested/A.md", bytes, &revision(bytes)).is_err());
+        assert!(!tmp.path().join("New").exists());
+        let vault = import.finish()?;
+        assert_eq!(std::fs::read(vault.root().join("Nested/A.md"))?, bytes);
+        assert_eq!(std::fs::read(tmp.path().join("Existing/keep.md"))?, b"keep");
+        let mut collision = Import::begin(tmp.path(), "Collision", &["A.md".into()])?;
+        collision.file("A.md", b"A", &revision(b"A"))?;
+        std::fs::create_dir(tmp.path().join("Collision"))?;
+        assert!(collision.finish().is_err());
+        assert_eq!(std::fs::read_dir(tmp.path().join("Collision"))?.count(), 0);
+        Ok(())
+    }
+}

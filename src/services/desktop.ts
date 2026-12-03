@@ -20,6 +20,9 @@ import type {
 } from "./contracts";
 import type { KnowledgeEvent, WindowHost, SyncApi } from "./contracts";
 export const desktopSync: SyncApi = {
+  initialUpload: (input) => invoke("sync_initial_upload", { ...input }),
+  initialDownload: (input) => invoke("sync_initial_download", { ...input }),
+  initialRetry: (vaultId) => invoke("sync_initial_retry", { vaultId }),
   status: (vaultId) => invoke("sync_status", { vaultId }),
   vaults: (input) => invoke("sync_vaults", { ...input }),
   connect: (input) => invoke("sync_connect", { ...input }),

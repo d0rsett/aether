@@ -22,6 +22,13 @@ pub fn get(id: &str) -> Result<Zeroizing<String>> {
         .map(Zeroizing::new)
         .map_err(|_| failure())
 }
+pub fn maybe_get(id: &str) -> Result<Option<Zeroizing<String>>> {
+    match entry(id)?.get_password() {
+        Ok(value) => Ok(Some(Zeroizing::new(value))),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(_) => Err(failure()),
+    }
+}
 pub fn delete(id: &str) -> Result<()> {
     match entry(id)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),

@@ -301,6 +301,7 @@ export interface SyncStatus {
   binding: SyncBinding | null;
   pending: number;
   credentialAvailable: boolean;
+  initialUploadPending: boolean;
 }
 export interface RemoteVault {
   id: string;
@@ -313,6 +314,15 @@ export interface SyncCredentials {
   password: string;
 }
 export interface SyncApi {
+  initialUpload(
+    input: SyncCredentials & { vaultId: string; label: string; name: string },
+  ): Promise<InitialResult>;
+  initialDownload(input: {
+    vaultId: string;
+    parent: string;
+    name: string;
+  }): Promise<InitialResult>;
+  initialRetry(vaultId: string): Promise<InitialResult>;
   status(vaultId: string): Promise<SyncStatus>;
   vaults(input: SyncCredentials): Promise<RemoteVault[]>;
   connect(
@@ -323,6 +333,11 @@ export interface SyncApi {
     },
   ): Promise<{ warning: string | null }>;
   disconnect(vaultId: string): Promise<void>;
+}
+export interface InitialResult {
+  files: number;
+  path: string | null;
+  warning: string | null;
 }
 export interface KnowledgeEvent {
   vaultId: string;

@@ -60,6 +60,7 @@ scalar!(OperationId, |v: &str| identifier(v, "op_"));
 scalar!(GroupId, |v: &str| identifier(v, "grp_"));
 scalar!(Epoch, |v: &str| identifier(v, "epc_"));
 scalar!(UploadId, |v: &str| identifier(v, "upl_"));
+scalar!(SnapshotId, |v: &str| identifier(v, "snp_"));
 scalar!(Revision, |v: &str| counter(v, true));
 scalar!(Sequence, |v: &str| counter(v, false));
 scalar!(Sha256, |v: &str| hex(v, 64));

@@ -590,3 +590,14 @@
   overflow-wrap: anywhere;
   line-height: 1.6;
 }
+.sync-initial {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0;
+}
+.sync-initial label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

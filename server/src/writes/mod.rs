@@ -1,5 +1,6 @@
 //! Serialized storage use cases shared by the authenticated HTTP boundary.
 mod browsing;
+mod initial;
 mod planning;
 mod queries;
 mod recovery;
@@ -97,7 +98,7 @@ fn scalar<T: TryFrom<String>>(value: impl Into<String>) -> Result<T> {
 fn authorize(db: &Connection, actor: &Actor, vault: &VaultId) -> Result<()> {
     crate::access::active_actor(db, actor)?;
     let allowed: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM devices d JOIN vaults v ON v.owner_id=d.owner_id WHERE d.id=?1 AND d.owner_id=?2 AND d.revoked_at IS NULL AND v.id=?3)",
+        "SELECT EXISTS(SELECT 1 FROM devices d JOIN vaults v ON v.owner_id=d.owner_id WHERE d.id=?1 AND d.owner_id=?2 AND d.revoked_at IS NULL AND v.id=?3 AND NOT EXISTS(SELECT 1 FROM initial_vaults i WHERE i.vault_id=v.id AND i.ready=0))",
         params![actor.device, actor.owner, vault.as_str()], |r| r.get(0))?;
     if !allowed {
         return protocol(ProtocolError::Forbidden {});

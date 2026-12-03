@@ -47,6 +47,11 @@ impl Settings {
         self.last_vault = Some(path.into());
         self.recent_vaults = recent;
     }
+    pub fn register_recent(&mut self, path: &str) {
+        let last = self.last_vault.clone();
+        self.remember(path);
+        self.last_vault = last;
+    }
     pub fn load(path: &Path) -> Result<Self> {
         match fs::read(path) {
             Ok(bytes) => serde_json::from_slice(&bytes)
@@ -68,6 +73,14 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn registering_a_download_does_not_change_the_active_vault() {
+        let mut settings = Settings::default();
+        settings.remember("Original");
+        settings.register_recent("Downloaded");
+        assert_eq!(settings.last_vault.as_deref(), Some("Original"));
+        assert_eq!(settings.vault_paths(), vec!["Original", "Downloaded"]);
+    }
 
     #[test]
     fn last_vault_roundtrips_and_corruption_is_reported() -> Result<()> {

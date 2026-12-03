@@ -203,3 +203,40 @@ fn moved_or_replaced_folders_never_inherit_an_active_binding() {
     store.disconnect(&old).unwrap();
     assert_eq!(store.binding(&replacement).unwrap(), Some(new));
 }
+
+#[test]
+fn version_one_migration_preserves_binding_and_exact_pending_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(dir.path()).unwrap();
+    let expected = binding(&vault);
+    let path = dir.path().join("exchange.db");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(include_str!("../src/schema.sql")).unwrap();
+    db.pragma_update(None, "user_version", 1).unwrap();
+    db.execute(
+        "INSERT INTO bindings VALUES(?1,?2,?3,1,?4)",
+        rusqlite::params![
+            expected.id,
+            expected.local_path,
+            expected.folder_identity,
+            serde_json::to_string(&expected).unwrap()
+        ],
+    )
+    .unwrap();
+    let request = body(&expected, 1);
+    db.execute(
+        "INSERT INTO queue(binding_id,operation_id,body,state) VALUES(?1,?2,?3,'waiting')",
+        rusqlite::params![expected.id, format!("op_{:032x}", 1), request],
+    )
+    .unwrap();
+    drop(db);
+    let mut store = Store::open(&path).unwrap();
+    assert_eq!(store.binding(&vault).unwrap(), Some(expected.clone()));
+    assert_eq!(store.claim(&expected).unwrap().unwrap().body, request);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    assert_eq!(
+        db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+            .unwrap(),
+        2
+    );
+}

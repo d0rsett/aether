@@ -6,6 +6,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/002_vaults.sql"),
     include_str!("../migrations/003_writes.sql"),
     include_str!("../migrations/004_sessions.sql"),
+    include_str!("../migrations/005_initial.sql"),
 ];
 pub const SCHEMA_VERSION: usize = MIGRATIONS.len();
 

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
   errorMessage,
+  api,
   syncApi,
   type RemoteVault,
   type SyncStatus,
+  type InitialResult,
 } from "../../services/api";
 import { t } from "../../i18n";
 
@@ -17,6 +19,9 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [name, setName] = useState("");
+  const [folder, setFolder] = useState("");
+  const [initial, setInitial] = useState<InitialResult | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -37,6 +42,7 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
     if (busy) return;
     setBusy(true);
     setError("");
+    setInitial(null);
     try {
       await action();
     } catch (failure) {
@@ -57,6 +63,11 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
     setVaults([]);
     setSelected("");
   };
+  const completed = (result: InitialResult) => {
+    if (!mounted.current) return;
+    setInitial(result);
+    if (result.warning) setError(t(result.warning));
+  };
   if (!vaultId)
     return (
       <p>{t("Откройте локальное хранилище для подключения к серверу.")}</p>
@@ -65,7 +76,7 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
     <div className="sync-settings">
       <p>
         {t(
-          "Подключение подготавливает хранилище к обмену. Передача файлов пока недоступна.",
+          "Начальная передача выполняется явно. Автоматический двусторонний обмен пока недоступен. Несохранённый текст редактора не передаётся.",
         )}
       </p>
       {error && (
@@ -89,6 +100,54 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
           <p>
             {t("Операций в очереди")}: {status.pending}
           </p>
+          {status.initialUploadPending && (
+            <button
+              className="button secondary"
+              disabled={busy || !status.credentialAvailable}
+              onClick={() =>
+                void run(async () =>
+                  completed(await syncApi.initialRetry(vaultId)),
+                )
+              }
+            >
+              {t("Продолжить передачу сохранённого снимка")}
+            </button>
+          )}
+          <div className="sync-initial">
+            <label>
+              {t("Имя новой локальной папки")}
+              <input
+                value={folder}
+                disabled={busy}
+                onChange={(event) => setFolder(event.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={
+                busy ||
+                !folder.trim() ||
+                !status.credentialAvailable ||
+                status.initialUploadPending
+              }
+              onClick={() =>
+                void run(async () => {
+                  const parent = await api.chooseVaultParent();
+                  if (!parent || !mounted.current) return;
+                  completed(
+                    await syncApi.initialDownload({
+                      vaultId,
+                      parent,
+                      name: folder,
+                    }),
+                  );
+                })
+              }
+            >
+              {t("Скачать серверное хранилище в новую папку")}
+            </button>
+          </div>
           <p>
             {t(
               "Отключение сохраняет локальные файлы и очередь. Для отзыва устройства используйте управление устройствами на сервере.",
@@ -188,6 +247,49 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
               onChange={(event) => setLabel(event.target.value)}
             />
           </label>
+          <div className="sync-initial">
+            <label>
+              {t("Название нового серверного хранилища")}
+              <input
+                value={name}
+                disabled={busy}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={
+                busy ||
+                status === null ||
+                !name.trim() ||
+                !server ||
+                !username ||
+                !password ||
+                !label.trim()
+              }
+              onClick={() =>
+                void run(async () => {
+                  try {
+                    completed(
+                      await syncApi.initialUpload({
+                        vaultId,
+                        server,
+                        username,
+                        password,
+                        label,
+                        name,
+                      }),
+                    );
+                  } finally {
+                    if (mounted.current) setPassword("");
+                  }
+                })
+              }
+            >
+              {t("Загрузить локальное хранилище в новое серверное")}
+            </button>
+          </div>
           {vaults.length > 0 && (
             <label>
               {t("Серверное хранилище")}
@@ -215,6 +317,30 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
                 : t("Получить список хранилищ")}
           </button>
         </form>
+      )}
+      {busy && (
+        <p aria-live="polite">
+          {t(
+            "Выполняется действие. Не закрывайте приложение до завершения передачи.",
+          )}
+        </p>
+      )}
+      {initial && (
+        <div role="status">
+          <p>
+            {t("Начальная передача завершена. Файлов")}: {initial.files}
+          </p>
+          {initial.path && (
+            <>
+              <p>{initial.path}</p>
+              <p>
+                {t(
+                  "Откройте скачанную папку через меню хранилища. Текущие заметки остаются открытыми.",
+                )}
+              </p>
+            </>
+          )}
+        </div>
       )}
     </div>
   );

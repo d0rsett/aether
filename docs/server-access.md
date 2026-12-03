@@ -69,3 +69,18 @@ A request timeout or closed connection does not cancel an admitted filesystem op
 Every application response gets a server-generated `X-Request-Id`; error JSON also carries it when it is outside a protocol envelope. Caller-supplied request IDs are not trusted. Structured diagnostics contain only generated IDs, numeric status and fixed event categories. Request URLs, paths, note bodies, owner input, passwords, bearer/cookie/CSRF values and raw storage errors never enter the HTTP audit record type.
 
 Diagnostics use a bounded queue of 256 records and a separate writer thread. A stalled stderr sink cannot block Tokio workers. Overload drops records and aggregates a dropped count when writing resumes; logging is best effort rather than a lossless security audit. These bounds do not certify a public deployment against network-level denial of service.
+
+## Initial-transfer API
+
+These routes use the same authentication, origin/CSRF policy and request budget as the existing API. Device credentials access only their owner's vaults. Snapshot identifiers are bound to their creating device; unknown and foreign identifiers both return not found.
+
+| Route                                        | Contract                                                                                                                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST /api/vaults                             | Authorized owner identity; JSON id and name creates a new empty vault. Matching initial-create IDs are idempotent; existing registered vaults cannot be repurposed. |
+| PUT /api/initial/{vault}/blobs/{upload}      | Device/session; application/octet-stream and X-Content-Sha256. Validated bytes can be referenced by an operation's upload content.                                  |
+| POST /api/initial/{vault}/snapshots          | Authorized vault access; JSON id pins current live bytes, manifest and cursor. Retrying the ID returns the same snapshot.                                           |
+| GET /api/snapshots/{snapshot}/pages/{offset} | Up to 128 live entries; metadata includes count, byte length, cursor and expiresAt.                                                                                 |
+| GET /api/snapshots/{snapshot}/files/{file}   | Exact pinned bytes, independent of later edits or deletion.                                                                                                         |
+| DELETE /api/snapshots/{snapshot}             | Release pinned bytes; repeated release is safe.                                                                                                                     |
+
+Snapshots allow 16,384 files / 512 MiB each and four active leases globally. Files are limited to 64 MiB. Leases last four hours, allowing the maximum file count within the existing 120 requests/minute device budget. Two transfer permits are acquired before binary request buffering and retained through response consumption. Upload blobs have a global 512 MiB quota and four-hour lease. Expired snapshots return HTTP 410 with error code snapshot_expired. Released/expired identities are not reused. Storage migration 005 adds recoverable empty-vault creation, upload blobs and pinned snapshots; readiness repairs unfinished vault creation before auditing. See [desktop initial transfer](desktop-server.md#initial-transfer).

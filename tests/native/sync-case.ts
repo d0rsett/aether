@@ -1,8 +1,6 @@
+import { nativeServer } from "./server-fixture";
 import { expect, test, type Page } from "@playwright/test";
-import { spawn, spawnSync } from "node:child_process";
-import { createServer, request } from "node:http";
-import { once } from "node:events";
-import { mkdir, mkdtemp, open, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 export function registerSyncCase<T extends { page: Page }>(
@@ -22,116 +20,29 @@ export function registerSyncCase<T extends { page: Page }>(
       join(data, "settings.json"),
       JSON.stringify({ lastVault: vault }),
     );
-    const build = spawnSync(
-      "cargo",
-      [
-        "test",
-        "--locked",
-        "--offline",
-        "-p",
-        "aether-server",
-        "--lib",
-        "--no-run",
-        "--message-format=json",
-      ],
-      { cwd: root, encoding: "utf8", windowsHide: true },
-    );
-    if (build.status !== 0) throw new Error(build.stderr);
-    const artifact = build.stdout
-      .split(/\r?\n/)
-      .filter(Boolean)
-      .map((line) => JSON.parse(line))
-      .find(
-        (row) =>
-          row.reason === "compiler-artifact" &&
-          row.target.name === "aether_server" &&
-          row.profile.test &&
-          row.executable,
-      );
-    if (!artifact) throw new Error("Missing real-server fixture");
-    const log = await open(join(control, "server.log"), "w");
-    const worker = spawn(
-      artifact.executable,
-      ["--exact", "acceptance::browser_ui::browser_ui_worker", "--nocapture"],
-      {
-        cwd: root,
-        windowsHide: true,
-        stdio: ["ignore", log.fd, log.fd],
-        env: {
-          ...process.env,
-          AETHER_BROWSER_UI_CONTROL: control,
-          AETHER_BROWSER_UI_ORIGIN: "https://native.fixture.test",
-        },
-      },
-    );
     let app: T | undefined;
-    let port = 0;
     let deviceGate: Promise<void> | null = null;
     let deviceIssued = false;
     let revoked = false;
-    // This test-only loopback proxy maps its HTTP origin to the real API's HTTPS origin.
-    // It does not weaken the application's production TLS validation.
-    const proxy = createServer((req, res) => {
-      const upstream = request(
-        {
-          host: "127.0.0.1",
-          port,
-          method: req.method,
-          path: req.url,
-          headers: {
-            ...req.headers,
-            host: "native.fixture.test",
-            origin: "https://native.fixture.test",
-          },
-        },
-        (response) => {
-          if (
-            deviceGate &&
-            req.method === "POST" &&
-            req.url === "/api/devices"
-          ) {
-            deviceIssued = true;
-            void deviceGate.then(() => {
-              res.writeHead(response.statusCode ?? 502, response.headers);
-              response.pipe(res);
-            });
-            return;
-          }
-          if (
-            req.method === "DELETE" &&
-            req.url?.startsWith("/api/devices/") &&
-            response.statusCode === 204
-          )
-            revoked = true;
+    const fixture = await nativeServer(root, control, (req, res, response) => {
+      if (deviceGate && req.method === "POST" && req.url === "/api/devices") {
+        deviceIssued = true;
+        void deviceGate.then(() => {
           res.writeHead(response.statusCode ?? 502, response.headers);
           response.pipe(res);
-        },
-      );
-      upstream.on("error", () => {
-        res.writeHead(502);
-        res.end();
-      });
-      req.pipe(upstream);
+        });
+        return true;
+      }
+      if (
+        req.method === "DELETE" &&
+        req.url?.startsWith("/api/devices/") &&
+        response.statusCode === 204
+      )
+        revoked = true;
+      return false;
     });
     try {
-      await expect
-        .poll(async () => {
-          if (worker.exitCode !== null)
-            throw new Error(
-              await readFile(join(control, "server.log"), "utf8"),
-            );
-          return readFile(join(control, "address"), "utf8").catch(() => "");
-        })
-        .not.toBe("");
-      port = Number(
-        (await readFile(join(control, "address"), "utf8")).trim().split(":")[1],
-      );
-      proxy.listen(0, "127.0.0.1");
-      await once(proxy, "listening");
-      const address = proxy.address();
-      if (!address || typeof address === "string")
-        throw new Error("Missing proxy");
-      const server = `http://127.0.0.1:${address.port}`;
+      const server = fixture.origin;
       app = await launch(data, join(run, "profile"), false);
       let page = app.page;
       await page.getByRole("button", { name: "Main", exact: true }).click();
@@ -271,13 +182,7 @@ export function registerSyncCase<T extends { page: Page }>(
       expect(afterStale.binding).toBeNull();
     } finally {
       await stop(app);
-      if (worker.exitCode === null) {
-        await writeFile(join(control, "stop"), "stop");
-        await once(worker, "exit");
-      }
-      await log.close();
-      proxy.closeAllConnections();
-      await new Promise<void>((done) => proxy.close(() => done()));
+      await fixture.close();
     }
   });
 }

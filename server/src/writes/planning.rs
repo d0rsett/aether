@@ -62,7 +62,12 @@ fn conflict<T>(change: &Change, before: Option<&FileState>) -> Result<T> {
     })
 }
 
-fn content_bytes(content: &Content) -> Result<Vec<u8>> {
+fn content_bytes(
+    db: &Connection,
+    vault: &VaultId,
+    device: &DeviceId,
+    content: &Content,
+) -> Result<Vec<u8>> {
     match content {
         Content::Inline {
             base64,
@@ -77,10 +82,22 @@ fn content_bytes(content: &Content) -> Result<Vec<u8>> {
             }
             Ok(bytes)
         }
-        // Upload finalization and ownership validation belong to stage 7.
-        Content::Upload { upload_id, .. } => protocol(ProtocolError::UploadNotReady {
-            upload_id: upload_id.clone(),
-        }),
+        Content::Upload {
+            upload_id,
+            sha256,
+            byte_length,
+        } => {
+            let bytes:Option<Vec<u8>>=db.query_row("SELECT bytes FROM initial_blobs WHERE id=?1 AND vault_id=?2 AND device_id=?3 AND sha256=?4 AND byte_length=?5 AND expires_at>?6",params![upload_id.as_str(),vault.as_str(),device.as_str(),sha256.as_str(),byte_length,now()?],|r|r.get(0)).optional()?;
+            let Some(bytes) = bytes else {
+                return protocol(ProtocolError::UploadNotReady {
+                    upload_id: upload_id.clone(),
+                });
+            };
+            if bytes.len() != *byte_length as usize || revision(&bytes) != sha256.as_str() {
+                return Err(Error::IntegrityBlocked);
+            }
+            Ok(bytes)
+        }
     }
 }
 
@@ -150,7 +167,16 @@ impl Store {
                     if before.is_some() {
                         return conflict(change, before.as_ref());
                     }
-                    (path.clone(), 1, Some(content_bytes(content)?))
+                    (
+                        path.clone(),
+                        1,
+                        Some(content_bytes(
+                            db,
+                            &operation.vault_id,
+                            &operation.device_id,
+                            content,
+                        )?),
+                    )
                 }
                 Change::Update {
                     expected_revision,
@@ -172,7 +198,16 @@ impl Store {
                         Change::Rename { path, .. } => path.clone(),
                         _ => scalar(state_path(state))?,
                     };
-                    (path, increment(revision)?, Some(content_bytes(content)?))
+                    (
+                        path,
+                        increment(revision)?,
+                        Some(content_bytes(
+                            db,
+                            &operation.vault_id,
+                            &operation.device_id,
+                            content,
+                        )?),
+                    )
                 }
                 Change::Delete {
                     expected_revision, ..

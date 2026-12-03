@@ -184,11 +184,13 @@ Results: [section 4.1 verification](server-stage-4-1.md). Connection and local s
 
 ### 4.2. Initial transfer
 
-- [ ] Offer explicit upload into a new server vault and download into a new local folder.
-- [ ] Use a fixed-cursor snapshot and manifest; retain its required data until completion or explicitly expire the snapshot.
-- [ ] Validate lengths/hashes, stage downloads, and publish only verified files.
-- [ ] Catch up from the snapshot cursor so changes during download are retained.
-- [ ] Initially reject implicit merging of populated folders; preserve existing files and offer another folder.
+- [x] Offer explicit upload into a new server vault and download into a new local folder.
+- [x] Use a fixed-cursor snapshot and manifest; retain its required data until completion or explicitly expire the snapshot.
+- [x] Validate lengths/hashes, stage downloads, and publish only verified files.
+- [x] Catch up from the snapshot cursor so changes during download are retained.
+- [x] Initially reject implicit merging of populated folders; preserve existing files and offer another folder.
+
+> Results: [section 4.2 verification](server-stage-4-2.md). Initial transfer is ready; bidirectional exchange belongs to 4.3.
 
 ### 4.3. One-note bidirectional exchange
 

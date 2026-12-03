@@ -4,6 +4,7 @@ mod canvas;
 pub mod durable;
 pub mod files;
 pub mod indexing;
+pub mod initial_import;
 pub mod inventory;
 pub mod links;
 pub mod markdown;
