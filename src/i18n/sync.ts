@@ -1,4 +1,46 @@
 export const syncEnglish: Record<string, string> = {
+  "Очередь ожидает повтора или решения ошибки. Проверьте состояние очереди в настройках подключения.":
+    "The queue is waiting for a retry or error resolution. Check its state in connection settings.",
+  "Обмен приостановлен": "Exchange paused",
+  "Очередь готова к обмену": "Queue ready for exchange",
+  "Повтор доступен после": "Retry available after",
+  "Возобновить обмен": "Resume exchange",
+  "Приостановить обмен": "Pause exchange",
+  "Разрешить повтор сейчас": "Allow retry now",
+  "После возобновления или разрешения повтора выполните обмен нужной заметкой. Окончательный отказ сервера не меняется повтором запроса.":
+    "After resuming or allowing a retry, run exchange for the required note. Replaying a request cannot change a final server rejection.",
+  "Ожидает отправки": "Waiting to send",
+  Отправляется: "Sending",
+  "Результат неизвестен": "Outcome unknown",
+  Подтверждена: "Confirmed",
+  Конфликт: "Conflict",
+  "Повтор остановлен": "Retry stopped",
+  "Временный сбой соединения": "Temporary connection failure",
+  "Доступ устройства отклонён": "Device access denied",
+  "Проверьте конфликтующие версии": "Review conflicting versions",
+  "Несовместимая версия или состояние обмена":
+    "Incompatible version or exchange state",
+  "Исчерпан лимит сервера": "Server quota exhausted",
+  "Окончательный отказ сервера": "Final server rejection",
+  "Передача отменена": "Transfer cancelled",
+  "Соединение прервано. Операция сохранена; повтор доступен после задержки.":
+    "Connection interrupted. The operation is retained; retry is available after a delay.",
+  "Сервер отклонил доступ устройства. Проверьте подключение и разрешения.":
+    "The server denied device access. Check the connection and permissions.",
+  "Изменения расходятся с сервером. Откройте конфликтующие версии заметки.":
+    "Changes conflict with the server. Open the conflicting note versions.",
+  "Версия сервера или состояние обмена несовместимы. Автоматический повтор остановлен.":
+    "The server version or exchange state is incompatible. Automatic retry has stopped.",
+  "Серверу не хватает доступного места или лимита. Освободите место перед повтором.":
+    "The server is out of space or quota. Free space before retrying.",
+  "Сервер отклонил запрос. Автоматический повтор остановлен; локальные версии сохранены.":
+    "The server rejected the request. Automatic retry has stopped; local versions are retained.",
+  "Передача остановлена. Неподтверждённая операция сохранена для повтора.":
+    "Transfer stopped. The unacknowledged operation is retained for retry.",
+  "Обмен приостановлен. Возобновите очередь в настройках подключения.":
+    "Exchange is paused. Resume the queue in connection settings.",
+  "Эту операцию нельзя повторить как сетевой запрос. Проверьте конфликтующие версии или окончательный отказ сервера.":
+    "This operation cannot be retried as a network request. Review conflicting versions or the final server rejection.",
   "Выполняется обмен заметкой…": "Exchanging note…",
   "Обменять заметку с сервером": "Exchange note with server",
   "Обмен заметкой завершён.": "Note exchange completed.",

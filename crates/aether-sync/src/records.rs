@@ -207,15 +207,19 @@ impl Store {
     }
     /// Minimal conservative ordering: an unresolved first operation blocks later operations.
     pub fn claim(&mut self, binding: &Binding) -> Result<Option<Queued>> {
-        self.claim_expected(binding, None)
+        self.claim_expected(binding, None, crate::queue::now_ms()?)
     }
     pub fn claim_exact(&mut self, binding: &Binding, id: &OperationId) -> Result<Option<Queued>> {
-        self.claim_expected(binding, Some(id))
+        self.claim_expected(binding, Some(id), crate::queue::now_ms()?)
+    }
+    pub fn claim_at(&mut self, binding: &Binding, now: i64) -> Result<Option<Queued>> {
+        self.claim_expected(binding, None, now)
     }
     fn claim_expected(
         &mut self,
         binding: &Binding,
         expected: Option<&OperationId>,
+        now: i64,
     ) -> Result<Option<Queued>> {
         self.require(binding)?;
         let tx = self
@@ -227,6 +231,9 @@ impl Store {
                 return Ok(None);
             }
             if !matches!(state.as_str(), "waiting" | "unknown") {
+                return Ok(None);
+            }
+            if !crate::queue::eligible(&tx, binding, &id, now)? {
                 return Ok(None);
             }
             operation(binding, &body)?;
@@ -304,6 +311,19 @@ impl Store {
             "UPDATE queue SET state=?3,receipt=?4 WHERE binding_id=?1 AND operation_id=?2",
             params![binding.id, result.operation_id.as_str(), next, json],
         )?;
+        // An authoritative outcome supersedes earlier transport diagnostics.
+        match &result.outcome {
+            OperationOutcome::Rejected { error } => {
+                let kind = crate::queue::FailureKind::from_protocol(error);
+                tx.execute("INSERT INTO queue_attempts VALUES(?1,?2,0,0,?3) ON CONFLICT(binding_id,operation_id) DO UPDATE SET next_at_ms=0,failure_json=excluded.failure_json", params![binding.id,result.operation_id.as_str(),serde_json::to_string(&kind).map_err(|_|Error::Invalid)?])?;
+            }
+            OperationOutcome::Committed { .. } => {
+                tx.execute(
+                    "DELETE FROM queue_attempts WHERE binding_id=?1 AND operation_id=?2",
+                    params![binding.id, result.operation_id.as_str()],
+                )?;
+            }
+        }
         if let OperationOutcome::Committed { group } = &result.outcome {
             // A write receipt acknowledges these files, not intervening journal events.
             let unread = aether_protocol::Cursor {

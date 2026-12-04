@@ -72,6 +72,38 @@ it("refreshes a clean note through an ordinary workspace transaction", async () 
   });
   expect(s.hook.result.current.syncBusy).toBe(false);
 });
+
+it("keeps workspace actions available during exchange, prevents duplicate exchange and ignores a late failure after a vault switch", async () => {
+  const s = setup();
+  const gate = vi.fn(async () => false);
+  s.hook.rerender({ ...s.props, task: gate });
+  let reject: (error: Error) => void = () => {};
+  const request = vi.spyOn(syncApi, "note").mockReturnValue(
+    new Promise((_, fail) => {
+      reject = fail;
+    }),
+  );
+  let sending: Promise<boolean> | undefined;
+  act(() => {
+    sending = s.hook.result.current.synchronize();
+  });
+  await act(async () => {
+    expect(await s.hook.result.current.synchronize()).toBe(false);
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(gate).not.toHaveBeenCalled();
+  const next = { ...s.props.vault, id: "other" };
+  s.state.vault = next;
+  s.hook.rerender({ ...s.props, vault: next });
+  await act(async () => {
+    reject(new Error("old context"));
+    await sending;
+  });
+  expect(s.props.setError).not.toHaveBeenCalledWith(
+    expect.stringContaining("old context"),
+  );
+  expect(s.dispatch).not.toHaveBeenCalled();
+});
 it("retains text typed while an incoming request is pending instead of replacing the buffer", async () => {
   const s = setup();
   let release: (value: NoteExchange) => void = () => {};

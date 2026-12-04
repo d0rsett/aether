@@ -30,6 +30,7 @@ struct AppState {
 }
 
 struct Session {
+    requests: sync_connection::cancellation::Scope,
     vault: Vault,
     index: Option<Arc<Index>>,
     _watcher: Option<Watching>,
@@ -171,6 +172,7 @@ fn activate(state: &AppState, root: PathBuf) -> Result<VaultInfo> {
     settings.remember(&info.path);
     settings.save(&state.settings_path)?;
     *guard = Some(Session {
+        requests: Default::default(),
         vault,
         index,
         _watcher: watcher,
@@ -1138,6 +1140,7 @@ pub fn run() {
             sync_connection::sync_vaults,
             sync_connection::sync_connect,
             sync_connection::sync_disconnect,
+            sync_connection::queue::sync_queue_control,
             sync_connection::initial::sync_initial_upload,
             sync_connection::initial::sync_initial_download,
             sync_connection::initial::sync_initial_retry,

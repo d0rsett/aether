@@ -168,6 +168,9 @@ export function registerInitialCase<T extends { page: Page }>(
       ).toBeVisible();
       expect(lost).toBe(true);
       await settings
+        .getByRole("button", { name: "Разрешить повтор сейчас", exact: true })
+        .click();
+      await settings
         .getByRole("button", {
           name: "Продолжить передачу сохранённого снимка",
         })

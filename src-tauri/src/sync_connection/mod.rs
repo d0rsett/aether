@@ -1,8 +1,10 @@
 //! Desktop-owned transport and OS credential adapters. No secret crosses the IPC response.
+pub(crate) mod cancellation;
 mod credentials;
 mod http;
 pub(crate) mod initial;
 pub(crate) mod note;
+pub(crate) mod queue;
 mod transfer_http;
 use super::{blocking, AppState};
 use aether_core::{vault::Vault, Error, Result};
@@ -62,13 +64,13 @@ pub struct Status {
     pending: u64,
     credential_available: bool,
     initial_upload_pending: bool,
+    queue: Option<aether_sync::queue::QueueStatus>,
 }
 
 #[tauri::command]
 pub async fn sync_status(state: State<'_, AppState>, vault_id: String) -> Result<Status> {
     let state = state.inner().clone();
     blocking(move || {
-        let _gate = state.sync_gate.lock().map_err(|_| Error::NoVault)?;
         let vault = active(&state, &vault_id)?;
         let db = store(&state)?;
         let binding = db.binding(&vault).map_err(exchange)?;
@@ -82,6 +84,11 @@ pub async fn sync_status(state: State<'_, AppState>, vault_id: String) -> Result
             .as_ref()
             .is_some_and(|b| credentials::get(&b.id).is_ok());
         Ok(Status {
+            queue: binding
+                .as_ref()
+                .map(|b| db.queue_status(b))
+                .transpose()
+                .map_err(exchange)?,
             initial_upload_pending: binding
                 .as_ref()
                 .map(|b| db.pending_initial_upload(b))
@@ -167,7 +174,8 @@ pub async fn sync_connect(
                 let guard=state.vault.lock().map_err(|_| Error::NoVault)?;
                 let current=guard.as_ref().ok_or(Error::NoVault)?;
                 if current.vault.info().id != vault_id || current.generation != generation { return Err(Error::NoVault); }
-                db.bind(&current.vault,&binding).map_err(exchange)
+                db.bind(&current.vault,&binding).map_err(exchange)?;
+                current.requests.resume().map_err(exchange)
             })();
             if let Err(error)=persist {
                 let revoked=session.revoke(&grant.device);
@@ -188,13 +196,21 @@ pub async fn sync_connect(
 #[tauri::command]
 pub async fn sync_disconnect(state: State<'_, AppState>, vault_id: String) -> Result<()> {
     let state = state.inner().clone();
-    let generation = {
+    let (generation, binding) = {
         let guard = state.vault.lock().map_err(|_| Error::NoVault)?;
         let session = guard.as_ref().ok_or(Error::NoVault)?;
         if session.vault.info().id != vault_id {
             return Err(Error::NoVault);
         }
-        session.generation
+        // A failed credential removal/disconnect must leave a visible,
+        // recoverable pause rather than a silently cancelled active binding.
+        let db = store(&state)?;
+        let Some(binding) = db.binding(&session.vault).map_err(exchange)? else {
+            return Ok(());
+        };
+        db.pause_queue(&binding, true).map_err(exchange)?;
+        session.requests.cancel();
+        (session.generation, binding)
     };
     blocking(move || {
         let _gate = state.sync_gate.lock().map_err(|_| Error::NoVault)?;
@@ -203,13 +219,11 @@ pub async fn sync_disconnect(state: State<'_, AppState>, vault_id: String) -> Re
         if session.vault.info().id != vault_id || session.generation != generation {
             return Err(Error::NoVault);
         }
-        let vault = &session.vault;
         let mut db = store(&state)?;
-        if let Some(binding) = db.binding(vault).map_err(exchange)? {
-            // Serialize with connection actions; missing secrets are safe to retry after a DB failure.
-            credentials::delete(&binding.id)?;
-            db.disconnect(&binding).map_err(exchange)?;
-        }
+        // Never reselect by path after waiting: that path may now hold another folder.
+        db.require_saved_binding(&binding).map_err(exchange)?;
+        credentials::delete(&binding.id)?;
+        db.disconnect(&binding).map_err(exchange)?;
         Ok(())
     })
     .await

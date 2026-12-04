@@ -20,6 +20,7 @@ export async function nativeServer(
     upstream: IncomingMessage,
   ) => boolean | Promise<boolean>,
   publicOrigin = "https://native.fixture.test",
+  beforeRequest?: (req: IncomingMessage, res: ServerResponse) => boolean,
 ) {
   const build = spawnSync(
     "cargo",
@@ -65,6 +66,7 @@ export async function nativeServer(
   );
   let port = 0;
   const proxy = createServer((req, res) => {
+    if (beforeRequest?.(req, res)) return;
     const upstream = request(
       {
         host: "127.0.0.1",

@@ -70,7 +70,8 @@ fn commit_upload(
         return Err(Error::NoVault);
     }
     db.bind_initial_upload(source, binding, id)
-        .map_err(transfer)
+        .map_err(transfer)?;
+    current.requests.resume().map_err(transfer)
 }
 #[tauri::command]
 pub async fn sync_initial_upload(
@@ -168,6 +169,7 @@ pub async fn sync_initial_download(
         // Only the final directory publication and metadata commit hold the active-vault guard.
         let guard=app.vault.lock().map_err(|_|Error::NoVault)?;let current=guard.as_ref().ok_or(Error::NoVault)?;
         if current.generation!=expected||current.vault.info().id!=vault_id{return Err(Error::NoVault);}
+        remote.check_cancelled().map_err(transfer)?;
         let destination=prepared.finish().map_err(transfer)?;
         let next=Binding{id:job.clone(),local_path:destination.info().id,folder_identity:destination.directory_identity()?,..binding.clone()};
         let path=next.local_path.clone();

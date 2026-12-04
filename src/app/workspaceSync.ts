@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch } from "react";
 import {
   syncApi,
+  errorMessage,
   type NoteExchange,
   type NoteVersions,
   type VaultInfo,
@@ -38,6 +39,7 @@ export function useWorkspaceSync({
   const [review, setReview] = useState<SyncReview | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
   const live = useRef(true);
+  const exchanging = useRef(false);
   const session = useRef({ vault, generation: 0 });
   if (session.current.vault !== vault)
     session.current = { vault, generation: session.current.generation + 1 };
@@ -106,31 +108,34 @@ export function useWorkspaceSync({
     );
     await show(id, snapshot.path, result);
   };
-  const synchronize = () =>
-    task(async () => {
-      setSyncBusy(true);
-      setError("");
-      try {
-        const state = getCurrent();
-        const snapshot = state.workspace.tabs.find(
-          (tab) => tab.path === state.workspace.active,
-        );
-        if (
-          !state.vault ||
-          !snapshot ||
-          !/\.(md|markdown)$/i.test(snapshot.path)
-        )
-          return;
-        const result = await syncApi.note({
-          vaultId: state.vault.id,
-          path: snapshot.path,
-          draft: dirty(snapshot) ? snapshot.content : null,
-        });
-        await reconcile(state.vault.id, snapshot, result);
-      } finally {
-        setSyncBusy(false);
-      }
-    }, true);
+  const synchronize = async () => {
+    if (exchanging.current) return false;
+    exchanging.current = true;
+    setSyncBusy(true);
+    setError("");
+    try {
+      const state = getCurrent();
+      const snapshot = state.workspace.tabs.find(
+        (tab) => tab.path === state.workspace.active,
+      );
+      if (!state.vault || !snapshot || !/\.(md|markdown)$/i.test(snapshot.path))
+        return false;
+      const result = await syncApi.note({
+        vaultId: state.vault.id,
+        path: snapshot.path,
+        draft: dirty(snapshot) ? snapshot.content : null,
+      });
+      await reconcile(state.vault.id, snapshot, result);
+      return true;
+    } catch (error) {
+      if (live.current && session.current.generation === generation)
+        setError(errorMessage(error));
+      return false;
+    } finally {
+      exchanging.current = false;
+      setSyncBusy(false);
+    }
+  };
   const resolve = (choice: "local" | "server") =>
     task(async () => {
       if (!review) return;

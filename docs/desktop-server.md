@@ -22,7 +22,7 @@ Bindings are scoped to this application profile, canonical local path, OS direct
 
 Records cover base versions, outgoing operations, downloads, conflicts and incoming groups. Operations retain their exact validated request body and identity before sending. Reusing an operation ID with another body is rejected. The minimal queue processes one unresolved operation at a time; an interrupted send becomes an unknown result and retries the same body and ID. A committed receipt must match the binding, operation, group and representable file-change semantics before the queue advances. Disconnect preserves these records.
 
-Automatic scheduling, advanced retry backoff, queue compaction and wider file-operation exchange belong to subsequent stages. Exchange state contains recovery content and must be treated as private application data, not a disposable search cache or a portable public vault attachment.
+The queue has durable pause and retry controls with exponential backoff and jitter; see [queue states and recovery](server-stage-5-1.md). Request cancellation stops active network waits on pause, disconnect or vault switch. Automatic scheduling, queue compaction and wider file-operation exchange remain future work. Exchange state contains recovery content and must be treated as private application data, not a disposable search cache or a portable public vault attachment.
 
 ## Initial transfer
 

@@ -20,6 +20,8 @@ import type {
 } from "./contracts";
 import type { KnowledgeEvent, WindowHost, SyncApi } from "./contracts";
 export const desktopSync: SyncApi = {
+  queueControl: (vaultId, action) =>
+    invoke("sync_queue_control", { vaultId, action }),
   note: (input) => invoke("sync_note", { ...input }),
   protectDraft: (input) => invoke("sync_protect_draft", { ...input }),
   versions: (input) => invoke("sync_note_versions", { ...input }),

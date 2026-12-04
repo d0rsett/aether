@@ -17,7 +17,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version > 4 {
+        if version > 5 {
             return Err(Error::Schema);
         }
         if version == 0 {
@@ -35,6 +35,10 @@ impl Store {
         if version < 4 {
             tx.execute_batch(include_str!("notes.sql"))?;
             tx.pragma_update(None, "user_version", 4)?;
+        }
+        if version < 5 {
+            tx.execute_batch(include_str!("queue.sql"))?;
+            tx.pragma_update(None, "user_version", 5)?;
         }
         tx.commit()?;
         Ok(Self { db })
@@ -90,6 +94,12 @@ impl Store {
         {
             return Err(Error::Binding);
         }
+        self.require_saved_binding(binding)
+    }
+    // Transport completion only updates an existing attempt; a moved folder must
+    // not prevent recording an unknown outcome. File work still uses require().
+    /// Validate only the saved connection, never authorization for file access.
+    pub fn require_saved_binding(&self, binding: &Binding) -> Result<()> {
         let json: Option<String> = self
             .db
             .query_row(

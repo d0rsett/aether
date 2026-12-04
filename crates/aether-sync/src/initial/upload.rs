@@ -90,7 +90,7 @@ impl Store {
             };
             return self.receipt_with_initial(binding, &result, Some(id));
         }
-        let queued = self.claim(binding)?.ok_or(Error::Invalid)?;
+        let queued = self.claim(binding)?.ok_or_else(|| Error::Remote("Очередь ожидает повтора или решения ошибки. Проверьте состояние очереди в настройках подключения.".into()))?;
         if queued.operation_id != op.operation_id {
             return Err(Error::Invalid);
         }
@@ -119,7 +119,7 @@ impl Store {
         let result = match sending {
             Ok(result) => result,
             Err(error) => {
-                self.unknown(binding, &queued.operation_id)?;
+                self.record_transport_failure(binding, &queued.operation_id, &error)?;
                 return Err(error);
             }
         };

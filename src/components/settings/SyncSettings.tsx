@@ -9,6 +9,24 @@ import {
 } from "../../services/api";
 import { t } from "../../i18n";
 
+const queuePhase = {
+  waiting: "Ожидает отправки",
+  sending: "Отправляется",
+  unknown: "Результат неизвестен",
+  confirmed: "Подтверждена",
+  conflict: "Конфликт",
+  failed: "Повтор остановлен",
+};
+const queueFailure = {
+  temporary: "Временный сбой соединения",
+  authentication: "Доступ устройства отклонён",
+  conflict: "Проверьте конфликтующие версии",
+  incompatible: "Несовместимая версия или состояние обмена",
+  quota: "Исчерпан лимит сервера",
+  permanent: "Окончательный отказ сервера",
+  cancelled: "Передача отменена",
+};
+
 export function SyncSettings({ vaultId }: { vaultId?: string }) {
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [server, setServer] = useState("");
@@ -105,6 +123,64 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
           <p>
             {t("Операций в очереди")}: {status.pending}
           </p>
+          {status.queue && (
+            <div className="sync-initial">
+              <p role="status">
+                {status.queue.paused
+                  ? t("Обмен приостановлен")
+                  : t("Очередь готова к обмену")}
+                {status.queue.head && (
+                  <> — {t(queuePhase[status.queue.head.phase])}</>
+                )}
+                {status.queue.head?.failure && (
+                  <>. {t(queueFailure[status.queue.head.failure])}</>
+                )}
+                {status.queue.head?.nextAttemptAt && (
+                  <>
+                    . {t("Повтор доступен после")}:{" "}
+                    {new Date(
+                      status.queue.head.nextAttemptAt,
+                    ).toLocaleTimeString()}
+                  </>
+                )}
+              </p>
+              <button
+                className="button secondary"
+                disabled={busy}
+                onClick={() =>
+                  void run(() =>
+                    syncApi.queueControl(
+                      vaultId,
+                      status.queue?.paused ? "resume" : "pause",
+                    ),
+                  )
+                }
+              >
+                {status.queue.paused
+                  ? t("Возобновить обмен")
+                  : t("Приостановить обмен")}
+              </button>
+              <button
+                className="button secondary"
+                disabled={
+                  busy ||
+                  status.queue.paused ||
+                  !status.queue.head ||
+                  ["sending", "conflict"].includes(status.queue.head.phase)
+                }
+                onClick={() =>
+                  void run(() => syncApi.queueControl(vaultId, "retry"))
+                }
+              >
+                {t("Разрешить повтор сейчас")}
+              </button>
+              <p>
+                {t(
+                  "После возобновления или разрешения повтора выполните обмен нужной заметкой. Окончательный отказ сервера не меняется повтором запроса.",
+                )}
+              </p>
+            </div>
+          )}
           {status.initialUploadPending && (
             <button
               className="button secondary"

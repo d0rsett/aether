@@ -27,6 +27,9 @@ export function registerNoteCase<T extends { page: Page }>(
       drop = false,
       held = false;
     let release: () => void = () => {};
+    let cancelledHeld = false;
+    let injectedFailure: "quota_exceeded" | "epoch_mismatch" | null = null;
+    let operationRequests = 0;
     let droppedOperation = "";
     let retryCount = 0;
     let failJournal = false,
@@ -76,6 +79,7 @@ export function registerNoteCase<T extends { page: Page }>(
           for await (const chunk of upstream) chunks.push(Buffer.from(chunk));
           const bytes = Buffer.concat(chunks),
             body = JSON.parse(bytes.toString("utf8"));
+          operationRequests++;
           if (body.message.outcome.status === "committed") {
             const group = body.message.outcome.group;
             vaultId = body.message.vaultId;
@@ -90,6 +94,10 @@ export function registerNoteCase<T extends { page: Page }>(
             }
             if (held) {
               held = false;
+              cancelledHeld = false;
+              res.once("close", () => {
+                cancelledHeld = true;
+              });
               await new Promise<void>((done) => {
                 release = done;
               });
@@ -100,6 +108,22 @@ export function registerNoteCase<T extends { page: Page }>(
           return true;
         }
         return false;
+      },
+      "https://native.fixture.test",
+      (req, res) => {
+        if (req.url !== "/api/operations" || !injectedFailure) return false;
+        operationRequests++;
+        const error =
+          injectedFailure === "quota_exceeded"
+            ? { code: injectedFailure }
+            : { code: injectedFailure, currentEpoch: `epc_${"7".repeat(32)}` };
+        req.resume();
+        res.writeHead(injectedFailure === "quota_exceeded" ? 429 : 409, {
+          "Content-Type": "application/json",
+        });
+        res.end(JSON.stringify({ requestId: "synthetic-stage-5-1", error }));
+        injectedFailure = null;
+        return true;
       },
     );
     const serverText = async () => {
@@ -158,11 +182,11 @@ export function registerNoteCase<T extends { page: Page }>(
     let app: T | undefined;
     try {
       app = await launch(data, join(run, "profile"), false);
-      const page = app.page;
+      let page = app.page;
       await page.getByRole("button", { name: "Main", exact: true }).click();
       const editor = page.getByRole("textbox", { name: "Markdown-редактор" });
       await page.keyboard.press("Control+,");
-      const settings = page.getByRole("dialog", { name: "Настройки" });
+      let settings = page.getByRole("dialog", { name: "Настройки" });
       await settings
         .getByRole("button", { name: "Синхронизация", exact: true })
         .click();
@@ -228,6 +252,14 @@ export function registerNoteCase<T extends { page: Page }>(
       expect(await serverText()).toBe(
         await readFile(join(vault, "Main.md"), "utf8"),
       );
+      await page.keyboard.press("Control+,");
+      await settings
+        .getByRole("button", { name: "Синхронизация", exact: true })
+        .click();
+      await settings
+        .getByRole("button", { name: "Разрешить повтор сейчас", exact: true })
+        .click();
+      await page.keyboard.press("Escape");
       await exchange();
       await settled();
       await expect(
@@ -251,7 +283,26 @@ export function registerNoteCase<T extends { page: Page }>(
       await editor.press("Control+End");
       await page.keyboard.insertText("Typed while sending");
       await expect(editor).toContainText("Typed while sending");
+      await page.keyboard.press("Control+,");
+      await settings
+        .getByRole("button", { name: "Синхронизация", exact: true })
+        .click();
+      await settings
+        .getByRole("button", { name: "Приостановить обмен", exact: true })
+        .click();
+      await expect.poll(() => cancelledHeld).toBe(true);
+      await expect(settings.getByText(/Обмен приостановлен/)).toBeVisible();
+      await page.screenshot({ path: join(run, "queue-paused.png") });
       release();
+      await settled();
+      await settings
+        .getByRole("button", { name: "Возобновить обмен", exact: true })
+        .click();
+      await settings
+        .getByRole("button", { name: "Разрешить повтор сейчас", exact: true })
+        .click();
+      await page.keyboard.press("Escape");
+      await exchange();
       await settled();
       await expect(
         page.getByText("Обмен заметкой завершён.", { exact: true }),
@@ -400,6 +451,85 @@ export function registerNoteCase<T extends { page: Page }>(
         .click();
       await expect(conflict).toHaveCount(0);
       await expect(editor).toContainText("Final incoming version");
+      for (const [code, label] of [
+        ["quota_exceeded", "Исчерпан лимит сервера"],
+        ["epoch_mismatch", "Несовместимая версия или состояние обмена"],
+      ] as const) {
+        await replace(`# Main\nClassify ${code}\n`);
+        await page.keyboard.press("Control+s");
+        injectedFailure = code;
+        await exchange();
+        await settled();
+        const requests = operationRequests;
+        await exchange();
+        await settled();
+        expect(operationRequests).toBe(requests);
+        await page.keyboard.press("Control+,");
+        await settings
+          .getByRole("button", { name: "Синхронизация", exact: true })
+          .click();
+        await expect(settings.getByText(new RegExp(label))).toBeVisible();
+        await settings
+          .getByRole("button", { name: "Разрешить повтор сейчас", exact: true })
+          .click();
+        await page.keyboard.press("Escape");
+        await exchange();
+        await settled();
+        expect(operationRequests).toBe(requests + 1);
+      }
+      // Re-entering the same directory creates a new host generation and must
+      // cancel the previous request, even though its path has not changed.
+      await replace("# Main\nCancel on vault reactivation\n");
+      await page.keyboard.press("Control+s");
+      held = true;
+      await exchange();
+      await expect.poll(() => held).toBe(false);
+      await page.evaluate(async () => {
+        const runtime = window as unknown as {
+          __TAURI_INTERNALS__: {
+            invoke: (
+              command: string,
+              args: Record<string, unknown>,
+            ) => Promise<unknown>;
+          };
+        };
+        const vaults = (await runtime.__TAURI_INTERNALS__.invoke(
+          "list_vaults",
+          {},
+        )) as { id: string }[];
+        await runtime.__TAURI_INTERNALS__.invoke("switch_vault", {
+          vaultId: vaults[0].id,
+        });
+      });
+      await expect.poll(() => cancelledHeld).toBe(true);
+      release();
+      await settled();
+      await exchange();
+      await settled();
+      await page.keyboard.press("Control+,");
+      await settings
+        .getByRole("button", { name: "Синхронизация", exact: true })
+        .click();
+      await settings
+        .getByRole("button", { name: "Приостановить обмен", exact: true })
+        .click();
+      await page.keyboard.press("Escape");
+      await stop(app);
+      app = undefined;
+      app = await launch(data, join(run, "profile"), false);
+      page = app.page;
+      await page.keyboard.press("Control+,");
+      settings = page.getByRole("dialog", { name: "Настройки" });
+      await settings
+        .getByRole("button", { name: "Синхронизация", exact: true })
+        .click();
+      await expect(settings.getByText(/Обмен приостановлен/)).toBeVisible();
+      await settings
+        .getByRole("button", { name: "Возобновить обмен", exact: true })
+        .click();
+      expect(await readFile(join(vault, "Main.md"), "utf8")).toContain(
+        "Cancel on vault reactivation",
+      );
     } finally {
       release();
       releaseJournal();

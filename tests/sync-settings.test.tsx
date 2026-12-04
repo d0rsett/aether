@@ -5,6 +5,7 @@ import { SyncSettings } from "../src/components/settings/SyncSettings";
 import { syncApi, type SyncStatus } from "../src/services/api";
 import { setLocale } from "../src/i18n";
 const disconnected: SyncStatus = {
+  queue: null,
   binding: null,
   pending: 0,
   credentialAvailable: false,
@@ -14,6 +15,68 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   setLocale("ru");
+});
+
+it("pauses, resumes and permits a manual retry without sending a note implicitly", async () => {
+  let paused = false;
+  vi.spyOn(syncApi, "status").mockImplementation(async () => ({
+    ...disconnected,
+    credentialAvailable: true,
+    binding: {
+      id: "synthetic",
+      localPath: "local",
+      folderIdentity: "folder",
+      server: "https://synthetic.test",
+      ownerId: "owner",
+      deviceId: "device",
+      vaultId: "remote",
+      epoch: "epoch",
+      name: "Synthetic",
+      connected: true,
+    },
+    pending: 2,
+    queue: {
+      paused,
+      prepared: 1,
+      pending: 1,
+      head: {
+        operationId: "operation",
+        phase: "unknown",
+        attempts: 2,
+        nextAttemptAt: null,
+        failure: "temporary",
+      },
+    },
+  }));
+  const control = vi
+    .spyOn(syncApi, "queueControl")
+    .mockImplementation(async (_, action) => {
+      if (action !== "retry") paused = action === "pause";
+    });
+  const note = vi.spyOn(syncApi, "note");
+  render(<SyncSettings vaultId="local" />);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Приостановить обмен" }),
+  );
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Разрешить повтор сейчас",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Возобновить обмен" }),
+  );
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Разрешить повтор сейчас" }),
+  );
+  expect(control.mock.calls).toEqual([
+    ["local", "pause"],
+    ["local", "resume"],
+    ["local", "retry"],
+  ]);
+  expect(note).not.toHaveBeenCalled();
 });
 it("lists vaults, connects the chosen vault and clears the password on a failed registration", async () => {
   vi.spyOn(syncApi, "status").mockResolvedValue(disconnected);
@@ -63,6 +126,7 @@ it("ignores late status after unmount and shows unavailable credential recovery"
   view.unmount();
   release(disconnected);
   vi.spyOn(syncApi, "status").mockResolvedValue({
+    queue: null,
     binding: {
       id: "id",
       localPath: "local",

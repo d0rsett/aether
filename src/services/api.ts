@@ -13,6 +13,8 @@ const syncUnavailable = () =>
   Promise.reject({ code: "UnsupportedEnvironment" });
 export const syncApi: SyncApi = services
   ? {
+      queueControl: (...args) =>
+        services.then(({ desktopSync }) => desktopSync.queueControl(...args)),
       note: (input) =>
         services.then(({ desktopSync }) => desktopSync.note(input)),
       protectDraft: (input) =>
@@ -41,6 +43,7 @@ export const syncApi: SyncApi = services
         services.then(({ desktopSync }) => desktopSync.disconnect(...args)),
     }
   : {
+      queueControl: syncUnavailable,
       note: syncUnavailable,
       protectDraft: syncUnavailable,
       versions: syncUnavailable,

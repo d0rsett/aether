@@ -70,9 +70,11 @@ export function registerSyncCase<T extends { page: Page }>(
       await settings
         .getByRole("button", { name: "Подключить хранилище", exact: true })
         .click();
-      await expect(settings.getByRole("status")).toContainText(
-        "Подключено к серверу",
-      );
+      await expect(
+        settings
+          .getByRole("status")
+          .filter({ hasText: "Подключено к серверу" }),
+      ).toContainText("Подключено к серверу");
       await expect(settings.getByRole("alert")).toHaveCount(0);
 
       await page.screenshot({
@@ -93,9 +95,11 @@ export function registerSyncCase<T extends { page: Page }>(
       await settings
         .getByRole("button", { name: "Синхронизация", exact: true })
         .click();
-      await expect(settings.getByRole("status")).toContainText(
-        "Подключено к серверу",
-      );
+      await expect(
+        settings
+          .getByRole("status")
+          .filter({ hasText: "Подключено к серверу" }),
+      ).toContainText("Подключено к серверу");
       await expect(settings.getByRole("alert")).toHaveCount(0);
       await settings
         .getByRole("button", { name: "Отключить от сервера" })

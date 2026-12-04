@@ -5,6 +5,7 @@
 Start with the [project overview](../README.md) and [development guide](../CONTRIBUTING.md).
 
 Desktop connections and their current limits are described in [desktop server connection](desktop-server.md).
+Queue ordering, retry controls and cancellation are described in [queue states and recovery](server-stage-5-1.md).
 
 | Guide                                                      | Contents                                                                        |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------- |

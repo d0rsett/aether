@@ -4,6 +4,7 @@ mod checkpoint;
 pub mod initial;
 pub mod notes;
 mod outgoing;
+pub mod queue;
 pub mod records;
 pub mod saves;
 mod store;
@@ -29,6 +30,11 @@ pub enum Error {
     Core(#[from] aether_core::Error),
     #[error("{0}")]
     Remote(String),
+    #[error("Exchange transport failure: {kind:?}")]
+    Transport {
+        kind: queue::FailureKind,
+        retry_after_ms: Option<u64>,
+    },
     #[error("The initial snapshot expired")]
     SnapshotExpired,
 }

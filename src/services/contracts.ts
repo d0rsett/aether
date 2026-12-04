@@ -298,10 +298,32 @@ export interface SyncBinding {
   connected: boolean;
 }
 export interface SyncStatus {
+  queue: SyncQueueStatus | null;
   binding: SyncBinding | null;
   pending: number;
   credentialAvailable: boolean;
   initialUploadPending: boolean;
+}
+export interface SyncQueueStatus {
+  paused: boolean;
+  prepared: number;
+  pending: number;
+  head: {
+    operationId: string;
+    phase:
+      "waiting" | "sending" | "unknown" | "confirmed" | "conflict" | "failed";
+    attempts: number;
+    nextAttemptAt: number | null;
+    failure:
+      | "temporary"
+      | "authentication"
+      | "conflict"
+      | "incompatible"
+      | "quota"
+      | "permanent"
+      | "cancelled"
+      | null;
+  } | null;
 }
 export interface RemoteVault {
   id: string;
@@ -314,6 +336,10 @@ export interface SyncCredentials {
   password: string;
 }
 export interface SyncApi {
+  queueControl(
+    vaultId: string,
+    action: "pause" | "resume" | "retry",
+  ): Promise<void>;
   note(input: {
     vaultId: string;
     path: string;

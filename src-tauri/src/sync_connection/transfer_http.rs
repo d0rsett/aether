@@ -1,16 +1,11 @@
+use super::cancellation::Signal;
 use super::{http::address, AppState};
 use aether_protocol::*;
+use aether_sync::queue::FailureKind;
 use aether_sync::{initial::Remote, Binding, Error, Result};
-use reqwest::{
-    blocking::{Client, RequestBuilder, Response},
-    redirect::Policy,
-    Method,
-};
+use reqwest::{redirect::Policy, Client, Method, RequestBuilder};
 use serde::de::DeserializeOwned;
-use std::{
-    io::Read,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Duration};
 use zeroize::Zeroizing;
 
 pub(super) struct TransferClient {
@@ -19,11 +14,18 @@ pub(super) struct TransferClient {
     token: Zeroizing<String>,
     state: AppState,
     generation: u64,
+    cancellation: Arc<Signal>,
 }
 fn failure() -> Error {
-    Error::Remote("Не удалось передать файлы. Сохранённые данные не изменены; повторите действие после восстановления соединения.".into())
+    Error::Transport {
+        kind: FailureKind::Temporary,
+        retry_after_ms: None,
+    }
 }
 impl TransferClient {
+    pub(super) fn check_cancelled(&self) -> Result<()> {
+        self.cancellation.check()
+    }
     pub fn new(
         state: AppState,
         binding: Binding,
@@ -37,12 +39,31 @@ impl TransferClient {
             .connect_timeout(Duration::from_secs(8))
             .build()
             .map_err(|_| failure())?;
+        let cancellation = {
+            let guard = state.vault.lock().map_err(|_| failure())?;
+            let session = guard.as_ref().ok_or_else(failure)?;
+            if session.generation != generation {
+                return Err(failure());
+            }
+            if super::store(&state)
+                .map_err(|_| failure())?
+                .queue_status(&binding)?
+                .paused
+            {
+                return Err(Error::Transport {
+                    kind: FailureKind::Cancelled,
+                    retry_after_ms: None,
+                });
+            }
+            session.requests.register()?
+        };
         Ok(Self {
             client,
             binding,
             token,
             state,
             generation,
+            cancellation,
         })
     }
     fn request(&self, method: Method, path: &str) -> RequestBuilder {
@@ -50,45 +71,68 @@ impl TransferClient {
             .request(method, format!("{}{path}", self.binding.server))
             .bearer_auth(self.token.as_str())
     }
-    fn send(&self, request: RequestBuilder) -> Result<Response> {
-        let started = Instant::now();
-        loop {
-            self.check()?;
-            let response = request
-                .try_clone()
-                .ok_or_else(failure)?
-                .send()
-                .map_err(|_| failure())?;
-            if matches!(response.status().as_u16(), 429 | 503)
-                && started.elapsed() < Duration::from_secs(90)
-            {
-                for _ in 0..4 {
-                    self.check()?;
-                    std::thread::sleep(Duration::from_millis(250));
+    fn bytes(&self, request: RequestBuilder, limit: usize) -> Result<Vec<u8>> {
+        self.check()?;
+        let result = tauri::async_runtime::block_on(self.cancellation.run(async {
+            let mut response = request.send().await.map_err(|_| failure())?;
+            let status = response.status().as_u16();
+            let retry_after_ms = response
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.parse::<u64>().ok())
+                .map(|seconds| seconds.saturating_mul(1000).min(86_400_000));
+            let mut bytes = Vec::new();
+            let bound = if (200..300).contains(&status) {
+                limit
+            } else {
+                MAX_JSON_BYTES
+            };
+            while let Some(chunk) = response.chunk().await.map_err(|_| failure())? {
+                if chunk.len() > bound.saturating_sub(bytes.len()) {
+                    return Err(Error::Transport {
+                        kind: FailureKind::Permanent,
+                        retry_after_ms: None,
+                    });
                 }
-                continue;
+                bytes.extend_from_slice(&chunk);
             }
-            if response.status().as_u16() == 410 {
+            if status == 410 {
                 return Err(Error::SnapshotExpired);
             }
-            if !response.status().is_success() {
-                return Err(failure());
+            if !(200..300).contains(&status) {
+                let mut kind = match status {
+                    401 | 403 => FailureKind::Authentication,
+                    409 => FailureKind::Conflict,
+                    413 | 507 => FailureKind::Quota,
+                    426 => FailureKind::Incompatible,
+                    408 | 429 | 500..=599 => FailureKind::Temporary,
+                    _ => FailureKind::Permanent,
+                };
+                let mut delay = retry_after_ms;
+                if let Some(error) = protocol_failure(&bytes) {
+                    kind = FailureKind::from_protocol(&error);
+                    delay = match error {
+                        ProtocolError::RateLimited { retry_after_ms } => {
+                            Some(u64::from(retry_after_ms))
+                        }
+                        ProtocolError::TemporarilyUnavailable { retry_after_ms } => {
+                            retry_after_ms.map(u64::from)
+                        }
+                        _ => delay,
+                    };
+                }
+                return Err(Error::Transport {
+                    kind,
+                    retry_after_ms: delay,
+                });
             }
-            return Ok(response);
+            Ok(bytes)
+        }));
+        if result.is_ok() {
+            self.check()?;
         }
-    }
-    fn bytes(&self, request: RequestBuilder, limit: usize) -> Result<Vec<u8>> {
-        let response = self.send(request)?;
-        let mut bytes = Vec::new();
-        response
-            .take(limit as u64 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| failure())?;
-        self.check()?;
-        if bytes.len() > limit {
-            return Err(failure());
-        }
-        Ok(bytes)
+        result
     }
     fn json<T: DeserializeOwned>(&self, request: RequestBuilder) -> Result<T> {
         serde_json::from_slice(&self.bytes(request, MAX_JSON_BYTES)?).map_err(|_| failure())
@@ -120,7 +164,10 @@ impl Remote for TransferClient {
         )
     }
     fn release(&self, id: &SnapshotId) -> Result<()> {
-        self.send(self.request(Method::DELETE, &format!("/api/snapshots/{}", id.as_str())))?;
+        self.bytes(
+            self.request(Method::DELETE, &format!("/api/snapshots/{}", id.as_str())),
+            MAX_JSON_BYTES,
+        )?;
         Ok(())
     }
     fn journal(&self, request: &JournalRequest) -> Result<JournalPage> {
@@ -157,7 +204,7 @@ impl Remote for TransferClient {
         )
     }
     fn blob(&self, id: &UploadId, hash: &Sha256, bytes: &[u8]) -> Result<()> {
-        self.send(
+        self.bytes(
             self.request(
                 Method::PUT,
                 &format!(
@@ -169,6 +216,7 @@ impl Remote for TransferClient {
             .header("Content-Type", "application/octet-stream")
             .header("X-Content-Sha256", hash.as_str())
             .body(bytes.to_vec()),
+            MAX_JSON_BYTES,
         )?;
         Ok(())
     }
@@ -187,6 +235,7 @@ impl Remote for TransferClient {
         }
     }
     fn check(&self) -> Result<()> {
+        self.check_cancelled()?;
         let guard = self.state.vault.lock().map_err(|_| failure())?;
         let session = guard.as_ref().ok_or_else(failure)?;
         if session.generation != self.generation
@@ -194,8 +243,80 @@ impl Remote for TransferClient {
             || session.vault.directory_identity().map_err(|_| failure())?
                 != self.binding.folder_identity
         {
-            return Err(Error::Remote("Хранилище изменилось. Начальная передача остановлена; существующие файлы сохранены.".into()));
+            return Err(Error::Transport {
+                kind: FailureKind::Cancelled,
+                retry_after_ms: None,
+            });
         }
         Ok(())
+    }
+}
+
+fn protocol_failure(bytes: &[u8]) -> Option<ProtocolError> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Failure {
+        request_id: String,
+        error: ProtocolError,
+    }
+    let response: Failure = serde_json::from_slice(bytes).ok()?;
+    if response.request_id.is_empty() || response.request_id.len() > 256 {
+        return None;
+    }
+    // Reuse the protocol's semantic validation (including Retry-After bounds).
+    encode_json(&Envelope {
+        protocol_version: PROTOCOL_VERSION,
+        message: Message::Error {
+            error: response.error.clone(),
+        },
+    })
+    .ok()?;
+    Some(response.error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn http_failure_uses_the_server_contract_and_validates_retry_bounds() {
+        for (error, kind) in [
+            (
+                serde_json::json!({"code":"quota_exceeded"}),
+                FailureKind::Quota,
+            ),
+            (
+                serde_json::json!({"code":"unauthenticated"}),
+                FailureKind::Authentication,
+            ),
+            (
+                serde_json::json!({"code":"epoch_mismatch","currentEpoch":format!("epc_{}","7".repeat(32))}),
+                FailureKind::Incompatible,
+            ),
+            (
+                serde_json::json!({"code":"operation_result_expired"}),
+                FailureKind::Permanent,
+            ),
+            (
+                serde_json::json!({"code":"rate_limited","retryAfterMs":7_200_000}),
+                FailureKind::Temporary,
+            ),
+        ] {
+            let bytes = serde_json::to_vec(
+                &serde_json::json!({"requestId":"synthetic-request", "error":error}),
+            )
+            .unwrap();
+            assert_eq!(
+                FailureKind::from_protocol(&protocol_failure(&bytes).unwrap()),
+                kind
+            );
+        }
+        assert!(protocol_failure(
+            br#"{"requestId":"test","error":{"code":"rate_limited","retryAfterMs":86400001}}"#
+        )
+        .is_none());
+        assert!(protocol_failure(
+            br#"{"requestId":"test","error":{"code":"quota_exceeded","extra":true}}"#
+        )
+        .is_none());
     }
 }

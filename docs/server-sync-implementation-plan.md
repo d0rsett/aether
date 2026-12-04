@@ -2,7 +2,7 @@
 
 [Русский](server-sync-implementation-plan.ru.md) · [Original concept](server-sync-plan.md) · [Architecture](architecture.md)
 
-Status: implementation plan. Checkboxes track task completion: stage 1 (sections 1.1–1.4), sections 2.1–2.4, and section 3.1 are complete; remaining capabilities are future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
+Status: implementation plan. Checkboxes track task completion: stages 1–4 and section 5.1 are complete; remaining capabilities are future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
 
 ## 1. Intended outcome
 
@@ -218,12 +218,14 @@ Results: [section 4.4 verification](server-stage-4-4.md).
 
 ### 5.1. Queue state machine
 
-- [ ] Define prepared, queued, sending, outcome-unknown, acknowledged, conflict, and permanent-error transitions.
-- [ ] Retry unknown outcomes using the original operation ID; later edits receive new IDs and correct dependencies.
-- [ ] Order dependent file changes; define parallelism for independent files.
-- [ ] Coalesce edits only when safe; never replace the body of an operation with an unknown server outcome.
-- [ ] Add backoff/jitter, pause, manual retry, and request cancellation on server/vault changes.
-- [ ] Distinguish transient failure, invalid credentials, conflict, incompatible version, and quota; avoid endless retries of permanent errors.
+- [x] Define prepared, queued, sending, outcome-unknown, acknowledged, conflict, and permanent-error transitions.
+- [x] Retry unknown outcomes using the original operation ID; later edits receive new IDs and correct dependencies.
+- [x] Order dependent file changes; define parallelism for independent files.
+- [x] Coalesce edits only when safe; never replace the body of an operation with an unknown server outcome.
+- [x] Add backoff/jitter, pause, manual retry, and request cancellation on server/vault changes.
+- [x] Distinguish transient failure, invalid credentials, conflict, incompatible version, and quota; avoid endless retries of permanent errors.
+
+Results and policy: [queue states and recovery](server-stage-5-1.md). FIFO is serialized across files; compaction and parallel workers are disabled. Exchange remains manual.
 
 ### 5.2. Reconciliation and external edits
 

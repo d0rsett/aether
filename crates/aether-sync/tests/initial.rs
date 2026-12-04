@@ -183,6 +183,7 @@ fn initial_upload_survives_unknown_outcome_and_download_catches_concurrent_chang
     drop(db);
     let mut db = Store::open(&dbpath).unwrap();
     db.recover_sends().unwrap();
+    db.retry_queue_head(&remote.binding).unwrap();
     assert_eq!(
         db.upload_initial(&job, &remote.binding, &remote).unwrap(),
         2

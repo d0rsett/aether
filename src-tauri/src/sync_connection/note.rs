@@ -12,6 +12,7 @@ fn failure(error: aether_sync::Error) -> Error {
     match error {
         aether_sync::Error::Core(error)=>error,
         aether_sync::Error::Remote(message)=>Error::Io(message),
+        aether_sync::Error::Transport { kind, .. } => Error::Io(super::queue::failure_message(kind).into()),
         _=>Error::Io("Обмен заметкой не завершён. Ваши версии сохранены; проверьте подключение и повторите действие.".into()),
     }
 }
@@ -93,6 +94,13 @@ fn finish(
     };
     result(app, db, binding, generation, path, applied, warning)
 }
+fn queue_warning(db: &Store, binding: &Binding) -> Result<Option<String>> {
+    let status = db.queue_status(binding).map_err(failure)?;
+    Ok(Some(match status.head.and_then(|head| head.failure) {
+        Some(kind) => super::queue::failure_message(kind).to_owned(),
+        None => "В очереди остаются неподтверждённые изменения. Разрешите конфликт или выполните обмен предыдущей заметкой.".into(),
+    }))
+}
 fn send(
     db: &mut Store,
     binding: &Binding,
@@ -104,7 +112,7 @@ fn send(
             .claim_exact(binding, &next.operation_id)
             .map_err(failure)?
         else {
-            return Ok(Some("В очереди остаются неподтверждённые изменения. Разрешите конфликт или выполните обмен предыдущей заметкой.".into()));
+            return queue_warning(db, binding);
         };
         let request = (|| {
             let envelope = decode_json(&queued.body).map_err(|_| aether_sync::Error::Invalid)?;
@@ -142,9 +150,10 @@ fn send(
         })();
         match request {
             Ok(true) => {}
-            Ok(false) => return Ok(None),
+            Ok(false) => return queue_warning(db, binding),
             Err(error) => {
-                let _ = db.unknown(binding, &queued.operation_id);
+                db.record_transport_failure(binding, &queued.operation_id, &error)
+                    .map_err(failure)?;
                 return Err(failure(error));
             }
         }
@@ -165,6 +174,11 @@ pub async fn sync_note(
         let _gate = app.sync_gate.lock().map_err(|_| Error::NoVault)?;
         let mut db = store(&app)?;
         let binding = binding(&app, &db, &vault_id, expected)?;
+        if db.queue_status(&binding).map_err(failure)?.paused {
+            return Err(Error::Io(
+                "Обмен приостановлен. Возобновите очередь в настройках подключения.".into(),
+            ));
+        }
         if db
             .pending_initial_upload(&binding)
             .map_err(failure)?
@@ -184,6 +198,7 @@ pub async fn sync_note(
         let mut applied = Vec::new();
         let progress = (|| -> Result<Option<String>> {
             current(&app, &vault_id, expected, |vault| {
+                remote.check_cancelled().map_err(failure)?;
                 db.recover_local_saves(vault, &binding).map_err(failure)?;
                 db.recover_local_resolutions(vault, &binding, &path)
                     .map_err(failure)?;
@@ -207,6 +222,7 @@ pub async fn sync_note(
                     .revision(base.file.file_id(), revision)
                     .map_err(failure)?;
                 current(&app, &vault_id, expected, |vault| {
+                    remote.check_cancelled().map_err(failure)?;
                     for id in uncertain {
                         db.retain_uncertain_note(
                             vault,
@@ -238,6 +254,7 @@ pub async fn sync_note(
                     .map_err(failure)?;
                 through = Some(event.through.clone());
                 current(&app, &vault_id, expected, |vault| {
+                    remote.check_cancelled().map_err(failure)?;
                     if let Some(id) = db
                         .retain_note_event(vault, &binding, &path, &event, draft.as_deref())
                         .map_err(failure)?
