@@ -36,6 +36,9 @@ struct Session {
     _watcher: Option<Watching>,
     generation: u64,
     index_error: Option<String>,
+    _sync_scanner: Option<sync_connection::scanning::Scanning>,
+    scan: Option<aether_sync::reconcile::Scan>,
+    scan_error: bool,
 }
 static GENERATION: AtomicU64 = AtomicU64::new(1);
 #[derive(Clone, serde::Serialize)]
@@ -145,6 +148,12 @@ fn activate(state: &AppState, root: PathBuf) -> Result<VaultInfo> {
                     .as_ref()
                     .is_some_and(|session| session.generation == generation)
                 {
+                    if let Some(scanner) = guard
+                        .as_ref()
+                        .and_then(|session| session._sync_scanner.as_ref())
+                    {
+                        scanner.wake();
+                    }
                     let _ = app.emit(
                         "knowledge:changed",
                         KnowledgeEvent {
@@ -178,7 +187,16 @@ fn activate(state: &AppState, root: PathBuf) -> Result<VaultInfo> {
         _watcher: watcher,
         generation,
         index_error,
+        _sync_scanner: None,
+        scan: None,
+        scan_error: false,
     });
+    if let Some(session) = guard.as_mut() {
+        match sync_connection::scanning::Scanning::start(state, generation) {
+            Ok(scanner) => session._sync_scanner = Some(scanner),
+            Err(_) => session.scan_error = true,
+        }
+    }
     Ok(info)
 }
 
@@ -1137,6 +1155,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             sync_connection::sync_status,
+            sync_connection::reconcile::sync_reconcile,
             sync_connection::sync_vaults,
             sync_connection::sync_connect,
             sync_connection::sync_disconnect,

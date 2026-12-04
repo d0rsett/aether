@@ -229,21 +229,25 @@ Results and policy: [queue states and recovery](server-stage-5-1.md). FIFO is se
 
 ### 5.2. Reconciliation and external edits
 
-- [ ] Scan at startup and periodically; watcher events accelerate detection but are not authoritative.
-- [ ] Handle partial external writes and recheck stability before enqueueing; do not immediately upload a truncated intermediate file.
-- [ ] Queue externally saved changes without introducing implicit saving of Aether buffers.
-- [ ] On expired cursor, reconcile a fresh snapshot against bases and queue without dropping pending operations.
-- [ ] On restored-server epoch changes, reconcile while preserving newer local versions.
-- [ ] Resume interrupted transfers; clean temporary data only after checking active references.
-- [ ] Show local, connecting, syncing, offline, paused, conflict, and error states with pending counts and useful explanations.
-- [ ] Device revocation stops exchange without deleting local files or drafts.
+Completed: [reconciliation and external edits](server-stage-5-2.md). Saved-file observation, resumable snapshot reconciliation, epoch changes and device-revocation handling are implemented and verified.
+
+- [x] Scan at startup and periodically; watcher events accelerate detection but are not authoritative.
+- [x] Handle partial external writes and recheck stability before enqueueing; do not immediately upload a truncated intermediate file.
+- [x] Queue externally saved changes without introducing implicit saving of Aether buffers.
+- [x] On expired cursor, reconcile a fresh snapshot against bases and queue without dropping pending operations.
+- [x] On restored-server epoch changes, reconcile while preserving newer local versions.
+- [x] Resume interrupted transfers; clean temporary data only after checking active references.
+- [x] Show local, connecting, syncing, offline, paused, conflict, and error states with pending counts and useful explanations.
+- [x] Device revocation stops exchange without deleting local files or drafts.
 
 ### 5.3. Verification and exit
 
-- [ ] Test long offline periods, repeated saves, restart, and reconnection.
-- [ ] Test lost responses, retried requests, duplicate events, missing notifications, and interrupted journal pagination.
-- [ ] Test client disk-full, read-only files, Windows sharing locks, and local database failures.
-- [ ] Restore an older server backup while local changes remain pending.
+Verified: [queue and reconciliation acceptance](server-stage-5-3.md). The matrix records offline recovery, duplicate and interrupted exchange, client storage failures and older-server restoration, including the limits of capacity testing.
+
+- [x] Test long offline periods, repeated saves, restart, and reconnection.
+- [x] Test lost responses, retried requests, duplicate events, missing notifications, and interrupted journal pagination.
+- [x] Test client disk-full, read-only files, Windows sharing locks, and local database failures.
+- [x] Restore an older server backup while local changes remain pending.
 
 Exit: queue and reconciliation survive outages and crashes; errors remain visible and saved content is recoverable.
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch } from "react";
 import {
   syncApi,
+  api,
   errorMessage,
   type NoteExchange,
   type NoteVersions,
@@ -120,12 +121,67 @@ export function useWorkspaceSync({
       );
       if (!state.vault || !snapshot || !/\.(md|markdown)$/i.test(snapshot.path))
         return false;
+      const snapshots = state.workspace.tabs;
+      const reconciliation = await syncApi.reconcile({
+        vaultId: state.vault.id,
+        drafts: snapshots
+          .filter((tab) => dirty(tab) && /\.(md|markdown)$/i.test(tab.path))
+          .map((tab) => ({ path: tab.path, content: tab.content })),
+        force: false,
+      });
+      if (
+        !live.current ||
+        session.current.generation !== generation ||
+        getCurrent().vault !== vault
+      )
+        return false;
+      for (const change of reconciliation.changes) {
+        const opened = tab(state.vault.id, change.path);
+        if (!opened) continue;
+        // Full-vault IPC carries metadata only. Read one currently open file and
+        // refuse to apply a result superseded by a subsequent external write.
+        const disk = await api.read(state.vault.id, change.path);
+        if (disk.revision !== change.revision) {
+          setRefresh();
+          continue;
+        }
+        const exchange: NoteExchange = {
+          note: disk,
+          applied: change.applied,
+          conflicts: [],
+          warning: null,
+        };
+        const previous = snapshots.find((tab) => tab.path === change.path);
+        if (previous) await reconcile(state.vault.id, previous, exchange);
+        else {
+          const current = tab(state.vault.id, change.path);
+          if (!current || !change.applied.length) continue;
+          if (dirty(current)) {
+            const protectedVersion = await syncApi.protectDraft({
+              vaultId: state.vault.id,
+              path: current.path,
+              id: change.applied[change.applied.length - 1],
+              draft: current.content,
+            });
+            if (tab(state.vault.id, current.path))
+              await show(state.vault.id, current.path, protectedVersion);
+          } else {
+            await reconcile(state.vault.id, current, exchange);
+          }
+        }
+      }
+      if (!reconciliation.complete) {
+        if (reconciliation.warning) setError(t(reconciliation.warning));
+        return false;
+      }
+      const current = tab(state.vault.id, snapshot.path);
+      if (!current) return false;
       const result = await syncApi.note({
         vaultId: state.vault.id,
         path: snapshot.path,
-        draft: dirty(snapshot) ? snapshot.content : null,
+        draft: dirty(current) ? current.content : null,
       });
-      await reconcile(state.vault.id, snapshot, result);
+      await reconcile(state.vault.id, current, result);
       return true;
     } catch (error) {
       if (live.current && session.current.generation === generation)

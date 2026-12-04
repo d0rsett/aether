@@ -28,7 +28,7 @@ pub struct SavedChange {
 impl Store {
     pub fn unsubmitted_saves(&self, binding: &Binding) -> Result<u64> {
         self.require(binding)?;
-        let count:i64=self.db.query_row("SELECT count(*) FROM local_saves s WHERE binding_id=?1 AND state IN ('prepared','saved','uncertain') AND NOT EXISTS(SELECT 1 FROM queue q WHERE q.binding_id=s.binding_id AND q.operation_id='op_'||s.id)",[&binding.id],|r|r.get(0))?;
+        let count:i64=self.db.query_row("SELECT count(*) FROM local_saves s WHERE binding_id=?1 AND state IN ('prepared','saved','uncertain') AND NOT EXISTS(SELECT 1 FROM epoch_held_saves h WHERE h.save_id=s.id) AND NOT EXISTS(SELECT 1 FROM queue q WHERE q.binding_id=s.binding_id AND q.operation_id='op_'||s.id)",[&binding.id],|r|r.get(0))?;
         u64::try_from(count).map_err(|_| Error::Invalid)
     }
     /// Probe the established binding schema without migration or write access. Missing
@@ -96,10 +96,19 @@ impl Store {
             return Ok(None);
         }
         let id = crate::identifier()?;
+        let tx = rusqlite::Transaction::new_unchecked(
+            &self.db,
+            rusqlite::TransactionBehavior::Immediate,
+        )?;
+        self.require_saved_binding(&binding)?;
         self.db.execute(
             "INSERT INTO local_saves(id,binding_id,file_id,path,before_hash,after_hash,bytes,state) VALUES(?1,?2,?3,?4,?5,?6,?7,'prepared')",
             params![id,binding.id,file_id.as_str(),path,expected,revision(bytes),bytes],
         )?;
+        if let Some(run) = crate::reconcile::mapping_hold(&self.db, &binding, file_id)? {
+            crate::reconcile::hold_file(&self.db, &binding, &run, file_id)?;
+        }
+        tx.commit()?;
         Ok(Some(id))
     }
 
@@ -121,7 +130,10 @@ impl Store {
         if self.binding(vault)?.as_ref() != Some(binding) {
             return Err(Error::Binding);
         }
-        let mut query = self.db.prepare("SELECT id,path,before_hash,after_hash FROM local_saves WHERE binding_id=?1 AND state='prepared' ORDER BY rowid")?;
+        // A conflict choice commits its selected server baseline and supersedes
+        // older operations as one resolution. Generic save recovery cannot
+        // promote that intent before complete_local_resolution performs it.
+        let mut query = self.db.prepare("SELECT id,path,before_hash,after_hash FROM local_saves s WHERE binding_id=?1 AND state='prepared' AND NOT EXISTS(SELECT 1 FROM local_resolutions r WHERE r.job_id=s.id AND r.state='prepared') ORDER BY rowid")?;
         let pending = query
             .query_map([&binding.id], |r| {
                 Ok((

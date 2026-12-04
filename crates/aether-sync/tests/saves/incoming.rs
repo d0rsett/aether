@@ -20,6 +20,60 @@ pub(super) fn incoming(
 }
 
 #[test]
+fn replayed_incoming_event_does_not_replace_later_local_bytes_or_duplicate_effects() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (vault, binding, mut store) = setup(tmp.path());
+    let event = incoming(&store, &binding, b"First server version", "19");
+    let id = store
+        .retain_note_event(&vault, &binding, "A.md", &event, None)
+        .unwrap()
+        .unwrap();
+    assert!(store
+        .apply_retained_note(&vault, &binding, &id, None)
+        .unwrap());
+    std::fs::write(vault.root().join("A.md"), b"Newer externally saved text").unwrap();
+    drop(store);
+    let mut store = Store::open(&tmp.path().join("exchange.db")).unwrap();
+    assert!(store
+        .retain_note_event(&vault, &binding, "A.md", &event, None)
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        vault.read_note("A.md").unwrap().content,
+        "Newer externally saved text"
+    );
+    assert!(store.note_conflicts(&binding, "A.md").unwrap().is_empty());
+    assert!(store
+        .pending_note_updates(&binding, "A.md")
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        store
+            .note_position(&binding, event.file.as_ref().unwrap().file_id())
+            .unwrap(),
+        event.cursor
+    );
+    assert_eq!(
+        store
+            .scan_saved_changes(&vault, &binding, 0)
+            .unwrap()
+            .captured,
+        0
+    );
+    assert_eq!(
+        store
+            .scan_saved_changes(&vault, &binding, 2000)
+            .unwrap()
+            .captured,
+        1
+    );
+    assert_eq!(
+        store.local_saves(&binding).unwrap()[0].bytes,
+        b"Newer externally saved text"
+    );
+}
+
+#[test]
 fn incoming_is_replayed_after_restart_and_only_then_acknowledged_without_echo() {
     let tmp = tempfile::tempdir().unwrap();
     let (vault, binding, mut store) = setup(tmp.path());
@@ -181,6 +235,21 @@ fn incoming_database_failure_after_replacement_replays_acknowledgment_without_re
         std::fs::read(vault.root().join("A.md")).unwrap(),
         b"Server edit"
     );
+    assert_eq!(
+        store
+            .scan_saved_changes(&vault, &binding, 0)
+            .unwrap()
+            .captured,
+        0
+    );
+    assert_eq!(
+        store
+            .scan_saved_changes(&vault, &binding, 2000)
+            .unwrap()
+            .captured,
+        0
+    );
+    assert!(store.local_saves(&binding).unwrap().is_empty());
     let file = event.file.as_ref().unwrap().file_id();
     assert_eq!(
         store

@@ -65,13 +65,12 @@ pub struct NoteEvent {
 
 impl Store {
     pub fn note_base(&self, binding: &Binding, path: &str) -> Result<Base> {
-        let matches = self
-            .bases(binding)?
-            .into_iter()
-            .filter(
-                |base| matches!(&base.file,FileState::Live{path:found,..} if found.as_str()==path),
-            )
-            .collect::<Vec<_>>();
+        self.require(binding)?;
+        let mut query=self.db.prepare("SELECT json FROM bases WHERE binding_id=?1 AND json_extract(json,'$.file.path')=?2 AND json_extract(json,'$.file.kind')='live' LIMIT 2")?;
+        let matches = query
+            .query_map(params![binding.id, path], |row| row.get::<_, String>(0))?
+            .map(|row| decode::<Base>(&row?))
+            .collect::<Result<Vec<_>>>()?;
         match matches.as_slice() {
             [base] if base.epoch == binding.epoch => Ok(base.clone()),
             _ => Err(Error::Binding),

@@ -1,4 +1,43 @@
 export const syncEnglish: Record<string, string> = {
+  "Доступ устройства отклонён. Файлы и черновики сохранены. Проверьте доступ на сервере и подключитесь заново.":
+    "Device access was denied. Files and drafts are retained. Check access on the server and reconnect.",
+  Локально: "Local",
+  Подключение: "Connecting",
+  Обмен: "Syncing",
+  "Готово к обмену": "Ready to exchange",
+  "Нет сети": "Offline",
+  Пауза: "Paused",
+  "Файл отсутствует в серверном снимке; локальная версия сохранена.":
+    "The server snapshot does not contain this file; its local version is retained.",
+  "Изменение пути или типа файла требует отдельного решения.":
+    "A path or file-type change requires a separate decision.",
+  "Серверный файл не сопоставлен с локальным; объединение не выполняется.":
+    "The server file is not matched to a local file; no merge is performed.",
+  "Изменение требует отдельной проверки.": "This change needs separate review.",
+  "Сверка ожидает продолжения. Повторите обмен заметкой.":
+    "Reconciliation is waiting to continue. Run note exchange again.",
+  "Результаты сверки требуют проверки": "Reconciliation results need review",
+  "Сверка не завершена. Ваши версии и прогресс сохранены; повторите обмен для продолжения.":
+    "Reconciliation is incomplete. Your versions and progress are retained; run exchange again to continue.",
+  "Часть изменений получена. Сверка прервана; версии сохранены, повторите обмен для продолжения.":
+    "Some changes were received. Reconciliation was interrupted; versions are retained. Run exchange again to continue.",
+  "Слишком много открытого несохранённого текста для обмена. Сохраните часть заметок и повторите действие.":
+    "Too much unsaved text is open for exchange. Save some notes and retry.",
+  "Не удалось проверить открытые заметки для обмена.":
+    "Open notes could not be validated for exchange.",
+  "Версий для проверки": "Retained versions to review",
+  "Они сохранены отдельно и не отправляются автоматически.":
+    "They are retained separately and are not sent automatically.",
+  "Не удалось проверить сохранённые файлы. Проверьте доступ к папке; проверка повторится автоматически.":
+    "Saved files could not be checked. Check folder access; the check will retry automatically.",
+  "Ожидаем завершения записи файлов другим приложением.":
+    "Waiting for another application to finish writing files.",
+  "Некоторые внешние изменения требуют проверки. Файлы не заменены и не удалены.":
+    "Some external changes need review. Files have not been replaced or deleted.",
+  "Файл отсутствует": "File is missing",
+  "Не удалось прочитать файл": "Could not read the file",
+  "Неподдерживаемый текстовый формат": "Unsupported text format",
+  "Неоднозначный путь файла": "Ambiguous file path",
   "Очередь ожидает повтора или решения ошибки. Проверьте состояние очереди в настройках подключения.":
     "The queue is waiting for a retry or error resolution. Check its state in connection settings.",
   "Обмен приостановлен": "Exchange paused",

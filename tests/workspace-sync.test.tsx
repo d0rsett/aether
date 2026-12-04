@@ -1,8 +1,9 @@
-import { act, renderHook, cleanup } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { act, renderHook, cleanup, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useWorkspaceSync } from "../src/app/workspaceSync";
 import {
   syncApi,
+  api,
   type NoteExchange,
   type VaultInfo,
 } from "../src/services/api";
@@ -12,10 +13,213 @@ import {
   type Action,
 } from "../src/workspace/model";
 import type { WorkspaceSnapshot } from "../src/app/workspaceTypes";
+type PublishedChange = Awaited<
+  ReturnType<typeof syncApi.reconcile>
+>["changes"][number];
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+beforeEach(() => {
+  vi.spyOn(api, "read").mockImplementation(async (_vaultId, path) =>
+    path === "B.md"
+      ? { path, content: "Server B", revision: "b2" }
+      : { path, content: "Server", revision: "r2" },
+  );
+  vi.spyOn(syncApi, "reconcile").mockResolvedValue({
+    changes: [],
+    complete: true,
+    warning: null,
+  });
+});
+
+it("updates another open note even if the initiating tab closes during full reconciliation", async () => {
+  const s = setup();
+  s.dispatch({
+    type: "open",
+    note: { path: "B.md", content: "Before B", revision: "b1" },
+    background: true,
+  });
+  let release: (value: {
+    changes: PublishedChange[];
+    complete: boolean;
+    warning: string | null;
+  }) => void = () => {};
+  vi.spyOn(syncApi, "reconcile").mockReturnValue(
+    new Promise((done) => {
+      release = done;
+    }),
+  );
+  const note = vi.spyOn(syncApi, "note");
+  let running: Promise<boolean> | undefined;
+  act(() => {
+    running = s.hook.result.current.synchronize();
+  });
+  s.dispatch({ type: "close", path: "A.md" });
+  await act(async () => {
+    release({
+      changes: [
+        {
+          path: "B.md",
+          revision: "b2",
+          applied: ["incoming"],
+        },
+      ],
+      complete: true,
+      warning: null,
+    });
+    await running;
+  });
+  expect(s.state.workspace.tabs[0].content).toBe("Server B");
+  expect(s.state.workspace.tabs[0].revision).toBe("b2");
+  expect(note).not.toHaveBeenCalled();
+});
+
+it("protects a dirty note opened during a pending full reconciliation", async () => {
+  const s = setup();
+  let release: (value: {
+    changes: PublishedChange[];
+    complete: boolean;
+    warning: string | null;
+  }) => void = () => {};
+  vi.spyOn(syncApi, "reconcile").mockReturnValue(
+    new Promise((done) => {
+      release = done;
+    }),
+  );
+  vi.spyOn(syncApi, "note").mockResolvedValue({
+    ...s.incoming,
+    note: { path: "A.md", content: "Original", revision: "r1" },
+    applied: [],
+  });
+  const protect = vi
+    .spyOn(syncApi, "protectDraft")
+    .mockResolvedValue({ ...s.incoming, applied: [] });
+  let running: Promise<boolean> | undefined;
+  act(() => {
+    running = s.hook.result.current.synchronize();
+  });
+  s.dispatch({
+    type: "open",
+    note: { path: "B.md", content: "Before B", revision: "b1" },
+    background: true,
+  });
+  s.dispatch({ type: "edit", path: "B.md", content: "Newly opened draft" });
+  await act(async () => {
+    release({
+      changes: [
+        {
+          path: "B.md",
+          revision: "b2",
+          applied: ["incoming"],
+        },
+      ],
+      complete: true,
+      warning: null,
+    });
+    await running;
+  });
+  expect(protect).toHaveBeenCalledWith({
+    vaultId: "vault",
+    path: "B.md",
+    id: "incoming",
+    draft: "Newly opened draft",
+  });
+  expect(
+    s.state.workspace.tabs.find((tab) => tab.path === "B.md")?.content,
+  ).toBe("Newly opened draft");
+});
+
+it("refreshes a clean note opened during reconciliation only against the observed disk revision", async () => {
+  const s = setup();
+  let release: (value: {
+    changes: PublishedChange[];
+    complete: boolean;
+    warning: string | null;
+  }) => void = () => {};
+  vi.spyOn(syncApi, "reconcile").mockReturnValue(
+    new Promise((done) => {
+      release = done;
+    }),
+  );
+  vi.spyOn(syncApi, "note").mockResolvedValue({
+    ...s.incoming,
+    note: { path: "A.md", content: "Original", revision: "r1" },
+    applied: [],
+  });
+  vi.spyOn(api, "read").mockResolvedValue({
+    path: "B.md",
+    content: "Server B",
+    revision: "b2",
+  });
+  let running: Promise<boolean> | undefined;
+  act(() => {
+    running = s.hook.result.current.synchronize();
+  });
+  s.dispatch({
+    type: "open",
+    note: { path: "B.md", content: "Before B", revision: "b1" },
+    background: true,
+  });
+  await act(async () => {
+    release({
+      changes: [
+        {
+          path: "B.md",
+          revision: "b2",
+          applied: ["incoming"],
+        },
+      ],
+      complete: true,
+      warning: null,
+    });
+    await running;
+  });
+  expect(api.read).toHaveBeenCalledWith("vault", "B.md");
+  expect(
+    s.state.workspace.tabs.find((tab) => tab.path === "B.md")?.content,
+  ).toBe("Server B");
+});
+
+it("retains typing during preflight and applies partial results before reporting an interrupted reconciliation", async () => {
+  const s = setup();
+  let release: (value: {
+    changes: PublishedChange[];
+    complete: boolean;
+    warning: string | null;
+  }) => void = () => {};
+  vi.spyOn(syncApi, "reconcile").mockReturnValue(
+    new Promise((done) => {
+      release = done;
+    }),
+  );
+  const protect = vi
+    .spyOn(syncApi, "protectDraft")
+    .mockResolvedValue({ ...s.incoming, applied: [] });
+  const note = vi.spyOn(syncApi, "note");
+  let running: Promise<boolean> | undefined;
+  act(() => {
+    running = s.hook.result.current.synchronize();
+  });
+  s.dispatch({ type: "edit", path: "A.md", content: "Typed during preflight" });
+  await act(async () => {
+    release({
+      changes: [{ path: "A.md", revision: "r2", applied: ["incoming"] }],
+      complete: false,
+      warning: "Сверка прервана",
+    });
+    await running;
+  });
+  expect(protect).toHaveBeenCalledWith({
+    vaultId: "vault",
+    path: "A.md",
+    id: "incoming",
+    draft: "Typed during preflight",
+  });
+  expect(s.state.workspace.tabs[0].content).toBe("Typed during preflight");
+  expect(note).not.toHaveBeenCalled();
+  expect(s.props.setError).toHaveBeenCalledWith("Сверка прервана");
 });
 function setup() {
   const vault: VaultInfo = {
@@ -120,6 +324,7 @@ it("retains text typed while an incoming request is pending instead of replacing
     running = s.hook.result.current.synchronize();
   });
   expect(s.hook.result.current.syncBusy).toBe(true);
+  await waitFor(() => expect(syncApi.note).toHaveBeenCalledTimes(1));
   s.dispatch({ type: "edit", path: "A.md", content: "Typed while receiving" });
   await act(async () => {
     release({
@@ -157,7 +362,7 @@ it("reconciles an already applied partial result and presents its warning", asyn
 it("ignores a late result after reactivating a vault at the same path", async () => {
   const s = setup();
   let release: (value: NoteExchange) => void = () => {};
-  vi.spyOn(syncApi, "note").mockReturnValue(
+  const note = vi.spyOn(syncApi, "note").mockReturnValue(
     new Promise((done) => {
       release = done;
     }),
@@ -166,6 +371,7 @@ it("ignores a late result after reactivating a vault at the same path", async ()
   act(() => {
     running = s.hook.result.current.synchronize();
   });
+  await waitFor(() => expect(note).toHaveBeenCalledTimes(1));
   const next = { ...s.props.vault };
   s.state.vault = next;
   s.hook.rerender({ ...s.props, vault: next });

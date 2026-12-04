@@ -2,6 +2,74 @@
 use super::support::*;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SyncCommand {
+    id: String,
+    vault_id: aether_protocol::VaultId,
+    action: SyncAction,
+}
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum SyncAction {
+    TrimJournal,
+    RotateEpoch,
+    RevokeDevice { device: aether_protocol::DeviceId },
+}
+
+// Test-only local controls exercise actual persisted server transitions; no
+// administrative testing endpoint is included in the shipped server.
+fn sync_command(store: &crate::storage::Store, control: &std::path::Path) -> crate::Result<()> {
+    let path = control.join("sync-command.json");
+    if !path.exists() {
+        return Ok(());
+    }
+    if std::fs::metadata(&path)?.len() > 4096 {
+        return Err(crate::Error::Task);
+    }
+    let command: SyncCommand = serde_json::from_slice(&std::fs::read(&path)?)?;
+    if command.id.is_empty() || command.id.len() > 64 {
+        return Err(crate::Error::Task);
+    }
+    let _gate = store.gate.lock().map_err(|_| crate::Error::Task)?;
+    let mut db = store.connection()?;
+    let tx = db.transaction()?;
+    let mut epoch: String = tx.query_row(
+        "SELECT epoch FROM vaults WHERE id=?1",
+        [command.vault_id.as_str()],
+        |row| row.get(0),
+    )?;
+    match command.action {
+        SyncAction::TrimJournal => {
+            tx.execute(
+                "DELETE FROM journal_events WHERE vault_id=?1",
+                [command.vault_id.as_str()],
+            )?;
+        }
+        SyncAction::RotateEpoch => {
+            epoch = crate::auth::random_id("epc")?;
+            tx.execute(
+                "UPDATE vaults SET epoch=?2 WHERE id=?1",
+                rusqlite::params![command.vault_id.as_str(), epoch],
+            )?;
+        }
+        SyncAction::RevokeDevice { device } => {
+            let changed = tx.execute("UPDATE devices SET revoked_at=1 WHERE id=?1 AND owner_id=(SELECT owner_id FROM vaults WHERE id=?2)", rusqlite::params![device.as_str(), command.vault_id.as_str()])?;
+            if changed != 1 {
+                return Err(crate::Error::Task);
+            }
+        }
+    }
+    tx.commit()?;
+    std::fs::remove_file(path)?;
+    aether_core::files::atomic_write(
+        &control.join("sync-done.json"),
+        &serde_json::to_vec(&serde_json::json!({"id":command.id,"epoch":epoch}))?,
+        true,
+    )?;
+    Ok(())
+}
+
 #[test]
 fn browser_ui_worker() -> TestResult {
     let Some(control) = std::env::var_os("AETHER_BROWSER_UI_CONTROL") else {
@@ -44,6 +112,10 @@ fn browser_ui_worker() -> TestResult {
             loop {
                 tokio::time::sleep(Duration::from_millis(50)).await;
                 if control.join("stop").exists() {
+                    break;
+                }
+                if let Err(error) = sync_command(&worker, &control) {
+                    eprintln!("Isolated sync fixture control failed: {error}");
                     break;
                 }
                 if control.join("expire").exists() {

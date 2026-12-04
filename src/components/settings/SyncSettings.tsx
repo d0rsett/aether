@@ -26,6 +26,32 @@ const queueFailure = {
   permanent: "Окончательный отказ сервера",
   cancelled: "Передача отменена",
 };
+const connectionPhase = {
+  local: "Локально",
+  connecting: "Подключение",
+  syncing: "Обмен",
+  ready: "Готово к обмену",
+  offline: "Нет сети",
+  paused: "Пауза",
+  conflict: "Конфликт",
+  error: "Ошибка",
+};
+function reconciliationReason(reason: string) {
+  switch (reason) {
+    case "missing_server_file":
+      return t(
+        "Файл отсутствует в серверном снимке; локальная версия сохранена.",
+      );
+    case "unsupported_file_change":
+      return t("Изменение пути или типа файла требует отдельного решения.");
+    case "untracked_server_file":
+      return t(
+        "Серверный файл не сопоставлен с локальным; объединение не выполняется.",
+      );
+    default:
+      return t("Изменение требует отдельной проверки.");
+  }
+}
 
 export function SyncSettings({ vaultId }: { vaultId?: string }) {
   const [status, setStatus] = useState<SyncStatus | null>(null);
@@ -41,18 +67,38 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
   const [folder, setFolder] = useState("");
   const [initial, setInitial] = useState<InitialResult | null>(null);
   const mounted = useRef(true);
+  const context = useRef({ vaultId, generation: 0 });
+  if (context.current.vaultId !== vaultId) {
+    context.current = { vaultId, generation: context.current.generation + 1 };
+  }
+  const generation = context.current.generation;
+  const current = () =>
+    mounted.current && context.current.generation === generation;
   useEffect(() => {
     mounted.current = true;
-    if (vaultId)
-      void syncApi
-        .status(vaultId)
-        .then((value) => {
-          if (mounted.current) setStatus(value);
-        })
-        .catch((failure) => {
-          if (mounted.current) setError(errorMessage(failure));
-        });
+    let disposed = false;
+    let fetching = false;
+    const refresh = async () => {
+      if (!vaultId || fetching) return;
+      fetching = true;
+      try {
+        const value = await syncApi.status(vaultId);
+        if (!disposed) setStatus(value);
+      } catch (failure) {
+        if (!disposed) setError(errorMessage(failure));
+      } finally {
+        fetching = false;
+      }
+    };
+    setStatus(null);
+    setBusy(false);
+    setError("");
+    setInitial(null);
+    void refresh();
+    const timer = setInterval(() => void refresh(), 2000);
     return () => {
+      disposed = true;
+      clearInterval(timer);
       mounted.current = false;
     };
   }, [vaultId]);
@@ -64,17 +110,17 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
     try {
       await action();
     } catch (failure) {
-      if (mounted.current) setError(errorMessage(failure));
+      if (current()) setError(errorMessage(failure));
     } finally {
       if (vaultId) {
         try {
           const value = await syncApi.status(vaultId);
-          if (mounted.current) setStatus(value);
+          if (current()) setStatus(value);
         } catch (failure) {
-          if (mounted.current) setError(errorMessage(failure));
+          if (current()) setError(errorMessage(failure));
         }
       }
-      if (mounted.current) setBusy(false);
+      if (current()) setBusy(false);
     }
   };
   const reset = () => {
@@ -82,7 +128,7 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
     setSelected("");
   };
   const completed = (result: InitialResult) => {
-    if (!mounted.current) return;
+    if (!current()) return;
     setInitial(result);
     if (result.warning) setError(t(result.warning));
   };
@@ -107,6 +153,13 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
           {error}
         </p>
       )}
+      {status && (
+        <p role="status">
+          {busy
+            ? t(status.binding ? "Обмен" : "Подключение")
+            : t(connectionPhase[status.phase])}
+        </p>
+      )}
       {status?.binding ? (
         <>
           <p role="status">
@@ -120,11 +173,77 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
               )}
             </p>
           )}
+          {status.connectionFailure &&
+            (status.connectionFailure === "authentication" ||
+              status.queue?.head?.failure !== status.connectionFailure) && (
+              <p role="alert">
+                {status.connectionFailure === "authentication"
+                  ? t(
+                      "Доступ устройства отклонён. Файлы и черновики сохранены. Проверьте доступ на сервере и подключитесь заново.",
+                    )
+                  : t(queueFailure[status.connectionFailure])}
+              </p>
+            )}
           <p>
             {t("Операций в очереди")}: {status.pending}
           </p>
+          {status.reconciliation && !status.reconciliation.complete && (
+            <p>{t("Сверка ожидает продолжения. Повторите обмен заметкой.")}</p>
+          )}
+          {!!status.reconciliation?.issues.length && (
+            <div role="alert" className="form-error">
+              <p>{t("Результаты сверки требуют проверки")}</p>
+              <ul>
+                {status.reconciliation.issues.map((issue, index) => (
+                  <li key={`${issue.path}:${index}`}>
+                    {issue.path} — {reconciliationReason(issue.reason)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {status.scanError && (
+            <p role="alert">
+              {t(
+                "Не удалось проверить сохранённые файлы. Проверьте доступ к папке; проверка повторится автоматически.",
+              )}
+            </p>
+          )}
+          {!!status.scan?.settling && (
+            <p>{t("Ожидаем завершения записи файлов другим приложением.")}</p>
+          )}
+          {!!status.scan?.issues.length && (
+            <div className="form-error" role="alert">
+              <p>
+                {t(
+                  "Некоторые внешние изменения требуют проверки. Файлы не заменены и не удалены.",
+                )}
+              </p>
+              <ul>
+                {status.scan.issues.map((issue) => (
+                  <li key={issue.path}>
+                    {issue.path} —{" "}
+                    {t(
+                      {
+                        missing: "Файл отсутствует",
+                        unreadable: "Не удалось прочитать файл",
+                        unsupported: "Неподдерживаемый текстовый формат",
+                        ambiguous: "Неоднозначный путь файла",
+                      }[issue.kind],
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {status.queue && (
             <div className="sync-initial">
+              {!!status.queue.held && (
+                <p role="alert">
+                  {t("Версий для проверки")}: {status.queue.held}.{" "}
+                  {t("Они сохранены отдельно и не отправляются автоматически.")}
+                </p>
+              )}
               <p role="status">
                 {status.queue.paused
                   ? t("Обмен приостановлен")
@@ -215,7 +334,7 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
               onClick={() =>
                 void run(async () => {
                   const parent = await api.chooseVaultParent();
-                  if (!parent || !mounted.current) return;
+                  if (!parent || !current()) return;
                   completed(
                     await syncApi.initialDownload({
                       vaultId,
@@ -253,7 +372,7 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
                   username,
                   password,
                 });
-                if (!mounted.current) return;
+                if (!current()) return;
                 setVaults(rows);
                 setSelected(rows[0]?.id ?? "");
                 if (!rows.length)
@@ -268,10 +387,9 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
                     remoteVault: selected,
                     label,
                   });
-                  if (mounted.current && result.warning)
-                    setError(t(result.warning));
+                  if (current() && result.warning) setError(t(result.warning));
                 } finally {
-                  if (mounted.current) setPassword("");
+                  if (current()) setPassword("");
                 }
               }
             });
@@ -363,7 +481,7 @@ export function SyncSettings({ vaultId }: { vaultId?: string }) {
                       }),
                     );
                   } finally {
-                    if (mounted.current) setPassword("");
+                    if (current()) setPassword("");
                   }
                 })
               }

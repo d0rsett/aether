@@ -72,6 +72,7 @@ pub struct QueueStatus {
     pub paused: bool,
     pub prepared: u64,
     pub pending: u64,
+    pub held: u64,
     pub head: Option<Head>,
 }
 
@@ -107,6 +108,7 @@ impl Store {
         error: &Error,
     ) -> Result<()> {
         let (kind, delay) = match error {
+            Error::ReconciliationRequired => (FailureKind::Incompatible, None),
             Error::Transport {
                 kind,
                 retry_after_ms,
@@ -137,7 +139,7 @@ impl Store {
             [&binding.id],
             |r| r.get(0),
         )?;
-        let mut query=self.db.prepare("SELECT q.operation_id,q.state,coalesce(a.attempts,0),coalesce(a.next_at_ms,0),a.failure_json FROM queue q LEFT JOIN queue_attempts a ON a.binding_id=q.binding_id AND a.operation_id=q.operation_id WHERE q.binding_id=?1 AND q.state!='confirmed' AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=q.binding_id AND r.operation_id=q.operation_id) ORDER BY q.ordinal LIMIT 1")?;
+        let mut query=self.db.prepare("SELECT q.operation_id,q.state,coalesce(a.attempts,0),coalesce(a.next_at_ms,0),a.failure_json FROM queue q LEFT JOIN queue_attempts a ON a.binding_id=q.binding_id AND a.operation_id=q.operation_id WHERE q.binding_id=?1 AND q.state!='confirmed' AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=q.binding_id AND r.operation_id=q.operation_id) AND NOT EXISTS(SELECT 1 FROM epoch_held_operations h WHERE h.binding_id=q.binding_id AND h.operation_id=q.operation_id) ORDER BY q.ordinal LIMIT 1")?;
         let row: Option<(String, String, u32, i64, Option<String>)> = query
             .query_row([&binding.id], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
@@ -160,8 +162,14 @@ impl Store {
             paused,
             prepared: self.unsubmitted_saves(binding)?,
             pending: self.pending(binding)?,
+            held: self.epoch_held_count(binding)?,
             head,
         })
+    }
+    pub fn epoch_held_count(&self, binding: &Binding) -> Result<u64> {
+        self.require(binding)?;
+        let count:i64=self.db.query_row("SELECT (SELECT count(*) FROM epoch_held_saves h JOIN local_saves s ON s.id=h.save_id WHERE s.binding_id=?1 AND s.state IN ('prepared','saved','uncertain'))+(SELECT count(*) FROM epoch_held_operations h WHERE h.binding_id=?1 AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=h.binding_id AND r.operation_id=h.operation_id) AND NOT EXISTS(SELECT 1 FROM local_saves s JOIN epoch_held_saves es ON es.save_id=s.id WHERE s.binding_id=h.binding_id AND s.operation_id=h.operation_id))",[&binding.id],|row|row.get(0))?;
+        count.try_into().map_err(|_| Error::Invalid)
     }
     /// Only an in-flight/unknown request can acquire transport failure metadata.
     /// Known permanent failures stop automatic work but retain the exact request.
@@ -217,7 +225,7 @@ impl Store {
     pub fn retry_queue_head(&mut self, binding: &Binding) -> Result<()> {
         self.require(binding)?;
         let tx = self.db.transaction()?;
-        let row:Option<(String,String,Option<String>)>=tx.query_row("SELECT operation_id,state,receipt FROM queue q WHERE binding_id=?1 AND state!='confirmed' AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=q.binding_id AND r.operation_id=q.operation_id) ORDER BY ordinal LIMIT 1",[&binding.id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+        let row:Option<(String,String,Option<String>)>=tx.query_row("SELECT operation_id,state,receipt FROM queue q WHERE binding_id=?1 AND state!='confirmed' AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=q.binding_id AND r.operation_id=q.operation_id) AND NOT EXISTS(SELECT 1 FROM epoch_held_operations h WHERE h.binding_id=q.binding_id AND h.operation_id=q.operation_id) ORDER BY ordinal LIMIT 1",[&binding.id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
         if let Some((id, state, receipt)) = row {
             if receipt.is_some() || matches!(state.as_str(), "sending" | "conflict") {
                 return Err(Error::Invalid);

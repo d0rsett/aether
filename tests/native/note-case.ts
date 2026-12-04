@@ -44,6 +44,7 @@ export function registerNoteCase<T extends { page: Page }>(
         if (req.headers.authorization) bearer = req.headers.authorization;
         if (
           req.url === "/api/journal" &&
+          !req.headers["x-aether-sync-probe"] &&
           upstream.statusCode === 200 &&
           failJournal
         ) {

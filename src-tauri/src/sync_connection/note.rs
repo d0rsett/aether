@@ -16,7 +16,7 @@ fn failure(error: aether_sync::Error) -> Error {
         _=>Error::Io("Обмен заметкой не завершён. Ваши версии сохранены; проверьте подключение и повторите действие.".into()),
     }
 }
-fn current<T>(
+pub(super) fn current<T>(
     app: &AppState,
     id: &str,
     expected: u64,
@@ -29,7 +29,7 @@ fn current<T>(
     }
     work(&session.vault)
 }
-fn binding(app: &AppState, db: &Store, id: &str, expected: u64) -> Result<Binding> {
+pub(super) fn binding(app: &AppState, db: &Store, id: &str, expected: u64) -> Result<Binding> {
     current(app, id, expected, |vault| {
         db.binding(vault).map_err(exchange)?.ok_or(Error::Io("Эта заметка ещё не подключена к обмену. Сначала выполните начальную передачу хранилища.".into()))
     })
@@ -42,7 +42,7 @@ pub struct NoteExchange {
     applied: Vec<String>,
     warning: Option<String>,
 }
-fn result(
+pub(super) fn result(
     app: &AppState,
     db: &Store,
     binding: &Binding,
@@ -174,6 +174,29 @@ pub async fn sync_note(
         let _gate = app.sync_gate.lock().map_err(|_| Error::NoVault)?;
         let mut db = store(&app)?;
         let binding = binding(&app, &db, &vault_id, expected)?;
+        if !db
+            .note_conflicts(&binding, &path)
+            .map_err(failure)?
+            .is_empty()
+        {
+            current(&app, &vault_id, expected, |vault| {
+                db.recover_local_saves(vault, &binding).map_err(failure)?;
+                db.recover_local_resolutions(vault, &binding, &path)
+                    .map_err(failure)
+            })?;
+            if !db
+                .note_conflicts(&binding, &path)
+                .map_err(failure)?
+                .is_empty()
+                && (db.queue_status(&binding).map_err(failure)?.paused
+                    || matches!(
+                        db.note_base(&binding, &path),
+                        Err(aether_sync::Error::Binding)
+                    ))
+            {
+                return result(&app, &db, &binding, expected, &path, Vec::new(), None);
+            }
+        }
         if db.queue_status(&binding).map_err(failure)?.paused {
             return Err(Error::Io(
                 "Обмен приостановлен. Возобновите очередь в настройках подключения.".into(),
@@ -324,8 +347,8 @@ pub async fn sync_note_versions(
         let db = store(&app)?;
         let binding = binding(&app, &db, &vault_id, expected)?;
         let versions = db.note_versions(&binding, &id).map_err(failure)?;
-        let can_resolve =
-            matches!(&versions.server,FileState::Live{path:server,..} if server.as_str()==path);
+        let can_resolve = matches!(&versions.server,FileState::Live{path:server,..} if server.as_str()==path)
+            && db.note_exchange_supported(&binding, &path).map_err(failure)?;
         let text = |bytes: Option<Vec<u8>>| bytes.and_then(|bytes| String::from_utf8(bytes).ok());
         let server_text = text(versions.server_bytes);
         Ok(VersionPreview {

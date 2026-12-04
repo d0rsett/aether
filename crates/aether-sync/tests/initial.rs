@@ -5,12 +5,22 @@ use aether_sync::{initial::Remote, Binding, Error, Store};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::cell::Cell;
 
+#[path = "initial/offline.rs"]
+mod offline;
+#[path = "initial/reconciliation.rs"]
+mod reconciliation;
+#[path = "initial/epoch.rs"]
+mod reconciliation_epoch;
+
 fn scalar<T: TryFrom<String>>(s: impl Into<String>) -> T {
     T::try_from(s.into()).unwrap_or_else(|_| panic!("test scalar"))
 }
 fn network<T>(result: aether_server::Result<T>) -> aether_sync::Result<T> {
     result.map_err(|e| match e {
         aether_server::Error::SnapshotExpired => Error::SnapshotExpired,
+        aether_server::Error::Protocol(
+            ProtocolError::CursorExpired { .. } | ProtocolError::EpochMismatch { .. },
+        ) => Error::ReconciliationRequired,
         other => Error::Remote(other.to_string()),
     })
 }
@@ -26,6 +36,7 @@ struct Local {
     release_failure: Cell<bool>,
     content_calls: Cell<u32>,
     fail_content_at: Cell<Option<u32>>,
+    journal_gap: Cell<bool>,
 }
 impl Remote for Local {
     fn snapshot(&self, id: &SnapshotId) -> aether_sync::Result<Snapshot> {
@@ -88,7 +99,13 @@ impl Remote for Local {
         network(self.server.release_snapshot(&self.actor, id))
     }
     fn journal(&self, request: &JournalRequest) -> aether_sync::Result<JournalPage> {
-        network(self.server.journal(&self.actor, request))
+        let mut page = network(self.server.journal(&self.actor, request))?;
+        if self.journal_gap.replace(false) {
+            if let Some(group) = page.groups.first_mut() {
+                group.cursor.sequence = scalar((group.cursor.sequence.number() + 1).to_string());
+            }
+        }
+        Ok(page)
     }
     fn revision(&self, file: &FileId, rev: &Revision) -> aether_sync::Result<Vec<u8>> {
         network(
@@ -157,6 +174,7 @@ fn setup(root: &std::path::Path, vault: &Vault) -> Local {
         release_failure: Cell::new(false),
         content_calls: Cell::new(0),
         fail_content_at: Cell::new(None),
+        journal_gap: Cell::new(false),
     }
 }
 #[test]

@@ -263,6 +263,15 @@ fn local_choice_finalization_failure_returns_the_written_revision_and_replays_at
     assert!(outcome.sync_warning);
     assert_eq!(outcome.revision, vault.read_note("A.md").unwrap().revision);
     assert_eq!(store.note_conflicts(&binding, "A.md").unwrap()[0].id, id);
+    store.scan_saved_changes(&vault, &binding, 0).unwrap();
+    assert_eq!(
+        store
+            .scan_saved_changes(&vault, &binding, 2000)
+            .unwrap()
+            .captured,
+        0
+    );
+    assert!(store.enqueue_next_save(&binding).unwrap().is_none());
     db.execute_batch("DROP TRIGGER fail_resolution;").unwrap();
     drop(store);
     let mut store = Store::open(&tmp.path().join("exchange.db")).unwrap();

@@ -22,11 +22,17 @@ import { registerSyncCase } from "./sync-case";
 import { registerInitialCase } from "./initial-case";
 import { registerNoteCase } from "./note-case";
 import { registerAcceptanceCase } from "./acceptance-case";
+import { registerSavedScanCase } from "./saved-scan-case";
+import { registerReconcileCase } from "./reconcile-case";
+import { registerOfflineCase } from "./offline-case";
 
 registerSyncCase(launch, stop);
 registerInitialCase(launch, stop);
 registerNoteCase(launch, stop);
 registerAcceptanceCase(launch, stop);
+registerSavedScanCase(launch, stop);
+registerReconcileCase(launch, stop);
+registerOfflineCase(launch, stop);
 
 const root = resolve(import.meta.dirname, "../..");
 const executable = resolve(root, "src-tauri/target/e2e/release/aether.exe");

@@ -105,6 +105,7 @@ impl Store {
         aether_core::renaming::assert_writable(vault, path)?;
         self.require(binding)?;
         if self.binding(vault)?.as_ref() != Some(binding)
+            || !self.note_exchange_supported(binding, path)?
             || self
                 .note_conflicts(binding, path)?
                 .first()

@@ -5,6 +5,9 @@ mod http;
 pub(crate) mod initial;
 pub(crate) mod note;
 pub(crate) mod queue;
+pub(crate) mod reconcile;
+pub(crate) mod scanning;
+mod status;
 mod transfer_http;
 use super::{blocking, AppState};
 use aether_core::{vault::Vault, Error, Result};
@@ -60,16 +63,22 @@ fn active(state: &AppState, id: &str) -> Result<Vault> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+    phase: status::ConnectionPhase,
+    connection_failure: Option<aether_sync::queue::FailureKind>,
+    reconciliation: Option<aether_sync::reconcile::ReconciliationProgress>,
     binding: Option<Binding>,
     pending: u64,
     credential_available: bool,
     initial_upload_pending: bool,
     queue: Option<aether_sync::queue::QueueStatus>,
+    scan: Option<aether_sync::reconcile::Scan>,
+    scan_error: bool,
 }
 
 #[tauri::command]
 pub async fn sync_status(state: State<'_, AppState>, vault_id: String) -> Result<Status> {
     let state = state.inner().clone();
+    let expected = initial::generation(&state, &vault_id)?;
     blocking(move || {
         let vault = active(&state, &vault_id)?;
         let db = store(&state)?;
@@ -83,12 +92,69 @@ pub async fn sync_status(state: State<'_, AppState>, vault_id: String) -> Result
         let credential_available = binding
             .as_ref()
             .is_some_and(|b| credentials::get(&b.id).is_ok());
-        Ok(Status {
-            queue: binding
+        let guard = state.vault.lock().map_err(|_| Error::NoVault)?;
+        let session = guard.as_ref().ok_or(Error::NoVault)?;
+        if session.generation != expected {
+            return Err(Error::NoVault);
+        }
+        let queue = binding
+            .as_ref()
+            .map(|b| db.queue_status(b))
+            .transpose()
+            .map_err(exchange)?;
+        let reconciliation = binding
+            .as_ref()
+            .map(|b| db.latest_reconciliation_progress(b))
+            .transpose()
+            .map_err(exchange)?
+            .flatten();
+        let failure = binding
+            .as_ref()
+            .map(|b| db.connection_failure(b))
+            .transpose()
+            .map_err(exchange)?
+            .flatten()
+            .or_else(|| {
+                queue
+                    .as_ref()
+                    .and_then(|queue| queue.head.as_ref())
+                    .and_then(|head| head.failure)
+            });
+        let conflicts = binding
+            .as_ref()
+            .map(|b| db.has_note_conflicts(b))
+            .transpose()
+            .map_err(exchange)?
+            .unwrap_or(false)
+            || queue.as_ref().is_some_and(|queue| queue.held > 0)
+            || reconciliation
                 .as_ref()
-                .map(|b| db.queue_status(b))
-                .transpose()
-                .map_err(exchange)?,
+                .is_some_and(|progress| !progress.issues.is_empty());
+        let phase = status::phase(status::PhaseState {
+            connected: binding.is_some(),
+            active: session.requests.active().map_err(exchange)?,
+            paused: queue.as_ref().is_some_and(|queue| queue.paused),
+            credential: credential_available,
+            failure,
+            conflicts,
+            error: session.scan_error
+                || reconciliation
+                    .as_ref()
+                    .is_some_and(|progress| !progress.complete),
+        });
+        Ok(Status {
+            phase,
+            connection_failure: failure,
+            reconciliation,
+            scan: session
+                .scan
+                .as_ref()
+                .filter(|scan| {
+                    scan.binding.as_ref() == binding.as_ref()
+                })
+                .cloned(),
+            scan_error: session.scan_error,
+            queue,
             initial_upload_pending: binding
                 .as_ref()
                 .map(|b| db.pending_initial_upload(b))

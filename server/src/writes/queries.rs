@@ -97,6 +97,20 @@ impl Store {
         {
             return invalid();
         }
+        // A pruned journal is not a malformed page. Its first retained event
+        // establishes the oldest cursor from which contiguous replay is possible.
+        let floor:i64=db.query_row("SELECT coalesce(min(sequence)-1,?3) FROM journal_events WHERE vault_id=?1 AND epoch=?2",params![request.vault_id.as_str(),through.epoch.as_str(),seq],|row|row.get(0))?;
+        if floor < 0 {
+            return Err(Error::Schema);
+        }
+        if request.after.sequence.number() < floor as u64 {
+            return protocol(ProtocolError::CursorExpired {
+                minimum_cursor: Cursor {
+                    epoch: through.epoch.clone(),
+                    sequence: scalar(floor.to_string())?,
+                },
+            });
+        }
         let mut statement = db.prepare("SELECT event_json FROM journal_events WHERE vault_id=?1 AND epoch=?2 AND sequence>?3 AND sequence<=?4 ORDER BY sequence LIMIT ?5")?;
         let rows = statement.query_map(
             params![
@@ -118,7 +132,25 @@ impl Store {
                 break;
             }
             bytes += json.len() + 1;
-            groups.push(serde_json::from_str(&json)?);
+            let group: CommittedGroup = serde_json::from_str(&json)?;
+            let expected = request.after.sequence.number() + groups.len() as u64 + 1;
+            if group.cursor.sequence.number() != expected {
+                return protocol(ProtocolError::CursorExpired {
+                    minimum_cursor: Cursor {
+                        epoch: through.epoch.clone(),
+                        sequence: scalar(seq.to_string())?,
+                    },
+                });
+            }
+            groups.push(group);
+        }
+        if groups.is_empty() && request.after.sequence.number() < through.sequence.number() {
+            return protocol(ProtocolError::CursorExpired {
+                minimum_cursor: Cursor {
+                    epoch: through.epoch.clone(),
+                    sequence: scalar(seq.to_string())?,
+                },
+            });
         }
         let next = groups
             .last()

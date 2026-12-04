@@ -25,12 +25,16 @@ impl Store {
         self.require(binding)?;
         loop {
             let row:Option<(String,String,String,Vec<u8>,String,String)>=self.db.query_row(
-                "SELECT id,file_id,path,bytes,state,after_hash FROM local_saves WHERE binding_id=?1 AND state IN ('saved','uncertain') AND (?2 IS NULL OR path=?2) ORDER BY rowid LIMIT 1",
+                "SELECT id,file_id,path,bytes,state,after_hash FROM local_saves s WHERE binding_id=?1 AND state IN ('saved','uncertain') AND (?2 IS NULL OR path=?2) AND NOT EXISTS(SELECT 1 FROM epoch_held_saves h WHERE h.save_id=s.id) ORDER BY rowid LIMIT 1",
                 params![binding.id,path],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)),
             ).optional()?;
             let Some((id, file, path, bytes, state, hash)) = row else {
                 return Ok(None);
             };
+            let file_id: FileId = file.try_into().map_err(|_| Error::Invalid)?;
+            if crate::reconcile::mapping_held(&self.db, binding, &file_id)? {
+                return Ok(None);
+            }
             if state == "uncertain" {
                 return Err(Error::Invalid);
             }
@@ -64,10 +68,12 @@ impl Store {
             }
             // A later save must wait for the preceding operation's receipt; its server
             // revision cannot be inferred by incrementing a local filesystem hash.
+            if !self.note_conflicts(binding, &path)?.is_empty() {
+                return Ok(None);
+            }
             if self.pending(binding)? != 0 {
                 return Ok(None);
             }
-            let file_id: FileId = file.try_into().map_err(|_| Error::Invalid)?;
             let base = self
                 .bases(binding)?
                 .into_iter()

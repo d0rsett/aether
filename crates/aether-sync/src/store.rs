@@ -17,7 +17,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version > 5 {
+        if version > 9 {
             return Err(Error::Schema);
         }
         if version == 0 {
@@ -39,6 +39,22 @@ impl Store {
         if version < 5 {
             tx.execute_batch(include_str!("queue.sql"))?;
             tx.pragma_update(None, "user_version", 5)?;
+        }
+        if version < 6 {
+            tx.execute_batch(include_str!("reconcile.sql"))?;
+            tx.pragma_update(None, "user_version", 6)?;
+        }
+        if version < 7 {
+            tx.execute_batch(include_str!("reconcile-snapshots.sql"))?;
+            tx.pragma_update(None, "user_version", 7)?;
+        }
+        if version < 8 {
+            tx.execute_batch(include_str!("reconcile-apply.sql"))?;
+            tx.pragma_update(None, "user_version", 8)?;
+        }
+        if version < 9 {
+            tx.execute_batch(include_str!("connection.sql"))?;
+            tx.pragma_update(None, "user_version", 9)?;
         }
         tx.commit()?;
         Ok(Self { db })
@@ -121,7 +137,7 @@ impl Store {
     pub fn pending(&self, binding: &Binding) -> Result<u64> {
         self.require(binding)?;
         let count: i64 = self.db.query_row(
-            "SELECT count(*) FROM queue q WHERE binding_id=?1 AND state!='confirmed' AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=q.binding_id AND r.operation_id=q.operation_id)",
+            "SELECT count(*) FROM queue q WHERE binding_id=?1 AND state!='confirmed' AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=q.binding_id AND r.operation_id=q.operation_id) AND NOT EXISTS(SELECT 1 FROM epoch_held_operations h WHERE h.binding_id=q.binding_id AND h.operation_id=q.operation_id)",
             [&binding.id],
             |r| r.get(0),
         )?;

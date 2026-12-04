@@ -15,6 +15,28 @@ fn setup() -> (tempfile::TempDir, Binding, Store) {
     store.bind(&vault, &binding).unwrap();
     (root, binding, store)
 }
+
+#[test]
+fn connection_health_survives_restart_without_resuming_a_revoked_device() {
+    let (root, binding, store) = setup();
+    store
+        .connection_failed(&binding, FailureKind::Authentication)
+        .unwrap();
+    store.pause_queue(&binding, true).unwrap();
+    drop(store);
+    let store = Store::open(&root.path().join("db")).unwrap();
+    assert_eq!(
+        store.connection_failure(&binding).unwrap(),
+        Some(FailureKind::Authentication)
+    );
+    assert!(store.queue_status(&binding).unwrap().paused);
+    let mut other = binding.clone();
+    other.device_id = format!("dev_{}", "f".repeat(32)).try_into().unwrap();
+    assert!(store.connection_ready(&other).is_err());
+    store.connection_ready(&binding).unwrap();
+    assert_eq!(store.connection_failure(&binding).unwrap(), None);
+    assert!(store.queue_status(&binding).unwrap().paused);
+}
 fn body(binding: &Binding, n: u8) -> String {
     json!({"protocolVersion":1,"message":{"type":"operation","vaultId":binding.vault_id,"deviceId":binding.device_id,"epoch":binding.epoch,"operationId":format!("op_{n:032x}"),"groupId":format!("grp_{n:032x}"),"changes":[{"kind":"create","fileId":format!("fil_{n:032x}"),"path":format!("Note{n}.md"),"content":{"kind":"inline","base64":"","sha256":aether_core::files::revision(b""),"byteLength":0}}]}}).to_string()
 }

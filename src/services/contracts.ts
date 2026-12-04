@@ -297,7 +297,41 @@ export interface SyncBinding {
   name: string;
   connected: boolean;
 }
+export type SyncFailure =
+  | "temporary"
+  | "authentication"
+  | "conflict"
+  | "incompatible"
+  | "quota"
+  | "permanent"
+  | "cancelled";
 export interface SyncStatus {
+  connectionFailure: SyncFailure | null;
+  phase:
+    | "local"
+    | "connecting"
+    | "syncing"
+    | "ready"
+    | "offline"
+    | "paused"
+    | "conflict"
+    | "error";
+  reconciliation: {
+    runId: string;
+    epochChanged: boolean;
+    complete: boolean;
+    remaining: number;
+    issues: { path: string; reason: string }[];
+  } | null;
+  scan: {
+    captured: number;
+    settling: number;
+    issues: {
+      path: string;
+      kind: "missing" | "unreadable" | "unsupported" | "ambiguous";
+    }[];
+  } | null;
+  scanError: boolean;
   queue: SyncQueueStatus | null;
   binding: SyncBinding | null;
   pending: number;
@@ -305,6 +339,7 @@ export interface SyncStatus {
   initialUploadPending: boolean;
 }
 export interface SyncQueueStatus {
+  held: number;
   paused: boolean;
   prepared: number;
   pending: number;
@@ -314,15 +349,7 @@ export interface SyncQueueStatus {
       "waiting" | "sending" | "unknown" | "confirmed" | "conflict" | "failed";
     attempts: number;
     nextAttemptAt: number | null;
-    failure:
-      | "temporary"
-      | "authentication"
-      | "conflict"
-      | "incompatible"
-      | "quota"
-      | "permanent"
-      | "cancelled"
-      | null;
+    failure: SyncFailure | null;
   } | null;
 }
 export interface RemoteVault {
@@ -336,6 +363,15 @@ export interface SyncCredentials {
   password: string;
 }
 export interface SyncApi {
+  reconcile(input: {
+    vaultId: string;
+    drafts: { path: string; content: string }[];
+    force: boolean;
+  }): Promise<{
+    changes: { path: string; revision: string; applied: string[] }[];
+    complete: boolean;
+    warning: string | null;
+  }>;
   queueControl(
     vaultId: string,
     action: "pause" | "resume" | "retry",

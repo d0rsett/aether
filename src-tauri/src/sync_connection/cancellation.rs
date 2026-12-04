@@ -12,6 +12,15 @@ pub(crate) struct Scope(Mutex<(bool, Vec<Weak<Signal>>)>);
 #[derive(Default)]
 pub(super) struct Signal(Mutex<(bool, Option<Waker>)>);
 impl Scope {
+    pub(super) fn active(&self) -> Result<bool> {
+        Ok(self
+            .0
+            .lock()
+            .map_err(|_| Error::Invalid)?
+            .1
+            .iter()
+            .any(|entry| entry.strong_count() > 0))
+    }
     pub(super) fn register(&self) -> Result<Arc<Signal>> {
         let signal = Arc::new(Signal::default());
         let mut scope = self.0.lock().map_err(|_| Error::Invalid)?;

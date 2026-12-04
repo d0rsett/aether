@@ -1,5 +1,12 @@
 use super::*;
 
+#[derive(PartialEq, Eq)]
+enum Publication {
+    Allowed,
+    Superseded,
+    Unsupported,
+}
+
 impl Store {
     pub fn retain_note_event(
         &mut self,
@@ -83,6 +90,40 @@ impl Store {
         id: &str,
         draft: Option<&str>,
     ) -> Result<bool> {
+        self.finish_retained_note(vault, binding, id, draft, Publication::Allowed)
+    }
+
+    /// A newer snapshot supersedes an interrupted journal publication. Recover
+    /// an already-written file, but never publish the older bytes on this path.
+    pub(crate) fn supersede_retained_note(
+        &mut self,
+        vault: &Vault,
+        binding: &Binding,
+        id: &str,
+        draft: Option<&str>,
+        supported: bool,
+    ) -> Result<bool> {
+        self.finish_retained_note(
+            vault,
+            binding,
+            id,
+            draft,
+            if supported {
+                Publication::Superseded
+            } else {
+                Publication::Unsupported
+            },
+        )
+    }
+
+    fn finish_retained_note(
+        &mut self,
+        vault: &Vault,
+        binding: &Binding,
+        id: &str,
+        draft: Option<&str>,
+        publication: Publication,
+    ) -> Result<bool> {
         self.require(binding)?;
         if self.binding(vault)?.as_ref() != Some(binding) {
             return Err(Error::Binding);
@@ -110,7 +151,8 @@ impl Store {
             .into_iter()
             .find(|base| base.file.file_id() == retained_base.file.file_id());
         let queued:bool=self.db.query_row("SELECT EXISTS(SELECT 1 FROM local_saves WHERE binding_id=?1 AND file_id=?2 AND state IN ('prepared','saved','uncertain') AND (?3 IS NULL OR rowid>?3))",params![binding.id,state.file_id().as_str(),resolution],|r|r.get(0))?;
-        if draft.is_some()
+        if publication == Publication::Unsupported
+            || draft.is_some()
             || queued
             || actual_base.as_ref().is_none_or(|base| {
                 base.file != retained_base.file || base.epoch != retained_base.epoch
@@ -122,11 +164,23 @@ impl Store {
                 "UPDATE note_incoming SET state='conflict',observed_bytes=?2,draft_bytes=coalesce(?3,draft_bytes) WHERE id=?1",
                 params![id, current,draft.map(str::as_bytes)],
             )?;
-            position(&tx, binding, state.file_id(), &decode(&cursor)?)?;
+            if publication == Publication::Allowed {
+                position(&tx, binding, state.file_id(), &decode(&cursor)?)?;
+            }
             tx.commit()?;
             return Ok(false);
         }
         if !same {
+            if publication != Publication::Allowed {
+                // A clean, unstarted journal publication can be superseded by
+                // the snapshot. Its immutable versions remain retained. An
+                // explicit conflict choice still requires user review.
+                self.db.execute(
+                    "UPDATE note_incoming SET state='conflict',resolved=?2,observed_bytes=?3 WHERE id=?1",
+                    params![id, resolution.is_none(), current],
+                )?;
+                return Ok(false);
+            }
             aether_core::renaming::assert_writable(vault, &path)?;
             let bytes = bytes.as_deref().ok_or(Error::Invalid)?;
             let text = std::str::from_utf8(bytes).map_err(|_| Error::Invalid)?;
@@ -140,7 +194,9 @@ impl Store {
             sequence: "0".to_owned().try_into().map_err(|_| Error::Invalid)?,
         };
         crate::records::acknowledge(&tx, binding, std::slice::from_ref(&state), &zero)?;
-        position(&tx, binding, state.file_id(), &decode(&cursor)?)?;
+        if publication == Publication::Allowed {
+            position(&tx, binding, state.file_id(), &decode(&cursor)?)?;
+        }
         if let Some(barrier) = resolution {
             super::resolution::finish_remote_resolution(&tx, binding, &state, barrier)?;
         }

@@ -222,10 +222,13 @@ impl Store {
         now: i64,
     ) -> Result<Option<Queued>> {
         self.require(binding)?;
+        if self.active_reconciliation(binding)?.is_some() {
+            return Ok(None);
+        }
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let row: Option<(String,String,String)> = tx.query_row("SELECT operation_id,body,state FROM queue q WHERE binding_id=?1 AND state!='confirmed' AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=q.binding_id AND r.operation_id=q.operation_id) ORDER BY ordinal LIMIT 1", [&binding.id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+        let row: Option<(String,String,String)> = tx.query_row("SELECT operation_id,body,state FROM queue q WHERE binding_id=?1 AND state!='confirmed' AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=q.binding_id AND r.operation_id=q.operation_id) AND NOT EXISTS(SELECT 1 FROM epoch_held_operations h WHERE h.binding_id=q.binding_id AND h.operation_id=q.operation_id) ORDER BY ordinal LIMIT 1", [&binding.id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
         let result = if let Some((id, body, state)) = row {
             if expected.is_some_and(|expected| expected.as_str() != id) {
                 return Ok(None);
@@ -236,7 +239,12 @@ impl Store {
             if !crate::queue::eligible(&tx, binding, &id, now)? {
                 return Ok(None);
             }
-            operation(binding, &body)?;
+            let operation = operation(binding, &body)?;
+            for change in operation.changes {
+                if crate::reconcile::mapping_held(&tx, binding, change.file_id())? {
+                    return Ok(None);
+                }
+            }
             tx.execute(
                 "UPDATE queue SET state='sending' WHERE binding_id=?1 AND operation_id=?2",
                 params![binding.id, id],

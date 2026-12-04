@@ -97,6 +97,9 @@ impl TransferClient {
                 }
                 bytes.extend_from_slice(&chunk);
             }
+            if requires_reconciliation(status, &bytes) {
+                return Err(Error::ReconciliationRequired);
+            }
             if status == 410 {
                 return Err(Error::SnapshotExpired);
             }
@@ -132,10 +135,62 @@ impl TransferClient {
         if result.is_ok() {
             self.check()?;
         }
+        self.record_connection_outcome(&result)?;
         result
     }
     fn json<T: DeserializeOwned>(&self, request: RequestBuilder) -> Result<T> {
         serde_json::from_slice(&self.bytes(request, MAX_JSON_BYTES)?).map_err(|_| failure())
+    }
+    fn record_connection_outcome(&self, result: &Result<Vec<u8>>) -> Result<()> {
+        let guard = self.state.vault.lock().map_err(|_| failure())?;
+        let Some(session) = guard.as_ref().filter(|session| {
+            session.generation == self.generation
+                && session.vault.info().id == self.binding.local_path
+        }) else {
+            return Ok(());
+        };
+        let db = super::store(&self.state).map_err(Error::Core)?;
+        match result {
+            Ok(_) => db.connection_ready(&self.binding)?,
+            Err(error) => {
+                let kind = match error {
+                    Error::Transport { kind, .. } => Some(*kind),
+                    Error::ReconciliationRequired => Some(FailureKind::Incompatible),
+                    _ => None,
+                };
+                if let Some(kind) = kind.filter(|kind| *kind != FailureKind::Cancelled) {
+                    db.connection_failed(&self.binding, kind)?;
+                    if kind == FailureKind::Authentication {
+                        db.pause_queue(&self.binding, true)?;
+                        session.requests.cancel();
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn probe_journal(&self, request: &JournalRequest) -> Result<JournalPage> {
+        self.journal_page(request, true)
+    }
+    fn journal_page(&self, request: &JournalRequest, probe: bool) -> Result<JournalPage> {
+        let body = encode_json(&Envelope {
+            protocol_version: PROTOCOL_VERSION,
+            message: Message::JournalRequest(request.clone()),
+        })
+        .map_err(|_| Error::Invalid)?;
+        let mut builder = self
+            .request(Method::POST, "/api/journal")
+            .header("Content-Type", "application/json");
+        if probe {
+            builder = builder.header("X-Aether-Sync-Probe", "1");
+        }
+        let bytes = self.bytes(builder.body(body), MAX_JSON_BYTES)?;
+        let envelope = decode_json(std::str::from_utf8(&bytes).map_err(|_| failure())?)
+            .map_err(|_| failure())?;
+        match envelope.message {
+            Message::JournalPage(page) => Ok(page),
+            _ => Err(failure()),
+        }
     }
 }
 impl Remote for TransferClient {
@@ -171,23 +226,7 @@ impl Remote for TransferClient {
         Ok(())
     }
     fn journal(&self, request: &JournalRequest) -> Result<JournalPage> {
-        let body = encode_json(&Envelope {
-            protocol_version: PROTOCOL_VERSION,
-            message: Message::JournalRequest(request.clone()),
-        })
-        .map_err(|_| Error::Invalid)?;
-        let bytes = self.bytes(
-            self.request(Method::POST, "/api/journal")
-                .header("Content-Type", "application/json")
-                .body(body),
-            MAX_JSON_BYTES,
-        )?;
-        let envelope = decode_json(std::str::from_utf8(&bytes).map_err(|_| failure())?)
-            .map_err(|_| failure())?;
-        match envelope.message {
-            Message::JournalPage(page) => Ok(page),
-            _ => Err(failure()),
-        }
+        self.journal_page(request, false)
     }
     fn revision(&self, file: &FileId, revision: &Revision) -> Result<Vec<u8>> {
         self.bytes(
@@ -252,6 +291,13 @@ impl Remote for TransferClient {
     }
 }
 
+fn requires_reconciliation(status: u16, bytes: &[u8]) -> bool {
+    !(200..300).contains(&status)
+        && matches!(
+            protocol_failure(bytes),
+            Some(ProtocolError::CursorExpired { .. } | ProtocolError::EpochMismatch { .. })
+        )
+}
 fn protocol_failure(bytes: &[u8]) -> Option<ProtocolError> {
     #[derive(serde::Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -277,6 +323,13 @@ fn protocol_failure(bytes: &[u8]) -> Option<ProtocolError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn successful_note_bytes_are_not_interpreted_as_a_control_error() {
+        let body=serde_json::to_vec(&serde_json::json!({"requestId":"literal-note-content","error":{"code":"epoch_mismatch","currentEpoch":format!("epc_{}","7".repeat(32))}})).unwrap();
+        assert!(requires_reconciliation(409, &body));
+        assert!(!requires_reconciliation(200, &body));
+        assert!(!requires_reconciliation(206, &body));
+    }
     #[test]
     fn http_failure_uses_the_server_contract_and_validates_retry_bounds() {
         for (error, kind) in [

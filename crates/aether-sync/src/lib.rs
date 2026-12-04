@@ -1,12 +1,16 @@
 //! Durable exchange state. HTTP, credentials and Tauri belong to the desktop host.
 #[cfg(feature = "e2e")]
 mod checkpoint;
+mod connection;
 pub mod initial;
 pub mod notes;
 mod outgoing;
 pub mod queue;
+pub mod reconcile;
 pub mod records;
 pub mod saves;
+#[cfg(test)]
+mod storage_tests;
 mod store;
 use aether_protocol::{DeviceId, Epoch, OwnerId, VaultId};
 use serde::{Deserialize, Serialize};
@@ -37,6 +41,8 @@ pub enum Error {
     },
     #[error("The initial snapshot expired")]
     SnapshotExpired,
+    #[error("A full reconciliation is required")]
+    ReconciliationRequired,
 }
 pub type Result<T> = std::result::Result<T, Error>;
 
