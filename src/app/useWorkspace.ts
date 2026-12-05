@@ -77,6 +77,7 @@ export function useWorkspace(
       setTitleFocus,
     });
   const sync = useWorkspaceSync({
+    openNote: open,
     vault,
     getCurrent: () => ref.current,
     task,

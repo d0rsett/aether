@@ -57,6 +57,20 @@ export function useAppCommands({
   const groups = app.workspace.groups;
   const commands = [
     {
+      title: t("История версий синхронизации"),
+      shortcut: "",
+      action: () => void app.listSyncHistory(),
+      enabled:
+        capabilities.nativeWindow && !!app.vault && !app.busy && !app.syncBusy,
+    },
+    {
+      title: t("Конфликты синхронизации"),
+      shortcut: "",
+      action: () => void app.listSyncConflicts(),
+      enabled:
+        capabilities.nativeWindow && !!app.vault && !app.busy && !app.syncBusy,
+    },
+    {
       title: t("Обменять заметку с сервером"),
       shortcut: "",
       action: () => void app.synchronize(),

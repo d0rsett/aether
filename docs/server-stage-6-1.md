@@ -27,7 +27,7 @@ A conflict record retains the base state, incoming server state and position, an
 
 Missing, corrupt or unreadable optional base content results in explicit two-way comparison while intact versions remain readable and exportable. A freshly observed original independently matching the authoritative base can repair an invalid optional cache in the intent transaction. A conflicting but valid cached version is never silently replaced. This fallback does not claim recovery from corruption of the authoritative conflict record or the whole profile database.
 
-The existing note dialog shows a verified common base, or clearly states that only two-way comparison is available. Copies use collision-safe ordinary Markdown creation. Existing originals are never overwritten by export. The full conflict list, history browser and recoverable manual merge buffer remain stage 6.2 work.
+The existing note dialog shows a verified common base, or clearly states that only two-way comparison is available. Copies use collision-safe ordinary Markdown creation. Existing originals are never overwritten by export. Conflict lists, retained-version history and recoverable manual merge buffers are described in the [stage 6.2 resolution interface](server-stage-6-2.md).
 
 ## Explicit resolution and historical restoration
 

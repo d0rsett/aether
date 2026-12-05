@@ -1,5 +1,6 @@
 //! Desktop-owned transport and OS credential adapters. No secret crosses the IPC response.
 pub(crate) mod cancellation;
+pub(crate) mod conflicts;
 mod credentials;
 mod http;
 pub(crate) mod initial;

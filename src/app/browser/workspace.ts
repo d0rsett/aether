@@ -20,6 +20,7 @@ import {
 import type { AnchorLocation } from "../../services/contracts";
 
 export interface BrowserDocument {
+  merge?: boolean;
   file: LiveFile;
   epoch: ServerVault["epoch"];
   text: string;
@@ -126,6 +127,10 @@ export class BrowserWorkspace {
   private through: Cursor | undefined;
   private settling: Promise<void> = Promise.resolve();
   private creates = new Map<string, PreparedWrite>();
+  private archived = new WeakMap<
+    BrowserDrafts,
+    Map<string, StoredBrowserDraft>
+  >();
   private retained = new Map<
     OwnerId,
     {
@@ -275,6 +280,7 @@ export class BrowserWorkspace {
   }
   private snapshot(doc: BrowserDocument, vault: ServerVault): BrowserDraft {
     return {
+      ...(doc.merge ? { purpose: "merge" as const } : {}),
       vaultId: vault.id,
       fileId: doc.file.fileId,
       epoch: doc.epoch,
@@ -292,6 +298,32 @@ export class BrowserWorkspace {
   ) {
     if (!vault || !store) throw new BrowserError("drafts_locked");
     return store.put(doc.draftId, this.snapshot(doc, vault));
+  }
+  private async archive(store: BrowserDrafts, value: BrowserDraft) {
+    let copies = this.archived.get(store);
+    if (!copies) {
+      copies = new Map();
+      this.archived.set(store, copies);
+    }
+    const snapshot = { ...value, purpose: "version" as const };
+    const bytes = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(JSON.stringify(snapshot)),
+    );
+    const key = Array.from(new Uint8Array(bytes), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    const cached = copies.get(key);
+    if (
+      cached &&
+      (await store.list(snapshot.vaultId, snapshot.fileId)).drafts.some(
+        (copy) => copy.version === cached.version,
+      )
+    )
+      return cached;
+    const saved = await store.put(store.newId(), snapshot);
+    copies.set(key, saved);
+    return saved;
   }
   change(id: FileId, text: string) {
     const doc = this.document(id);
@@ -319,7 +351,8 @@ export class BrowserWorkspace {
   }
   private async persistAll() {
     for (const doc of this.state.documents)
-      if (doc.text !== doc.savedText || doc.pending) await this.persist(doc);
+      if (doc.merge || doc.text !== doc.savedText || doc.pending)
+        await this.persist(doc);
     await this.drafts?.flush();
   }
   async selectVault(id: string) {
@@ -380,6 +413,7 @@ export class BrowserWorkspace {
           doc.serverChanged &&
           doc.epoch === vault.epoch &&
           doc.text === doc.savedText &&
+          !doc.merge &&
           !doc.pending &&
           !changed.has(doc.file.fileId)
         ) {
@@ -404,6 +438,7 @@ export class BrowserWorkspace {
           file.kind !== "live" ||
           initial.epoch !== vault.epoch ||
           initial.text !== initial.savedText ||
+          initial.merge ||
           initial.pending
         ) {
           this.replace(id, (doc) => ({ ...doc, serverChanged: true }));
@@ -425,7 +460,10 @@ export class BrowserWorkspace {
         }
         if (!current()) return;
         this.replace(id, (doc) =>
-          doc.edit !== initial.edit || doc.text !== doc.savedText || doc.pending
+          doc.edit !== initial.edit ||
+          doc.merge ||
+          doc.text !== doc.savedText ||
+          doc.pending
             ? { ...doc, serverChanged: true }
             : {
                 ...doc,
@@ -543,7 +581,9 @@ export class BrowserWorkspace {
       draftId: store.newId(),
       copies: copies.drafts.filter(
         (copy) =>
-          copy.draft.text !== copy.draft.savedText || copy.draft.pending,
+          copy.draft.purpose ||
+          copy.draft.text !== copy.draft.savedText ||
+          copy.draft.pending,
       ),
       consumed: [],
       edit: 0,
@@ -576,24 +616,31 @@ export class BrowserWorkspace {
       )
         throw new BrowserError("invalid_draft");
       let preserved: StoredBrowserDraft[] = [];
-      if (doc.text !== doc.savedText || doc.pending) {
+      if (doc.merge || doc.text !== doc.savedText || doc.pending) {
         await this.persist(doc);
         const listing = await store.list(vault.id, id);
         preserved = listing.drafts.filter((saved) => saved.id === doc.draftId);
       }
+      const currentHead =
+        copy.draft.purpose === "version" ? await this.serverVersion(id) : null;
+      this.check(generation);
       const updated = {
         ...doc,
+        merge: copy.draft.purpose === "merge",
         text: copy.draft.text,
-        savedText: copy.draft.savedText,
-        file: { ...doc.file, revision: copy.draft.revision },
-        epoch: copy.draft.epoch,
-        pending: copy.draft.pending,
+        savedText: currentHead?.text ?? copy.draft.savedText,
+        file: currentHead?.state ?? {
+          ...doc.file,
+          revision: copy.draft.revision,
+        },
+        epoch: currentHead ? vault.epoch : copy.draft.epoch,
+        pending: currentHead ? null : copy.draft.pending,
         draftId: store.newId(),
         copies: [
           ...preserved,
-          ...doc.copies.filter((saved) => saved.id !== copy.id),
+          ...doc.copies.filter((saved) => currentHead || saved.id !== copy.id),
         ],
-        consumed: [...doc.consumed, copy],
+        consumed: currentHead ? doc.consumed : [...doc.consumed, copy],
         edit: doc.edit + 1,
       };
       await this.persist(updated);
@@ -657,12 +704,24 @@ export class BrowserWorkspace {
       this.replace(id, (doc) => ({ ...doc, pending }));
       await this.persist(this.document(id));
       this.check(generation);
-      const file = await this.client.write(pending);
+      let file: LiveFile;
+      try {
+        file = await this.client.write(pending);
+      } catch (error) {
+        if (
+          error instanceof BrowserError &&
+          error.code === "conflict" &&
+          generation === this.generation
+        )
+          this.replace(id, (doc) => ({ ...doc, serverChanged: true }));
+        throw error;
+      }
       this.check(generation);
       this.replace(id, (doc) => ({
         ...doc,
         file,
         savedText: snapshot,
+        merge: doc.text !== snapshot ? doc.merge : false,
         serverChanged: false,
         pending: null,
       }));
@@ -673,7 +732,11 @@ export class BrowserWorkspace {
         files: this.state.files.map((f) => (f.fileId === id ? file : f)),
       });
       // Remove only the confirmed clean ciphertext, preserving any newer queued edit.
-      if (current.text === current.savedText && !current.pending)
+      if (
+        current.text === current.savedText &&
+        !current.pending &&
+        !current.merge
+      )
         await store.discardClean(persisted);
       for (const copy of current.consumed) await store.consume(copy);
       this.replace(id, (doc) => ({
@@ -781,6 +844,7 @@ export class BrowserWorkspace {
   async rebase(
     id: FileId,
     expected: Awaited<ReturnType<BrowserClient["read"]>>,
+    choice: "local" | "server" = "local",
   ) {
     await this.run(async (generation) => {
       const note = await this.serverVersion(id);
@@ -792,15 +856,63 @@ export class BrowserWorkspace {
         note.text !== expected.text
       )
         throw new BrowserError("conflict");
-      this.replace(id, (doc) => ({
-        ...doc,
+      const current = this.document(id),
+        store = this.drafts;
+      if (!store) throw new BrowserError("drafts_locked");
+      // Separate immutable recovery copies keep the displaced editor, base and
+      // pending request reachable after an explicit comparison choice.
+      await this.archive(store, {
+        ...this.snapshot(current, vault),
+        purpose: "version",
+      });
+      this.check(generation);
+      await this.archive(store, {
+        ...this.snapshot(current, vault),
+        text: note.text,
+        revision: note.state.revision,
+        epoch: vault.epoch,
+        pending: null,
+        purpose: "version",
+      });
+      this.check(generation);
+      if (this.document(id).edit !== current.edit)
+        throw new BrowserError("conflict");
+      const updated = {
+        ...current,
         file: note.state,
         savedText: note.text,
         serverChanged: false,
         pending: null,
+        text: choice === "server" ? note.text : current.text,
+        merge: choice === "server" ? false : current.merge,
         epoch: vault.epoch,
-      }));
-      await this.persist(this.document(id));
+      };
+      await this.persist(updated);
+      this.check(generation);
+      if (this.document(id).edit !== current.edit)
+        throw new BrowserError("conflict");
+      this.replace(id, () => updated);
+    });
+  }
+  async beginMerge(id: FileId) {
+    await this.run(async (generation) => {
+      const doc = this.document(id),
+        vault = this.state.vault,
+        store = this.drafts;
+      if (!vault || !store) return;
+      await this.archive(store, {
+        ...this.snapshot(doc, vault),
+        purpose: "version",
+      });
+      this.check(generation);
+      if (this.document(id).edit !== doc.edit)
+        throw new BrowserError("conflict");
+      const updated = { ...doc, merge: true, edit: doc.edit + 1 };
+      await this.persist(updated);
+      this.check(generation);
+      if (this.document(id).edit !== doc.edit)
+        throw new BrowserError("conflict");
+      this.replace(id, () => ({ ...updated, persisted: updated.edit }));
     });
   }
   async logout() {
@@ -851,7 +963,7 @@ export class BrowserWorkspace {
     });
     this.settling = Promise.all(
       docs
-        .filter((d) => d.text !== d.savedText || d.pending)
+        .filter((d) => d.merge || d.text !== d.savedText || d.pending)
         .map((doc) => this.persist(doc, vault, store)),
     )
       .then(() => store.flushAndLock())
@@ -875,7 +987,11 @@ export class BrowserWorkspace {
     return (
       this.retained.size > 0 ||
       this.state.documents.some(
-        (d) => d.text !== d.savedText || d.pending || d.persisted < d.edit,
+        (d) =>
+          d.merge ||
+          d.text !== d.savedText ||
+          d.pending ||
+          d.persisted < d.edit,
       )
     );
   }

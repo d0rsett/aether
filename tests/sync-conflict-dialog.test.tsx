@@ -43,6 +43,7 @@ function review(common = true): SyncReview {
       warning: null,
     },
     versions: {
+      retained: [],
       commonBase: common,
       baseText: common ? "Original" : null,
       baseIssue: common ? null : "missing",

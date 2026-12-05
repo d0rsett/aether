@@ -529,3 +529,243 @@ it("updates a protected note after undo makes it clean even without another even
     serverChanged: false,
   });
 });
+
+it("retains displaced browser text and the server comparison before using the server version", async () => {
+  const { model, remote } = await fixture();
+  model.change(file, "Unsaved local text");
+  await remote("Independent server text", "3");
+  const comparison = await model.serverVersion(file);
+  await model.rebase(file, comparison, "server");
+  expect(model.getSnapshot().error).toBe("");
+  expect(model.getSnapshot().documents[0].text).toBe("Independent server text");
+  const store = await BrowserDrafts.unlock(origin, owner, password);
+  const copies = (await store.list(vault.id, file)).drafts.filter(
+    (row) => row.draft.purpose === "version",
+  );
+  expect(
+    copies.some(
+      (row) =>
+        row.draft.text === "Unsaved local text" &&
+        row.draft.savedText === "server\n",
+    ),
+  ).toBe(true);
+  expect(
+    copies.some(
+      (row) =>
+        row.draft.text === "Independent server text" &&
+        row.draft.revision === "3",
+    ),
+  ).toBe(true);
+  await model.logout();
+  await model.login("fixture", password);
+  await model.selectVault(vault.id);
+  await model.recoveries();
+  expect(
+    model
+      .getSnapshot()
+      .recovery.some((row) => row.draft.text === "Unsaved local text"),
+  ).toBe(true);
+});
+
+it("recovers a manual browser merge buffer after signing in again without changing server content", async () => {
+  const { model, remote, writes } = await fixture();
+  await model.beginMerge(file);
+  model.change(file, "Prepared browser merge");
+  await vi.waitFor(() =>
+    expect(model.getSnapshot().documents[0].persisted).toBe(
+      model.getSnapshot().documents[0].edit,
+    ),
+  );
+  expect(writes).toHaveLength(0);
+  await model.logout();
+  await model.login("fixture", password);
+  await model.selectVault(vault.id);
+  await model.recoveries();
+  const buffer = model
+    .getSnapshot()
+    .recovery.find(
+      (row) =>
+        row.draft.purpose === "merge" &&
+        row.draft.text === "Prepared browser merge",
+    );
+  expect(buffer).toBeDefined();
+  const head = await remote("New remote comparison", "4");
+  await model.open(head);
+  if (!buffer) throw new Error("Merge buffer missing");
+  await model.recover(file, buffer);
+  expect(model.getSnapshot().documents[0].merge).toBe(true);
+  expect(model.getSnapshot().documents[0].text).toBe("Prepared browser merge");
+  expect(writes).toHaveLength(0);
+});
+
+it("does not replace browser text when the comparison becomes stale", async () => {
+  const { model, remote } = await fixture();
+  await model.beginMerge(file);
+  model.change(file, "Prepared result survives another conflict");
+  const old = await model.serverVersion(file);
+  await remote("Changed after comparison", "5");
+  await model.rebase(file, old, "server");
+  expect(model.getSnapshot().error).not.toBe("");
+  expect(model.getSnapshot().documents[0].text).toBe(
+    "Prepared result survives another conflict",
+  );
+  const store = await BrowserDrafts.unlock(origin, owner, password);
+  expect(
+    (await store.list(vault.id, file)).drafts.some(
+      (row) =>
+        row.draft.purpose === "merge" &&
+        row.draft.text === "Prepared result survives another conflict",
+    ),
+  ).toBe(true);
+});
+
+it("restores an archived version as a new explicit write instead of replaying its old pending body", async () => {
+  const { model, client, remote, writes } = await fixture();
+  const pending = client.prepare(vault, {
+    kind: "update",
+    fileId: file,
+    expectedRevision: "1",
+    content: await inlineContent("Old pending body"),
+  });
+  const store = await BrowserDrafts.unlock(origin, owner, password);
+  const copy = await store.put(store.newId(), {
+    vaultId: vault.id,
+    fileId: file,
+    epoch: vault.epoch,
+    path: "A.md",
+    revision: "1",
+    text: "Visible archived text",
+    savedText: "server\n",
+    pending,
+    purpose: "version",
+  });
+  await remote("Current verified server head", "5");
+  await model.recover(file, copy);
+  const restored = model.getSnapshot().documents[0];
+  expect(restored.text).toBe("Visible archived text");
+  expect(restored.pending).toBeNull();
+  expect(restored.file.revision).toBe("5");
+  await model.save(file);
+  const request = writes[0];
+  if (request.type !== "operation") throw new Error("Expected operation");
+  const update = request.changes[0];
+  if (update.kind !== "update" || update.content.kind !== "inline")
+    throw new Error("Expected update");
+  expect(update.expectedRevision).toBe("5");
+  expect(atob(update.content.base64)).toBe("Visible archived text");
+  expect(
+    (await store.list(vault.id, file)).drafts.some(
+      (row) =>
+        row.version === copy.version &&
+        row.draft.pending?.body === pending.body,
+    ),
+  ).toBe(true);
+});
+
+it("keeps the editor unchanged when comparison persistence fails and reuses already retained versions on retry", async () => {
+  const { model, remote } = await fixture();
+  model.change(file, "Unchanged local editor");
+  await vi.waitFor(() =>
+    expect(model.getSnapshot().documents[0].persisted).toBe(
+      model.getSnapshot().documents[0].edit,
+    ),
+  );
+  await remote("Remote comparison head", "3");
+  const comparison = await model.serverVersion(file);
+  const put = BrowserDrafts.prototype.put;
+  let fail = true,
+    archives = 0;
+  vi.spyOn(BrowserDrafts.prototype, "put").mockImplementation(function (
+    this: BrowserDrafts,
+    id,
+    value,
+  ) {
+    if (value.purpose === "version") archives++;
+    if (fail && !value.purpose && value.savedText === "Remote comparison head")
+      return Promise.reject(new DOMException("Full", "QuotaExceededError"));
+    return put.call(this, id, value);
+  });
+  await model.rebase(file, comparison, "server");
+  expect(model.getSnapshot().error).not.toBe("");
+  expect(model.getSnapshot().documents[0].text).toBe("Unchanged local editor");
+  expect(model.getSnapshot().documents[0].file.revision).toBe("1");
+  await model.rebase(file, comparison, "server");
+  expect(archives).toBe(2);
+  expect(model.getSnapshot().documents[0].text).toBe("Unchanged local editor");
+  fail = false;
+  await model.rebase(file, comparison, "server");
+  expect(model.getSnapshot().error).toBe("");
+  expect(model.getSnapshot().documents[0].text).toBe("Remote comparison head");
+  expect(archives).toBe(2);
+});
+
+it("protects an intentional equal-to-base merge buffer from journal and focus polling", async () => {
+  const { model, client, remote, writes } = await fixture();
+  await model.beginMerge(file);
+  model.change(file, "server\n");
+  const state = await remote("New remote head", "3");
+  const read = vi.spyOn(client, "read");
+  const journal = vi
+    .spyOn(client, "journal")
+    .mockResolvedValue(journalPage([state]));
+  await model.synchronize();
+  expect(read).not.toHaveBeenCalled();
+  expect(model.getSnapshot().documents[0]).toMatchObject({
+    merge: true,
+    text: "server\n",
+    savedText: "server\n",
+    pending: null,
+    serverChanged: true,
+    file: { revision: "1" },
+  });
+  const empty = journalPage([], "3");
+  empty.groups = [];
+  journal.mockResolvedValue(empty);
+  await model.synchronize();
+  expect(read).not.toHaveBeenCalled();
+  expect(model.getSnapshot().documents[0].text).toBe("server\n");
+  expect(model.hasUnsaved).toBe(true);
+  expect(writes).toEqual([]);
+  await model.logout();
+  const store = await BrowserDrafts.unlock(origin, owner, password);
+  expect(
+    (await store.list(vault.id, file)).drafts.some(
+      (row) => row.draft.purpose === "merge" && row.draft.text === "server\n",
+    ),
+  ).toBe(true);
+});
+
+it("keeps merge recovery and the immutable pending body when saving a rebased result fails", async () => {
+  for (const failure of [
+    new TypeError("Lost reply"),
+    new BrowserError("conflict"),
+  ]) {
+    const { model, client, remote } = await fixture();
+    await model.beginMerge(file);
+    model.change(file, "Merged result awaiting confirmation");
+    await remote("Current comparison head", "3");
+    const comparison = await model.serverVersion(file);
+    await model.rebase(file, comparison);
+    expect(model.getSnapshot().documents[0].merge).toBe(true);
+    const write = vi.spyOn(client, "write").mockRejectedValue(failure);
+    await model.save(file);
+    const pending = model.getSnapshot().documents[0].pending;
+    expect(pending).not.toBeNull();
+    expect(model.getSnapshot().documents[0].merge).toBe(true);
+    await model.logout();
+    await model.login("fixture", password);
+    await model.selectVault(vault.id);
+    await model.recoveries();
+    expect(
+      model
+        .getSnapshot()
+        .recovery.some(
+          (row) =>
+            row.draft.purpose === "merge" &&
+            row.draft.text === "Merged result awaiting confirmation" &&
+            row.draft.pending?.body === pending?.body,
+        ),
+    ).toBe(true);
+    write.mockRestore();
+  }
+});

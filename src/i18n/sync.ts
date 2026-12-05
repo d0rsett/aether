@@ -1,4 +1,36 @@
 export const syncEnglish: Record<string, string> = {
+  "Сохранённая локальная база": "Retained local baseline",
+  "Перед выбором обе версии сохраняются в черновиках хранилища. Их можно открыть и скачать после закрытия сравнения.":
+    "Before applying a choice, both versions are retained in vault recovery copies. Open and download them after closing the comparison.",
+  "История версий синхронизации": "Synchronization version history",
+  "Оригинал недоступен. Сохранённые версии можно просмотреть и экспортировать.":
+    "The original is unavailable. Retained versions can be viewed and exported.",
+  "Сохранённого буфера объединения нет.":
+    "No retained merge buffer is available.",
+  "Сохранить буфер отдельным файлом": "Save recovery buffer as a separate file",
+  "Сохранённые варианты конфликта": "Retained conflict versions",
+  "Этот вариант доступен только для сравнения и экспорта. Для решения выберите актуальный конфликт; удаление и перемещение разрешаются отдельно.":
+    "This version is available for comparison and export. Select the current conflict to resolve it; deletion and relocation require separate handling.",
+  "Восстановлен буфер прежнего конфликта. Сравните его с текущей серверной версией.":
+    "A buffer from an earlier conflict was recovered. Compare it with the current server version.",
+  "Конфликты синхронизации": "Synchronization conflicts",
+  "Конфликт одной заметки не мешает редактировать другие. Зависимые изменения этого файла ожидают решения.":
+    "A note conflict does not prevent editing other notes. Dependent changes to this file wait for resolution.",
+  "Нерешённых конфликтов нет.": "There are no unresolved conflicts.",
+  "Серверная ревизия": "Server revision",
+  "Базовая ревизия": "Base revision",
+  "Сохранить обе версии": "Keep both versions",
+  "Серверная версия будет сохранена отдельной копией. Мой текущий текст останется в исходной заметке и будет подготовлен к отправке.":
+    "The server version will be saved as a separate copy. My current text will remain in the original note and be prepared for sending.",
+  "Объединить вручную": "Merge manually",
+  "Результат объединения": "Merge result",
+  "Не удалось сохранить буфер объединения. Текст остаётся в этом окне; повторите сохранение.":
+    "The merge buffer could not be saved. The text remains in this window; retry saving.",
+  "Сохранение буфера…": "Saving recovery buffer…",
+  "Буфер объединения сохранён. Оригинал не изменён.":
+    "The merge buffer is saved. The original is unchanged.",
+  "Повторить сохранение буфера": "Retry saving recovery buffer",
+  "Сохранить объединённый результат": "Save merged result",
   "Общая базовая версия": "Common base version",
   "Сохранённая прежняя база": "Retained previous baseline",
   "Общая база сохранена. Сравните её с локальной и серверной версиями; автоматическое объединение не выполняется.":

@@ -266,12 +266,14 @@ See [stage 6.1 rules and verification boundaries](server-stage-6-1.md).
 
 ### 6.2. Resolution interface
 
-- [ ] Add a conflict list, note navigation, comparison, and clear version origins.
-- [ ] Offer keep-local, keep-server, keep-both, and manual merge actions.
-- [ ] Preserve displaced content in history/conflict storage before replacement; editor undo is insufficient backup.
-- [ ] Open manual merges in a recoverable buffer and require explicit save.
-- [ ] Reconcile queue, base, file, tabs, and cursor after resolution; remove causes of repeated identical conflicts.
-- [ ] Allow unrelated notes to synchronize; define blocking behavior for dependent groups.
+- [x] Add a conflict list, note navigation, comparison, and clear version origins.
+- [x] Offer keep-local, keep-server, keep-both, and manual merge actions.
+- [x] Preserve displaced content in history/conflict storage before replacement; editor undo is insufficient backup.
+- [x] Open manual merges in a recoverable buffer and require explicit save.
+- [x] Reconcile queue, base, file, tabs, and cursor after resolution; remove causes of repeated identical conflicts.
+- [x] Allow unrelated notes to synchronize; define blocking behavior for dependent groups.
+
+See [stage 6.2 workflows and verification boundaries](server-stage-6-2.md).
 
 ### 6.3. Verification and exit
 

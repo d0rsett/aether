@@ -117,6 +117,9 @@ impl Store {
             return Err(Error::Binding);
         }
         let versions = self.note_versions(binding, id)?;
+        if self.note_base(binding, path)?.file.file_id() != versions.server.file_id() {
+            return Err(Error::Binding);
+        }
         if !matches!(&versions.server,FileState::Live{path:server,..} if server.as_str()==path) {
             return Err(Error::Binding);
         }
@@ -275,6 +278,10 @@ impl Store {
         if changed != 1 {
             return Err(Error::Invalid);
         }
+        tx.execute(
+            "INSERT INTO retained_note_sources VALUES(?1,?2)",
+            params![next, id],
+        )?;
         tx.execute(
             "UPDATE note_incoming SET state='conflict',resolved=1 WHERE id=?1 AND state='prepared'",
             [id],

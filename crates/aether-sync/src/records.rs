@@ -50,7 +50,7 @@ fn wire(message: Message) -> Result<String> {
     })
     .map_err(|_| Error::Invalid)
 }
-fn operation(binding: &Binding, body: &str) -> Result<Operation> {
+pub(crate) fn operation(binding: &Binding, body: &str) -> Result<Operation> {
     let envelope = aether_protocol::decode_json(body).map_err(|_| Error::Invalid)?;
     let Message::Operation(op) = envelope.message else {
         return Err(Error::Invalid);
@@ -205,7 +205,8 @@ impl Store {
         tx.commit()?;
         Ok(())
     }
-    /// Minimal conservative ordering: an unresolved first operation blocks later operations.
+    /// Unknown outcomes retain conservative ordering. An explicitly requested
+    /// independent note may bypass known rejected conflict groups.
     pub fn claim(&mut self, binding: &Binding) -> Result<Option<Queued>> {
         self.claim_expected(binding, None, crate::queue::now_ms()?)
     }
@@ -228,7 +229,7 @@ impl Store {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let row: Option<(String,String,String)> = tx.query_row("SELECT operation_id,body,state FROM queue q WHERE binding_id=?1 AND state!='confirmed' AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=q.binding_id AND r.operation_id=q.operation_id) AND NOT EXISTS(SELECT 1 FROM epoch_held_operations h WHERE h.binding_id=q.binding_id AND h.operation_id=q.operation_id) ORDER BY ordinal LIMIT 1", [&binding.id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+        let row: Option<(String,String,String)> = tx.query_row("SELECT operation_id,body,state FROM queue q WHERE binding_id=?1 AND state!='confirmed' AND (?2 IS NULL OR operation_id=?2) AND NOT EXISTS(SELECT 1 FROM resolved_operations r WHERE r.binding_id=q.binding_id AND r.operation_id=q.operation_id) AND NOT EXISTS(SELECT 1 FROM epoch_held_operations h WHERE h.binding_id=q.binding_id AND h.operation_id=q.operation_id) ORDER BY ordinal LIMIT 1", params![binding.id,expected.map(OperationId::as_str)], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
         let result = if let Some((id, body, state)) = row {
             if expected.is_some_and(|expected| expected.as_str() != id) {
                 return Ok(None);
@@ -240,6 +241,9 @@ impl Store {
                 return Ok(None);
             }
             let operation = operation(binding, &body)?;
+            if !crate::notes::dependencies::can_follow_conflicts(&tx, binding, &operation)? {
+                return Ok(None);
+            }
             for change in operation.changes {
                 if crate::reconcile::mapping_held(&tx, binding, change.file_id())? {
                     return Ok(None);

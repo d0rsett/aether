@@ -40,6 +40,68 @@ fn connection_health_survives_restart_without_resuming_a_revoked_device() {
 fn body(binding: &Binding, n: u8) -> String {
     json!({"protocolVersion":1,"message":{"type":"operation","vaultId":binding.vault_id,"deviceId":binding.device_id,"epoch":binding.epoch,"operationId":format!("op_{n:032x}"),"groupId":format!("grp_{n:032x}"),"changes":[{"kind":"create","fileId":format!("fil_{n:032x}"),"path":format!("Note{n}.md"),"content":{"kind":"inline","base64":"","sha256":aether_core::files::revision(b""),"byteLength":0}}]}}).to_string()
 }
+
+#[test]
+fn a_known_conflict_blocks_shared_files_and_destinations_but_not_an_independent_note() {
+    for dependency in [
+        "independent",
+        "identity",
+        "destination",
+        "group",
+        "unconfirmed",
+    ] {
+        let (_root, binding, mut store) = setup();
+        let mut first: serde_json::Value = serde_json::from_str(&body(&binding, 1)).unwrap();
+        if dependency == "group" {
+            let second: serde_json::Value = serde_json::from_str(&body(&binding, 2)).unwrap();
+            first["message"]["changes"]
+                .as_array_mut()
+                .unwrap()
+                .push(second["message"]["changes"][0].clone());
+        }
+        store.enqueue(&binding, &first.to_string()).unwrap();
+        let sent = store.claim(&binding).unwrap().unwrap();
+        if dependency == "unconfirmed" {
+            store
+                .queue_failure(
+                    &binding,
+                    &sent.operation_id,
+                    FailureKind::Conflict,
+                    1000,
+                    0,
+                    None,
+                )
+                .unwrap();
+        } else {
+            let receipt:OperationResult=serde_json::from_value(json!({"vaultId":binding.vault_id,"deviceId":binding.device_id,"operationId":sent.operation_id,"outcome":{"status":"rejected","error":{"code":"conflict","fileId":first["message"]["changes"][0]["fileId"],"currentRevision":"9"}}})).unwrap();
+            store.receipt(&binding, &receipt).unwrap();
+        }
+        let mut later: serde_json::Value = serde_json::from_str(&body(&binding, 2)).unwrap();
+        if dependency == "identity" {
+            later["message"]["changes"][0]["fileId"] =
+                first["message"]["changes"][0]["fileId"].clone();
+        }
+        if dependency == "destination" {
+            later["message"]["changes"][0]["path"] = json!("note1.md");
+        }
+        store.enqueue(&binding, &later.to_string()).unwrap();
+        let Message::Operation(op) = decode_json(&later.to_string()).unwrap().message else {
+            panic!("fixture")
+        };
+        let claimed = store.claim_exact(&binding, &op.operation_id).unwrap();
+        assert_eq!(
+            claimed.is_some(),
+            dependency == "independent",
+            "{dependency}"
+        );
+        if let Some(claimed) = claimed {
+            assert_eq!(claimed.body, later.to_string());
+        }
+        // The rejected request remains unchanged, not marked as successful.
+        let status = store.queue_status(&binding).unwrap();
+        assert_eq!(status.head.unwrap().phase, Phase::Conflict);
+    }
+}
 #[test]
 fn backoff_survives_restart_and_keeps_exact_unknown_request_ahead_of_later_files() {
     let (root, binding, mut store) = setup();

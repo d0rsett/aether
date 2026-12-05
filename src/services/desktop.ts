@@ -20,13 +20,18 @@ import type {
 } from "./contracts";
 import type { KnowledgeEvent, WindowHost, SyncApi } from "./contracts";
 export const desktopSync: SyncApi = {
+  conflicts: (vaultId, history = false) =>
+    invoke("sync_conflicts", { vaultId, history }),
+  mergeDraft: (input) => invoke("sync_merge_draft", { ...input }),
+  saveMergeDraft: (input) => invoke("sync_save_merge_draft", { ...input }),
   reconcile: (input) => invoke("sync_reconcile", { ...input }),
   queueControl: (vaultId, action) =>
     invoke("sync_queue_control", { vaultId, action }),
   note: (input) => invoke("sync_note", { ...input }),
   protectDraft: (input) => invoke("sync_protect_draft", { ...input }),
   versions: (input) => invoke("sync_note_versions", { ...input }),
-  resolveNote: (input) => invoke("sync_resolve_note", { ...input }),
+  resolveNote: ({ content, draft, ...input }) =>
+    invoke("sync_resolve_note", { ...input, text: { content, draft } }),
   exportVersion: (input) => invoke("sync_export_version", { ...input }),
   initialUpload: (input) => invoke("sync_initial_upload", { ...input }),
   initialDownload: (input) => invoke("sync_initial_download", { ...input }),

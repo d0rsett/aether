@@ -17,6 +17,7 @@ import {
 } from "../workspace/shortcuts";
 import { SettingsDialog } from "../components/settings/SettingsDialog";
 import { SyncConflictDialog } from "../components/SyncConflictDialog";
+import { SyncConflictsDialog } from "../components/SyncConflictsDialog";
 import {
   preferencesKey,
   readPreferences,
@@ -375,6 +376,16 @@ export function App() {
       mode={mode}
       dragged={dragged}
     >
+      {app.syncConflicts && (
+        <SyncConflictsDialog
+          entries={app.syncConflicts}
+          history={app.syncHistory}
+          busy={app.busy}
+          error={app.error}
+          close={app.closeSyncConflicts}
+          open={(entry) => void app.openSyncConflict(entry)}
+        />
+      )}
       {app.syncReview && (
         <SyncConflictDialog
           review={app.syncReview}
@@ -387,6 +398,11 @@ export function App() {
           close={app.closeSync}
           resolve={(choice) => void app.resolveSync(choice)}
           copy={(version) => void app.copySync(version)}
+          merge={app.syncMerge}
+          beginMerge={() => void app.beginSyncMerge()}
+          keepBoth={() => void app.keepBothSync()}
+          selectVersion={(id) => void app.selectSyncVersion(id)}
+          copyMerge={() => void app.copyMergeSync()}
         />
       )}
       {settings && (

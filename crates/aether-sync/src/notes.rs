@@ -1,12 +1,15 @@
 //! One-note incoming exchange. Host callers serialize original writes under their vault guard.
 pub(crate) mod baseline;
+pub(crate) mod dependencies;
 pub(crate) mod equality;
 mod incoming;
+mod merge;
 mod resolution;
 mod retained;
 use crate::{records::Base, Binding, Error, Result, Store};
 use aether_core::{files::revision, vault::Vault};
 use aether_protocol::*;
+pub use merge::MergeDraft;
 pub use retained::{BaseIssue, NoteConflict, NoteVersions};
 use rusqlite::{params, OptionalExtension};
 use serde::{de::DeserializeOwned, Serialize};

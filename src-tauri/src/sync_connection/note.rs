@@ -8,7 +8,7 @@ use aether_sync::{initial::Remote, notes::NoteConflict, Binding, Store};
 use serde::Serialize;
 use tauri::State;
 
-fn failure(error: aether_sync::Error) -> Error {
+pub(super) fn failure(error: aether_sync::Error) -> Error {
     match error {
         aether_sync::Error::Core(error)=>error,
         aether_sync::Error::Remote(message)=>Error::Io(message),
@@ -329,6 +329,7 @@ pub async fn sync_protect_draft(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VersionPreview {
+    retained: Vec<NoteConflict>,
     base_text: Option<String>,
     common_base: bool,
     base_issue: Option<aether_sync::notes::BaseIssue>,
@@ -358,16 +359,29 @@ pub async fn sync_note_versions(
         let db = store(&app)?;
         let binding = binding(&app, &db, &vault_id, expected)?;
         let versions = db.note_versions(&binding, &id).map_err(failure)?;
-        let can_resolve = matches!(&versions.server,FileState::Live{path:server,..} if server.as_str()==path)
-            && db.note_exchange_supported(&binding, &path).map_err(failure)?;
+        let can_resolve = db
+            .note_conflicts(&binding, &path)
+            .map_err(failure)?
+            .first()
+            .is_some_and(|entry| entry.id == id)
+            && db
+                .note_base(&binding, &path)
+                .is_ok_and(|base| base.file.file_id() == versions.server.file_id())
+            && matches!(&versions.server,FileState::Live{path:server,..} if server.as_str()==path)
+            && db
+                .note_exchange_supported(&binding, &path)
+                .map_err(failure)?;
         let text = |bytes: Option<Vec<u8>>| bytes.and_then(|bytes| String::from_utf8(bytes).ok());
         let server_text = text(versions.server_bytes);
         let base_text = text(versions.base_bytes);
         let common_base = versions.common_base && base_text.is_some();
         let base_issue = if versions.common_base && base_text.is_none() {
             Some(aether_sync::notes::BaseIssue::Unreadable)
-        } else { versions.base_issue };
+        } else {
+            versions.base_issue
+        };
         Ok(VersionPreview {
+            retained: db.note_version_history(&binding, &id).map_err(failure)?,
             base_text,
             common_base,
             base_issue,
@@ -375,9 +389,18 @@ pub async fn sync_note_versions(
             base_epoch: versions.base.epoch,
             server_state: versions.server,
             server_epoch: versions.server_epoch,
-            local_revision: versions.local_bytes.as_deref().map(aether_core::files::revision),
-            draft_revision: versions.draft_bytes.as_deref().map(aether_core::files::revision),
-            observed_revision: versions.observed_bytes.as_deref().map(aether_core::files::revision),
+            local_revision: versions
+                .local_bytes
+                .as_deref()
+                .map(aether_core::files::revision),
+            draft_revision: versions
+                .draft_bytes
+                .as_deref()
+                .map(aether_core::files::revision),
+            observed_revision: versions
+                .observed_bytes
+                .as_deref()
+                .map(aether_core::files::revision),
             can_resolve: can_resolve && server_text.is_some(),
             server_text,
             local_text: text(versions.local_bytes),
@@ -394,9 +417,10 @@ pub async fn sync_resolve_note(
     path: String,
     id: String,
     choice: String,
-    content: String,
+    text: ResolutionText,
     revision: String,
 ) -> Result<NoteExchange> {
+    let ResolutionText { content, draft } = text;
     let app = state.inner().clone();
     let expected = generation(&app, &vault_id)?;
     blocking(move||{
@@ -404,6 +428,9 @@ pub async fn sync_resolve_note(
         let mut db=store(&app)?;let binding=binding(&app,&db,&vault_id,expected)?;
         let mut applied=Vec::new();let mut warning=None;
         let operation=current(&app,&vault_id,expected,|vault|{
+            if let Some(draft) = draft.as_deref().filter(|draft| *draft != content) {
+                db.retain_conflict_draft(&binding,&id,draft).map_err(failure)?;
+            }
             match choice.as_str(){
                 "local"=>{let outcome=db.keep_local_note(vault,&binding,&id,&path,&content,&revision).map_err(failure)?;if outcome.sync_warning {warning=Some("Заметка сохранена на диск. Подготовка обмена не завершена; сохранённая версия удерживается для восстановления.".into());}},
                 "server"=>{let next=db.keep_remote_note(vault,&binding,&id,&path,Some(&content),&revision).map_err(failure)?;if db.apply_retained_note(vault,&binding,&next,None).map_err(failure)?{applied.push(next);}},
@@ -413,6 +440,12 @@ pub async fn sync_resolve_note(
         });
         finish(&app,&db,&binding,expected,&path,applied,operation.map(|_|warning))
     }).await
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResolutionText {
+    content: String,
+    draft: Option<String>,
 }
 #[tauri::command]
 pub async fn sync_export_version(

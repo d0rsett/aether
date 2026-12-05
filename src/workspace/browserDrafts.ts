@@ -14,6 +14,7 @@ import {
 } from "./browserDraftStorage";
 
 export interface BrowserDraft {
+  purpose?: "merge" | "version";
   vaultId: VaultId;
   fileId: FileId;
   epoch: Epoch;
@@ -54,6 +55,12 @@ function draft(value: unknown): BrowserDraft {
   const row = record(value);
   if (typeof row.text !== "string" || typeof row.savedText !== "string")
     throw new BrowserError("invalid_draft");
+  if (
+    row.purpose !== undefined &&
+    row.purpose !== "merge" &&
+    row.purpose !== "version"
+  )
+    throw new BrowserError("invalid_draft");
   let pending: PreparedWrite | null = null;
   if (row.pending !== null) {
     const operation = record(row.pending);
@@ -62,6 +69,7 @@ function draft(value: unknown): BrowserDraft {
     pending = { body: operation.body };
   }
   return {
+    ...(row.purpose === undefined ? {} : { purpose: row.purpose }),
     vaultId: decodeIdentity(row.vaultId, "vlt"),
     fileId: decodeIdentity(row.fileId, "fil"),
     epoch: decodeIdentity(row.epoch, "epc"),

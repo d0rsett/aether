@@ -117,6 +117,7 @@ export function BrowserApp({
     owner: string;
     vault: string;
   } | null>(null);
+  const [conflictsOpen, setConflictsOpen] = useState(false);
   const [comparison, setComparison] = useState<{
     id: FileId;
     note: ServerNote;
@@ -158,6 +159,7 @@ export function BrowserApp({
     setComparison(null);
     setNewNote(false);
     setRecovery(null);
+    setConflictsOpen(false);
   }, [state.identity?.ownerId, state.vault?.id, state.phase]);
   async function transition(action: () => Promise<void>) {
     setBlocked(true);
@@ -174,6 +176,30 @@ export function BrowserApp({
       if (current === generation.current) setComparison({ id, note });
     } catch (error) {
       model.report(error);
+    }
+  }
+  const compared = comparison
+    ? state.documents.find((doc) => doc.file.fileId === comparison.id)
+    : undefined;
+  async function resolveComparison(
+    choice: "local" | "server" | "merge" | "both",
+  ) {
+    if (!comparison) return;
+    const current = generation.current;
+    await model.rebase(
+      comparison.id,
+      comparison.note,
+      choice === "server" ? "server" : "local",
+    );
+    if (current !== generation.current || model.getSnapshot().error) return;
+    if (choice !== "server") await model.save(comparison.id);
+    if (current !== generation.current || model.getSnapshot().error) return;
+    setComparison(null);
+    if (choice === "both") {
+      await model.recoveries();
+      const state = model.getSnapshot();
+      if (current === generation.current && state.identity && state.vault)
+        setRecovery({ owner: state.identity.ownerId, vault: state.vault.id });
     }
   }
   if (state.phase === "login")
@@ -252,6 +278,14 @@ export function BrowserApp({
         <strong>Aether</strong>
         <span className="browser-muted">{t("Веб-редактор")}</span>
         <span className="browser-server">{model.client.origin}</span>
+        {state.vault && (
+          <button
+            disabled={state.busy || blocked}
+            onClick={() => setConflictsOpen(true)}
+          >
+            {t("Конфликты синхронизации")}
+          </button>
+        )}
         <button
           aria-label={t("Сменить язык")}
           onClick={() => {
@@ -441,7 +475,7 @@ export function BrowserApp({
                     disabled={state.busy}
                   >
                     {doc.file.path}
-                    {doc.text !== doc.savedText ? " •" : ""}
+                    {doc.merge || doc.text !== doc.savedText ? " •" : ""}
                   </button>
                 ))}
               </div>
@@ -470,7 +504,7 @@ export function BrowserApp({
               <div className="browser-status" role="status">
                 {active.pending
                   ? t("Результат отправленного запроса ещё не подтверждён.")
-                  : active.text !== active.savedText
+                  : active.merge || active.text !== active.savedText
                     ? t("Есть несохранённые изменения.")
                     : t("Сохранено на сервере.")}{" "}
                 {active.persisted < active.edit
@@ -611,10 +645,84 @@ export function BrowserApp({
               "Локальный текст остаётся в редакторе. Проверьте серверную версию перед выбором новой базовой ревизии.",
             )}{" "}
           </p>
+          <p>
+            {t("Серверная ревизия")}: {comparison.note.state.revision} ·{" "}
+            {t("Базовая ревизия")}: {compared?.file.revision}
+          </p>
+          <label>
+            {t("Сохранённая локальная база")}
+            <textarea
+              className="browser-recovered-text"
+              readOnly
+              value={compared?.savedText ?? ""}
+            />
+          </label>
+          <label>
+            {t("Мой текущий текст")}
+            <textarea
+              className="browser-recovered-text"
+              readOnly={!compared?.merge || state.busy}
+              value={compared?.text ?? ""}
+              onChange={(event) =>
+                model.change(comparison.id, event.target.value)
+              }
+            />
+          </label>
+          {compared?.merge && (
+            <p role="status">
+              {t(
+                compared.persisted < compared.edit
+                  ? "Сохранение буфера…"
+                  : "Буфер объединения сохранён. Оригинал не изменён.",
+              )}
+            </p>
+          )}
+          <p>{t("Серверная версия")}</p>
           <pre className="browser-comparison" tabIndex={0}>
             {comparison.note.text}
           </pre>
           {state.error && <p role="alert">{t(state.error)}</p>}
+          <p>
+            {t(
+              "Перед выбором обе версии сохраняются в черновиках хранилища. Их можно открыть и скачать после закрытия сравнения.",
+            )}
+          </p>
+          <div className="browser-recovery-actions">
+            <button
+              disabled={state.busy}
+              onClick={() => void resolveComparison("server")}
+            >
+              {t("Использовать серверную версию")}
+            </button>
+            <button
+              disabled={state.busy}
+              onClick={() => void resolveComparison("local")}
+            >
+              {t("Сохранить мой текст для отправки")}
+            </button>
+            <button
+              disabled={state.busy}
+              onClick={() => void resolveComparison("both")}
+            >
+              {t("Сохранить обе версии")}
+            </button>
+            {!compared?.merge && (
+              <button
+                disabled={state.busy}
+                onClick={() => void model.beginMerge(comparison.id)}
+              >
+                {t("Объединить вручную")}
+              </button>
+            )}
+            {compared?.merge && (
+              <button
+                disabled={state.busy || compared.persisted < compared.edit}
+                onClick={() => void resolveComparison("merge")}
+              >
+                {t("Сохранить объединённый результат")}
+              </button>
+            )}
+          </div>
           <button
             disabled={state.busy}
             onClick={() =>
@@ -625,6 +733,38 @@ export function BrowserApp({
           >
             {t("Использовать эту ревизию, сохранив мой текст")}{" "}
           </button>
+        </Modal>
+      )}
+      {conflictsOpen && (
+        <Modal
+          title="Конфликты синхронизации"
+          onClose={() => setConflictsOpen(false)}
+        >
+          <p>
+            {t(
+              "Конфликт одной заметки не мешает редактировать другие. Зависимые изменения этого файла ожидают решения.",
+            )}
+          </p>
+          {state.documents.filter((doc) => doc.serverChanged).length ? (
+            state.documents
+              .filter((doc) => doc.serverChanged)
+              .map((doc) => (
+                <button
+                  key={doc.file.fileId}
+                  disabled={state.busy}
+                  onClick={() => {
+                    setConflictsOpen(false);
+                    void model
+                      .open(doc.file)
+                      .then(() => compare(doc.file.fileId));
+                  }}
+                >
+                  {doc.file.path}
+                </button>
+              ))
+          ) : (
+            <p>{t("Нерешённых конфликтов нет.")}</p>
+          )}
         </Modal>
       )}
     </main>

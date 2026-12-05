@@ -242,6 +242,27 @@ fn restored_older_backup_keeps_newer_local_history_and_unknown_request_until_exp
     );
     assert_eq!(versions.server_bytes.unwrap(), b"First saved note\r\n");
     assert_eq!(versions.local_bytes.unwrap(), b"Unsent newer local history");
+    store
+        .retain_conflict_draft(&target, &conflict.id, "Edited draft after epoch adoption")
+        .unwrap();
+    let retained = store.note_version_history(&target, &conflict.id).unwrap();
+    let displaced = retained
+        .iter()
+        .find(|entry| entry.id != conflict.id)
+        .unwrap();
+    store
+        .export_note_version(
+            &vault,
+            &target,
+            &displaced.id,
+            "draft",
+            "Epoch recovery draft.md",
+        )
+        .unwrap();
+    assert_eq!(
+        vault.read_note("Epoch recovery draft.md").unwrap().content,
+        "Edited draft after epoch adoption"
+    );
     drop(store);
     let mut store = Store::open(&tmp.path().join("exchange.db")).unwrap();
     assert!(

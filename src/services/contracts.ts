@@ -363,6 +363,17 @@ export interface SyncCredentials {
   password: string;
 }
 export interface SyncApi {
+  conflicts(vaultId: string, history?: boolean): Promise<NoteConflict[]>;
+  mergeDraft(input: {
+    vaultId: string;
+    id: string;
+  }): Promise<MergeDraft | null>;
+  saveMergeDraft(input: {
+    vaultId: string;
+    id: string;
+    content: string;
+    version: number;
+  }): Promise<MergeDraft>;
   reconcile(input: {
     vaultId: string;
     drafts: { path: string; content: string }[];
@@ -398,6 +409,7 @@ export interface SyncApi {
     id: string;
     choice: "local" | "server";
     content: string;
+    draft?: string;
     revision: string;
   }): Promise<NoteExchange>;
   exportVersion(input: {
@@ -432,6 +444,11 @@ export interface NoteConflict {
   server: import("../protocol/types").FileState;
   hasDraft: boolean;
 }
+export interface MergeDraft {
+  sourceId: string;
+  content: string;
+  version: number;
+}
 export interface NoteExchange {
   note: Note;
   conflicts: NoteConflict[];
@@ -439,6 +456,7 @@ export interface NoteExchange {
   warning: string | null;
 }
 export interface NoteVersions {
+  retained: NoteConflict[];
   baseText: string | null;
   commonBase: boolean;
   baseIssue: "missing" | "corrupt" | "unreadable" | "different_epoch" | null;

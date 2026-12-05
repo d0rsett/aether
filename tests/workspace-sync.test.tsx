@@ -12,7 +12,7 @@ import {
   initialWorkspace,
   type Action,
 } from "../src/workspace/model";
-import type { WorkspaceSnapshot } from "../src/app/workspaceTypes";
+import type { WorkspaceSnapshot, Ask } from "../src/app/workspaceTypes";
 type PublishedChange = Awaited<
   ReturnType<typeof syncApi.reconcile>
 >["changes"][number];
@@ -238,6 +238,9 @@ function setup() {
   const setNotice = vi.fn(),
     setError = vi.fn();
   const props = {
+    openNote: async (path: string) => {
+      dispatch({ type: "activate", path });
+    },
     vault,
     getCurrent: () => state,
     task: async (action: () => Promise<void>) => {
@@ -245,7 +248,7 @@ function setup() {
       return true;
     },
     dispatch,
-    ask: vi.fn(async () => null),
+    ask: vi.fn<Ask>(async () => null),
     setNotice,
     setError,
     setRefresh: vi.fn(),
@@ -381,4 +384,212 @@ it("ignores a late result after reactivating a vault at the same path", async ()
   });
   expect(s.state.workspace.tabs[0].content).toBe("Original");
   expect(s.dispatch).not.toHaveBeenCalled();
+});
+
+function conflictFixture() {
+  const server = {
+    kind: "live",
+    fileId: "fil_fixture",
+    path: "A.md",
+    revision: "2",
+    sha256: "server",
+    byteLength: 6,
+  } as const;
+  const conflict = { id: "conflict", path: "A.md", server, hasDraft: true };
+  const versions = {
+    retained: [conflict],
+    baseText: "Original",
+    commonBase: true,
+    baseIssue: null,
+    baseState: { ...server, revision: "1" },
+    baseEpoch: "epoch",
+    serverState: server,
+    serverEpoch: "epoch",
+    localRevision: "r1",
+    draftRevision: "draft",
+    observedRevision: null,
+    serverText: "Server",
+    localText: "Original",
+    draftText: "Draft",
+    observedText: null,
+    canResolve: true,
+  };
+  return { conflict, versions };
+}
+
+it("opens a conflict from the vault list without exchanging or replacing editor text", async () => {
+  const s = setup();
+  const { conflict, versions } = conflictFixture();
+  vi.spyOn(syncApi, "conflicts").mockResolvedValue([conflict]);
+  vi.spyOn(syncApi, "versions").mockResolvedValue(versions);
+  const exchange = vi.spyOn(syncApi, "note");
+  s.dispatch({ type: "edit", path: "A.md", content: "Unsaved editor" });
+  await act(async () => {
+    await s.hook.result.current.listSyncConflicts();
+  });
+  expect(s.hook.result.current.syncConflicts).toEqual([conflict]);
+  await act(async () => {
+    await s.hook.result.current.openSyncConflict(conflict);
+  });
+  expect(s.hook.result.current.syncReview?.id).toBe("conflict");
+  expect(s.state.workspace.tabs[0].content).toBe("Unsaved editor");
+  expect(exchange).not.toHaveBeenCalled();
+});
+
+it("applies a recovered merge without overwriting newer typing while its explicit save is pending", async () => {
+  const s = setup();
+  const { conflict, versions } = conflictFixture();
+  vi.spyOn(syncApi, "versions").mockResolvedValue(versions);
+  await act(async () => {
+    await s.hook.result.current.openSyncConflict(conflict);
+  });
+  vi.spyOn(syncApi, "mergeDraft").mockResolvedValue({
+    sourceId: "prior",
+    content: "Recovered combination",
+    version: 7,
+  });
+  await act(async () => {
+    await s.hook.result.current.beginSyncMerge();
+  });
+  expect(s.hook.result.current.syncMerge?.text).toBe("Recovered combination");
+  let release: (value: NoteExchange) => void = () => {};
+  const save = vi.spyOn(syncApi, "resolveNote").mockReturnValue(
+    new Promise((done) => {
+      release = done;
+    }),
+  );
+  let pending: Promise<boolean> | undefined;
+  act(() => {
+    pending = s.hook.result.current.resolveSync("merge");
+  });
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      content: "Recovered combination",
+      draft: "Original",
+      choice: "local",
+      revision: "r2",
+    }),
+  );
+  s.dispatch({
+    type: "edit",
+    path: "A.md",
+    content: "Typed during explicit save",
+  });
+  await act(async () => {
+    release({
+      ...s.incoming,
+      note: {
+        path: "A.md",
+        content: "Recovered combination",
+        revision: "merged",
+      },
+      applied: [],
+    });
+    await pending;
+  });
+  expect(s.state.workspace.tabs[0].content).toBe("Typed during explicit save");
+  expect(s.state.workspace.tabs[0].savedContent).toBe("Recovered combination");
+  expect(s.state.workspace.tabs[0].revision).toBe("merged");
+});
+
+it("exports the server copy before keeping both and leaves the original alone if export fails", async () => {
+  const s = setup();
+  const { conflict, versions } = conflictFixture();
+  vi.spyOn(syncApi, "versions").mockResolvedValue(versions);
+  await act(async () => {
+    await s.hook.result.current.openSyncConflict(conflict);
+  });
+  s.props.ask.mockResolvedValue("Server copy.md");
+  const copy = vi
+    .spyOn(syncApi, "exportVersion")
+    .mockRejectedValue(new Error("Destination already exists"));
+  const save = vi.spyOn(syncApi, "resolveNote");
+  await expect(s.hook.result.current.keepBothSync()).rejects.toThrow(
+    "Destination already exists",
+  );
+  expect(copy).toHaveBeenCalledWith({
+    vaultId: "vault",
+    id: "conflict",
+    version: "server",
+    destination: "Server copy.md",
+  });
+  expect(save).not.toHaveBeenCalled();
+  expect(s.state.workspace.tabs[0].content).toBe("Original");
+});
+
+it("views and exports retained conflict text when the original file and tab are absent", async () => {
+  const s = setup();
+  const { conflict, versions } = conflictFixture();
+  s.dispatch({ type: "close", path: "A.md" });
+  vi.spyOn(api, "read").mockRejectedValue(new Error("Original missing"));
+  vi.spyOn(syncApi, "versions").mockResolvedValue(versions);
+  await act(async () => {
+    await s.hook.result.current.openSyncConflict(conflict);
+  });
+  expect(s.hook.result.current.syncReview?.readOnly).toBe(true);
+  expect(s.hook.result.current.syncReview?.versions.canResolve).toBe(false);
+  s.props.ask.mockResolvedValue("Exported.md");
+  const copy = vi.spyOn(syncApi, "exportVersion").mockResolvedValue({
+    path: "Exported.md",
+    content: "Draft",
+    revision: "copied",
+  });
+  await act(async () => {
+    await s.hook.result.current.copySync("draft");
+  });
+  expect(copy).toHaveBeenCalledWith({
+    vaultId: "vault",
+    id: "conflict",
+    version: "draft",
+    destination: "Exported.md",
+  });
+  expect(s.state.workspace.tabs).toHaveLength(0);
+});
+
+it("ignores a completed merge-copy response after vault reactivation", async () => {
+  const s = setup();
+  const { conflict, versions } = conflictFixture();
+  vi.spyOn(syncApi, "versions").mockResolvedValue(versions);
+  await act(async () => {
+    await s.hook.result.current.openSyncConflict(conflict);
+  });
+  vi.spyOn(syncApi, "mergeDraft").mockResolvedValue({
+    sourceId: "prior",
+    content: "Prepared buffer",
+    version: 1,
+  });
+  await act(async () => {
+    await s.hook.result.current.beginSyncMerge();
+  });
+  s.props.ask.mockResolvedValue("Merge copy.md");
+  let release: (value: {
+    path: string;
+    content: string;
+    revision: string;
+  }) => void = () => {};
+  const create = vi.spyOn(api, "create").mockReturnValue(
+    new Promise((done) => {
+      release = done;
+    }),
+  );
+  let pending: Promise<boolean> | undefined;
+  act(() => {
+    pending = s.hook.result.current.copyMergeSync();
+  });
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+  const vault = { ...s.props.vault };
+  s.state.vault = vault;
+  s.hook.rerender({ ...s.props, vault });
+  await act(async () => {
+    release({
+      path: "Merge copy.md",
+      content: "Prepared buffer",
+      revision: "copied",
+    });
+    await pending;
+  });
+  expect(s.props.setNotice).not.toHaveBeenCalled();
+  expect(s.props.setRefresh).not.toHaveBeenCalled();
+  expect(s.hook.result.current.syncReview).toBeNull();
 });

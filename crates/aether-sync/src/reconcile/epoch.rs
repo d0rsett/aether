@@ -27,7 +27,7 @@ impl Store {
     ) -> Result<bool> {
         use std::collections::{BTreeMap, BTreeSet, VecDeque};
         self.require(binding)?;
-        let linked:bool=self.db.query_row("SELECT EXISTS(SELECT 1 FROM reconciliation_progress p JOIN reconciliation_runs r ON r.id=p.run_id JOIN reconciliation_adoptions a ON a.run_id=r.id WHERE p.note_id=?1 AND r.binding_id=?2 AND r.applied=1) OR EXISTS(SELECT 1 FROM reconciliation_archived_notes n JOIN reconciliation_runs r ON r.id=n.run_id JOIN reconciliation_adoptions a ON a.run_id=r.id WHERE n.note_id=?1 AND r.binding_id=?2 AND r.applied=1)",params![note_id,binding.id],|row|row.get(0))?;
+        let linked:bool=self.db.query_row("WITH RECURSIVE sources(id) AS (SELECT ?1 UNION SELECT l.source_id FROM retained_note_sources l JOIN sources s ON l.note_id=s.id JOIN note_incoming n ON n.id=l.note_id JOIN note_incoming p ON p.id=l.source_id WHERE n.binding_id=?2 AND p.binding_id=n.binding_id AND n.file_id=p.file_id AND n.base_json=p.base_json AND json_extract(n.cursor_json,'$.epoch')=json_extract(p.cursor_json,'$.epoch') AND n.state_json=p.state_json) SELECT EXISTS(SELECT 1 FROM reconciliation_progress p JOIN reconciliation_runs r ON r.id=p.run_id JOIN reconciliation_adoptions a ON a.run_id=r.id WHERE p.note_id IN (SELECT id FROM sources) AND r.binding_id=?2 AND r.applied=1) OR EXISTS(SELECT 1 FROM reconciliation_archived_notes n JOIN reconciliation_runs r ON r.id=n.run_id JOIN reconciliation_adoptions a ON a.run_id=r.id WHERE n.note_id IN (SELECT id FROM sources) AND r.binding_id=?2 AND r.applied=1)",params![note_id,binding.id],|row|row.get(0))?;
         if !linked {
             return Ok(false);
         }

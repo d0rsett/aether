@@ -71,9 +71,6 @@ impl Store {
             if !self.note_conflicts(binding, &path)?.is_empty() {
                 return Ok(None);
             }
-            if self.pending(binding)? != 0 {
-                return Ok(None);
-            }
             let base = self
                 .bases(binding)?
                 .into_iter()
@@ -123,6 +120,10 @@ impl Store {
                 }),
             };
             let body = encode_json(&request).map_err(|_| Error::Invalid)?;
+            let candidate = crate::records::operation(binding, &body)?;
+            if !crate::notes::dependencies::can_follow_conflicts(&self.db, binding, &candidate)? {
+                return Ok(None);
+            }
             self.enqueue(binding, &body)?;
             #[cfg(feature = "e2e")]
             crate::checkpoint::reach("operation_queued")?;

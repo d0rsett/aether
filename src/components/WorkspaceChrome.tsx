@@ -660,9 +660,17 @@ export function NoteHeader({
             {t("Перечитать с диска")}
           </button>
           {capabilities.nativeWindow && (
-            <button onClick={() => void app.synchronize()}>
-              {t("Обменять заметку с сервером")}
-            </button>
+            <>
+              <button onClick={() => void app.synchronize()}>
+                {t("Обменять заметку с сервером")}
+              </button>
+              <button onClick={() => void app.listSyncConflicts()}>
+                {t("Конфликты синхронизации")}
+              </button>
+              <button onClick={() => void app.listSyncHistory()}>
+                {t("История версий синхронизации")}
+              </button>
+            </>
           )}
           {app.renameState && (
             <button onClick={() => void app.undoRename()}>

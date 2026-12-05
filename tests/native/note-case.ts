@@ -16,6 +16,7 @@ export function registerNoteCase<T extends { page: Page }>(
       control = join(run, "control");
     await Promise.all([mkdir(vault), mkdir(data), mkdir(control)]);
     await writeFile(join(vault, "Main.md"), "\ufeff# Main\r\nInitial note\r\n");
+    await writeFile(join(vault, "Other.md"), "# Other\nIndependent note\n");
     await writeFile(
       join(data, "settings.json"),
       JSON.stringify({ lastVault: vault }),
@@ -185,7 +186,7 @@ export function registerNoteCase<T extends { page: Page }>(
       app = await launch(data, join(run, "profile"), false);
       let page = app.page;
       await page.getByRole("button", { name: "Main", exact: true }).click();
-      const editor = page.getByRole("textbox", { name: "Markdown-редактор" });
+      let editor = page.getByRole("textbox", { name: "Markdown-редактор" });
       await page.keyboard.press("Control+,");
       let settings = page.getByRole("dialog", { name: "Настройки" });
       await settings
@@ -210,7 +211,7 @@ export function registerNoteCase<T extends { page: Page }>(
         })
         .click();
       await expect(
-        settings.getByText("Начальная передача завершена. Файлов: 1"),
+        settings.getByText("Начальная передача завершена. Файлов: 2"),
       ).toBeVisible();
       await page.keyboard.press("Escape");
       const exchange = async () => {
@@ -345,10 +346,20 @@ export function registerNoteCase<T extends { page: Page }>(
       await page.keyboard.insertText("Unsaved competing draft");
       await serverEdit("# Main\nIndependent server version\n");
       await exchange();
-      const conflict = page.getByRole("dialog", {
+      let conflict = page.getByRole("dialog", {
         name: "Версии заметки расходятся",
       });
       await expect(conflict).toBeVisible();
+      const originalViewport = await page.evaluate(() => ({
+        width: innerWidth,
+        height: innerHeight,
+      }));
+      await page.setViewportSize({ width: 900, height: 700 });
+      await page.screenshot({ path: join(run, "conflict-narrow.png") });
+      await expect(
+        conflict.getByRole("button", { name: "Решить позже", exact: true }),
+      ).toBeInViewport();
+      await page.setViewportSize(originalViewport);
       await expect(
         conflict.getByRole("textbox", {
           name: "Общая базовая версия",
@@ -426,6 +437,78 @@ export function registerNoteCase<T extends { page: Page }>(
         path: join(root, ".build-cache/stage-4-3-conflict.png"),
       });
       await conflict
+        .getByRole("button", { name: "Объединить вручную", exact: true })
+        .click();
+      await conflict
+        .getByRole("textbox", { name: "Результат объединения", exact: true })
+        .fill("# Main\nPrepared recovered merge\nUnsaved competing draft\n");
+      await expect(conflict.getByRole("status")).toHaveText(
+        "Буфер объединения сохранён. Оригинал не изменён.",
+      );
+      expect(await readFile(join(vault, "Main.md"), "utf8")).toBe(
+        "# Main\nClean incoming version\n",
+      );
+      await conflict
+        .getByRole("button", { name: "Решить позже", exact: true })
+        .click();
+      await page.getByRole("button", { name: "Other", exact: true }).click();
+      await editor.press("Control+End");
+      await page.keyboard.insertText("Edited with Main conflict pending");
+      await page.keyboard.press("Control+s");
+      await expect
+        .poll(() => readFile(join(vault, "Other.md"), "utf8"))
+        .toContain("Edited with Main conflict pending");
+      await stop(app);
+      app = undefined;
+      app = await launch(data, join(run, "profile"), false);
+      page = app.page;
+      editor = page.getByRole("textbox", { name: "Markdown-редактор" });
+      settings = page.getByRole("dialog", { name: "Настройки" });
+      await page.getByRole("button", { name: "Other", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Действия с заметкой", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Конфликты синхронизации", exact: true })
+        .click();
+      const listing = page.getByRole("dialog", {
+        name: "Конфликты синхронизации",
+        exact: true,
+      });
+      await expect(listing).toBeVisible();
+      await listing
+        .getByRole("button", { name: "Main.md", exact: true })
+        .click();
+      conflict = page.getByRole("dialog", {
+        name: "Версии заметки расходятся",
+        exact: true,
+      });
+      await expect(conflict).toBeVisible();
+      await conflict
+        .getByRole("button", { name: "Объединить вручную", exact: true })
+        .click();
+      await expect(
+        conflict.getByRole("textbox", {
+          name: "Результат объединения",
+          exact: true,
+        }),
+      ).toHaveValue(
+        "# Main\nPrepared recovered merge\nUnsaved competing draft\n",
+      );
+      // An abrupt process restart has no previous CodeMirror undo stack. The
+      // conflict's durable draft remains available independently of that stack.
+      const retainedDraft = await conflict
+        .getByRole("textbox", { name: "Сохранённый черновик", exact: true })
+        .inputValue();
+      expect(retainedDraft).toContain("Unsaved competing draft");
+      await conflict
+        .getByRole("button", { name: "Решить позже", exact: true })
+        .click();
+      await replace(retainedDraft);
+      await exchange();
+      await settled();
+      await expect(conflict).toBeVisible();
+      await conflict
         .getByRole("button", {
           name: "Использовать серверную версию",
           exact: true,
@@ -441,8 +524,19 @@ export function registerNoteCase<T extends { page: Page }>(
       await settled();
       await expect(conflict).toBeVisible();
       await conflict
+        .getByRole("button", { name: "Объединить вручную", exact: true })
+        .click();
+      await conflict
+        .getByRole("textbox", { name: "Результат объединения", exact: true })
+        .fill(
+          "# Main\nCombined server and local result\nUnsaved competing draft\n",
+        );
+      await expect(conflict.getByRole("status")).toHaveText(
+        "Буфер объединения сохранён. Оригинал не изменён.",
+      );
+      await conflict
         .getByRole("button", {
-          name: "Сохранить мой текст для отправки",
+          name: "Сохранить объединённый результат",
           exact: true,
         })
         .click();
@@ -451,6 +545,102 @@ export function registerNoteCase<T extends { page: Page }>(
       await settled();
       await expect.poll(serverText).toContain("Unsaved competing draft");
       await expect(editor).toContainText("Unsaved competing draft");
+      await editor.click();
+      await editor.press("Control+z");
+      await expect(editor).not.toContainText(
+        "Combined server and local result",
+      );
+      await expect(editor).toContainText("Unsaved competing draft");
+      await editor.press("Control+y");
+      await expect(editor).toContainText("Combined server and local result");
+      await replace("# Main\nKeep both local text\n");
+      await serverEdit("# Main\nKeep both remote text\n");
+      await exchange();
+      await settled();
+      await expect(conflict).toBeVisible();
+      await conflict
+        .getByRole("button", { name: "Сохранить обе версии", exact: true })
+        .click();
+      const both = page.getByRole("dialog", {
+        name: "Сохранить обе версии",
+        exact: true,
+      });
+      await both.getByRole("textbox").fill("Both server.md");
+      await both
+        .getByRole("button", { name: "Сохранить обе версии", exact: true })
+        .click();
+      await expect(conflict).toHaveCount(0);
+      expect(await readFile(join(vault, "Both server.md"), "utf8")).toBe(
+        "# Main\nKeep both remote text\n",
+      );
+      expect(await readFile(join(vault, "Main.md"), "utf8")).toBe(
+        "# Main\nKeep both local text\n",
+      );
+      await exchange();
+      await settled();
+      await expect.poll(serverText).toBe("# Main\nKeep both local text\n");
+      await page
+        .getByRole("button", { name: "Действия с заметкой", exact: true })
+        .click();
+      await page
+        .getByRole("button", {
+          name: "История версий синхронизации",
+          exact: true,
+        })
+        .click();
+      const history = page.getByRole("dialog", {
+        name: "История версий синхронизации",
+        exact: true,
+      });
+      await history
+        .getByRole("button", { name: "Main.md", exact: true })
+        .click();
+      await expect(conflict).toBeVisible();
+      await expect(
+        conflict.getByRole("button", {
+          name: "Использовать серверную версию",
+          exact: true,
+        }),
+      ).toBeDisabled();
+      const archivedDraft = conflict.getByRole("textbox", {
+        name: "Сохранённый черновик",
+        exact: true,
+      });
+      const archivedText = await archivedDraft.inputValue();
+      await conflict
+        .locator("section.sync-version")
+        .filter({
+          has: page.getByRole("textbox", {
+            name: "Сохранённый черновик",
+            exact: true,
+          }),
+        })
+        .getByRole("button", {
+          name: "Сохранить эту версию отдельным файлом",
+          exact: true,
+        })
+        .click();
+      const archivedCopy = page.getByRole("dialog", {
+        name: "Сохранить копию версии",
+        exact: true,
+      });
+      await archivedCopy.getByRole("textbox").fill("After resolution draft.md");
+      await archivedCopy
+        .getByRole("button", { name: "Сохранить копию", exact: true })
+        .click();
+      await expect
+        .poll(() =>
+          readFile(join(vault, "After resolution draft.md"), "utf8").catch(
+            () => null,
+          ),
+        )
+        .toBe(archivedText);
+      expect(await readFile(join(vault, "Main.md"), "utf8")).toBe(
+        "# Main\nKeep both local text\n",
+      );
+      await conflict
+        .getByRole("button", { name: "Решить позже", exact: true })
+        .click();
       // Restoring exported history is an explicit ordinary save against today's
       // head. The server advances its revision and retains the displaced head.
       const contentState = async () => {

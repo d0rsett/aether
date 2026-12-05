@@ -13,6 +13,14 @@ const syncUnavailable = () =>
   Promise.reject({ code: "UnsupportedEnvironment" });
 export const syncApi: SyncApi = services
   ? {
+      conflicts: (vaultId, history) =>
+        services.then(({ desktopSync }) =>
+          desktopSync.conflicts(vaultId, history),
+        ),
+      mergeDraft: (input) =>
+        services.then(({ desktopSync }) => desktopSync.mergeDraft(input)),
+      saveMergeDraft: (input) =>
+        services.then(({ desktopSync }) => desktopSync.saveMergeDraft(input)),
       reconcile: (input) =>
         services.then(({ desktopSync }) => desktopSync.reconcile(input)),
       queueControl: (...args) =>
@@ -45,6 +53,9 @@ export const syncApi: SyncApi = services
         services.then(({ desktopSync }) => desktopSync.disconnect(...args)),
     }
   : {
+      conflicts: syncUnavailable,
+      mergeDraft: syncUnavailable,
+      saveMergeDraft: syncUnavailable,
       reconcile: syncUnavailable,
       queueControl: syncUnavailable,
       note: syncUnavailable,

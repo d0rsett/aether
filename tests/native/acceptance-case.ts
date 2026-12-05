@@ -328,6 +328,53 @@ export function registerAcceptanceCase<T extends NativeApp>(
       await exchange();
       await settled();
       await expect(web).toContainText("Unsaved desktop conflict");
+      await web.click();
+      await web.press("Control+End");
+      await page.keyboard.insertText("Unsaved browser conflict");
+      await type("# Main\nDesktop comparison head\n");
+      await app!.page.keyboard.press("Control+s");
+      await exchange();
+      await settled();
+      await expect(
+        page.getByText(/На сервере заметка изменилась или удалена/),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: "Конфликты синхронизации", exact: true })
+        .click();
+      await page
+        .getByRole("dialog", { name: "Конфликты синхронизации", exact: true })
+        .getByRole("button", { name: "Main.md", exact: true })
+        .click();
+      const comparison = page.getByRole("dialog", {
+        name: "Сравнение с сервером",
+        exact: true,
+      });
+      await comparison
+        .getByRole("button", { name: "Объединить вручную", exact: true })
+        .click();
+      await comparison
+        .getByRole("textbox", { name: "Мой текущий текст", exact: true })
+        .fill("# Main\nMerged browser result\nUnsaved browser conflict\n");
+      await expect(comparison.getByRole("status")).toHaveText(
+        "Буфер объединения сохранён. Оригинал не изменён.",
+      );
+      await page.setViewportSize({ width: 900, height: 700 });
+      await page.screenshot({ path: join(run, "browser-merge.png") });
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await comparison
+        .getByRole("button", {
+          name: "Сохранить объединённый результат",
+          exact: true,
+        })
+        .click();
+      await expect(comparison).toHaveCount(0);
+      await expect(web).toContainText("Merged browser result");
+      await exchange();
+      await settled();
+      await expect(editor()).toContainText("Merged browser result");
+      expect(await readFile(join(vault, "Main.md"), "utf8")).toContain(
+        "Merged browser result",
+      );
       expect(errors).toEqual([]);
       await page.screenshot({ path: join(run, "browser-acceptance.png") });
     } finally {
