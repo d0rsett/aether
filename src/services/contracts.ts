@@ -403,7 +403,7 @@ export interface SyncApi {
   exportVersion(input: {
     vaultId: string;
     id: string;
-    version: "server" | "local" | "draft" | "observed";
+    version: "base" | "server" | "local" | "draft" | "observed";
     destination: string;
   }): Promise<Note>;
   initialUpload(
@@ -439,6 +439,16 @@ export interface NoteExchange {
   warning: string | null;
 }
 export interface NoteVersions {
+  baseText: string | null;
+  commonBase: boolean;
+  baseIssue: "missing" | "corrupt" | "unreadable" | "different_epoch" | null;
+  baseState: import("../protocol/types").FileState;
+  baseEpoch: string;
+  serverState: import("../protocol/types").FileState;
+  serverEpoch: string;
+  localRevision: string | null;
+  draftRevision: string | null;
+  observedRevision: string | null;
   serverText: string | null;
   localText: string | null;
   draftText: string | null;

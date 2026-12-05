@@ -223,7 +223,7 @@ export function useWorkspaceSync({
         await show(review.vaultId, review.path, result);
       } else await reconcile(review.vaultId, snapshot, result, true);
     });
-  const copy = (version: "server" | "local" | "draft" | "observed") =>
+  const copy = (version: "base" | "server" | "local" | "draft" | "observed") =>
     task(async () => {
       if (!review || !tab(review.vaultId, review.path)) return;
       const destination = await ask({

@@ -255,12 +255,14 @@ Exit: queue and reconciliation survive outages and crashes; errors remain visibl
 
 ### 6.1. Conflict rules
 
-- [ ] Define decisions for equal content, independent edits, edit/delete, rename/edit, and competing target paths.
-- [ ] Acknowledge identical bytes without unnecessary conflict copies; a matching name does not establish identity.
-- [ ] Preserve base, local, and server content with revisions/provenance beyond notification dismissal.
-- [ ] Offer two-way comparison when no common base exists; do not claim three-way merging without one.
-- [ ] Resolve through a new operation against the current revision; preserve prepared output if the server changes again.
-- [ ] Restore historical versions as new changes rather than rolling revision numbers backwards.
+- [x] Define decisions for equal content, independent edits, edit/delete, rename/edit, and competing target paths.
+- [x] Acknowledge identical bytes without unnecessary conflict copies; a matching name does not establish identity.
+- [x] Preserve base, local, and server content with revisions/provenance beyond notification dismissal.
+- [x] Offer two-way comparison when no common base exists; do not claim three-way merging without one.
+- [x] Resolve through a new operation against the current revision; preserve prepared output if the server changes again.
+- [x] Restore historical versions as new changes rather than rolling revision numbers backwards.
+
+See [stage 6.1 rules and verification boundaries](server-stage-6-1.md).
 
 ### 6.2. Resolution interface
 

@@ -1,4 +1,12 @@
 export const syncEnglish: Record<string, string> = {
+  "Общая базовая версия": "Common base version",
+  "Сохранённая прежняя база": "Retained previous baseline",
+  "Общая база сохранена. Сравните её с локальной и серверной версиями; автоматическое объединение не выполняется.":
+    "A common base is retained. Compare it with the local and server versions; no automatic merge is performed.",
+  "Общая база недоступна. Доступно сравнение двух версий; трёхстороннее объединение не предлагается.":
+    "No common base is available. Compare the two versions; a three-way merge is not offered.",
+  "Не удалось подтвердить базовую версию. Остальные доступные версии можно просмотреть и сохранить отдельно.":
+    "The baseline could not be verified. Other available versions can still be viewed and saved separately.",
   "Доступ устройства отклонён. Файлы и черновики сохранены. Проверьте доступ на сервере и подключитесь заново.":
     "Device access was denied. Files and drafts are retained. Check access on the server and reconnect.",
   Локально: "Local",

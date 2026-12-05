@@ -5,6 +5,8 @@ use aether_sync::{initial::Remote, Binding, Error, Store};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::cell::Cell;
 
+#[path = "initial/conflicts.rs"]
+mod conflicts;
 #[path = "initial/offline.rs"]
 mod offline;
 #[path = "initial/reconciliation.rs"]

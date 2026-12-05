@@ -12,11 +12,23 @@ pub struct NoteConflict {
 /// than including note bodies in status events or conflict lists.
 pub struct NoteVersions {
     pub base: Base,
+    pub base_bytes: Option<Vec<u8>>,
+    pub common_base: bool,
+    pub base_issue: Option<BaseIssue>,
+    pub server_epoch: Epoch,
     pub server: FileState,
     pub server_bytes: Option<Vec<u8>>,
     pub local_bytes: Option<Vec<u8>>,
     pub draft_bytes: Option<Vec<u8>>,
     pub observed_bytes: Option<Vec<u8>>,
+}
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BaseIssue {
+    Missing,
+    Corrupt,
+    Unreadable,
+    DifferentEpoch,
 }
 struct VersionBytes {
     server: Option<Vec<u8>>,
@@ -65,7 +77,7 @@ impl Store {
     }
     pub fn note_versions(&self, binding: &Binding, id: &str) -> Result<NoteVersions> {
         self.require(binding)?;
-        let (base,state,bytes):(String,String,VersionBytes)=self.db.query_row("SELECT base_json,state_json,bytes,local_bytes,draft_bytes,observed_bytes FROM note_incoming WHERE id=?1 AND binding_id=?2",params![id,binding.id],|r|Ok((r.get(0)?,r.get(1)?,VersionBytes{server:r.get(2)?,local:r.get(3)?,draft:r.get(4)?,observed:r.get(5)?})))?;
+        let (base,state,cursor,bytes):(String,String,String,VersionBytes)=self.db.query_row("SELECT base_json,state_json,cursor_json,bytes,local_bytes,draft_bytes,observed_bytes FROM note_incoming WHERE id=?1 AND binding_id=?2",params![id,binding.id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,VersionBytes{server:r.get(3)?,local:r.get(4)?,draft:r.get(5)?,observed:r.get(6)?})))?;
         let server: FileState = decode(&state)?;
         let base: Base = decode(&base)?;
         let epoch_source =
@@ -74,8 +86,25 @@ impl Store {
             return Err(Error::Binding);
         }
         verify(&server, bytes.server.as_deref())?;
+        let (base_bytes, mut base_issue) = match super::baseline::content(&self.db, binding, &base)
+        {
+            Ok(Some(bytes)) => (Some(bytes), None),
+            Ok(None) => (None, Some(BaseIssue::Missing)),
+            Err(Error::Invalid) => (None, Some(BaseIssue::Corrupt)),
+            Err(Error::Database(_)) => (None, Some(BaseIssue::Unreadable)),
+            Err(error) => return Err(error),
+        };
+        let cursor: Cursor = decode(&cursor)?;
+        let common_base = base_bytes.is_some() && base.epoch == cursor.epoch;
+        if base.epoch != cursor.epoch {
+            base_issue = Some(BaseIssue::DifferentEpoch);
+        }
         Ok(NoteVersions {
             base,
+            base_bytes,
+            common_base,
+            base_issue,
+            server_epoch: cursor.epoch,
             server,
             server_bytes: bytes.server,
             local_bytes: bytes.local,

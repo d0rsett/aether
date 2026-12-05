@@ -332,6 +332,67 @@ impl Store {
                 )?;
             }
         }
+        if let OperationOutcome::Rejected {
+            error:
+                aether_protocol::ProtocolError::Conflict {
+                    file_id,
+                    current_revision: Some(current_revision),
+                },
+        } = &result.outcome
+        {
+            if let [Change::Update {
+                file_id: candidate,
+                content,
+                ..
+            }] = op.changes.as_slice()
+            {
+                if candidate == file_id {
+                    let known: Option<String> = tx
+                        .query_row(
+                            "SELECT json FROM bases WHERE binding_id=?1 AND file_id=?2",
+                            params![binding.id, file_id.as_str()],
+                            |row| row.get(0),
+                        )
+                        .optional()?;
+                    if let Some(known) = known {
+                        let base: Base =
+                            serde_json::from_str(&known).map_err(|_| Error::Invalid)?;
+                        if let FileState::Live {
+                            revision,
+                            sha256,
+                            byte_length,
+                            ..
+                        } = &base.file
+                        {
+                            let (hash, length) = match content {
+                                Content::Inline {
+                                    sha256,
+                                    byte_length,
+                                    ..
+                                }
+                                | Content::Upload {
+                                    sha256,
+                                    byte_length,
+                                    ..
+                                } => (sha256, byte_length),
+                            };
+                            if base.epoch == binding.epoch
+                                && revision == current_revision
+                                && hash == sha256
+                                && length == byte_length
+                            {
+                                crate::notes::equality::settle(
+                                    &tx,
+                                    binding,
+                                    &base.file,
+                                    Some(&result.operation_id),
+                                )?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if let OperationOutcome::Committed { group } = &result.outcome {
             // A write receipt acknowledges these files, not intervening journal events.
             let unread = aether_protocol::Cursor {

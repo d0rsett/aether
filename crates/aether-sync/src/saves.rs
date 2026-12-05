@@ -101,6 +101,10 @@ impl Store {
             rusqlite::TransactionBehavior::Immediate,
         )?;
         self.require_saved_binding(&binding)?;
+        let base = self.note_base(&binding, path)?;
+        if matches!(&base.file, FileState::Live{sha256,..} if sha256.as_str()==current.revision) {
+            crate::notes::baseline::retain(&self.db, &binding, &base, current.content.as_bytes())?;
+        }
         self.db.execute(
             "INSERT INTO local_saves(id,binding_id,file_id,path,before_hash,after_hash,bytes,state) VALUES(?1,?2,?3,?4,?5,?6,?7,'prepared')",
             params![id,binding.id,file_id.as_str(),path,expected,revision(bytes),bytes],

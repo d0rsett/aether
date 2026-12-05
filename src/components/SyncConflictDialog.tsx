@@ -16,10 +16,19 @@ export function SyncConflictDialog({
   busy: boolean;
   close: () => void;
   resolve: (choice: "local" | "server") => void;
-  copy: (version: "server" | "local" | "draft" | "observed") => void;
+  copy: (version: "base" | "server" | "local" | "draft" | "observed") => void;
   error?: string;
 }) {
   const versions = [
+    {
+      key: "base" as const,
+      title: t(
+        review.versions.commonBase
+          ? "Общая базовая версия"
+          : "Сохранённая прежняя база",
+      ),
+      text: review.versions.baseText,
+    },
     {
       key: "server" as const,
       title: t("Серверная версия"),
@@ -80,6 +89,21 @@ export function SyncConflictDialog({
           "Обе версии удерживаются для восстановления. Выберите текст или сохраните отдельную копию; автоматическое объединение не выполняется.",
         )}
       </p>
+      <p className="modal-description">
+        {t(
+          review.versions.commonBase
+            ? "Общая база сохранена. Сравните её с локальной и серверной версиями; автоматическое объединение не выполняется."
+            : "Общая база недоступна. Доступно сравнение двух версий; трёхстороннее объединение не предлагается.",
+        )}
+      </p>
+      {(review.versions.baseIssue === "corrupt" ||
+        review.versions.baseIssue === "unreadable") && (
+        <p role="alert">
+          {t(
+            "Не удалось подтвердить базовую версию. Остальные доступные версии можно просмотреть и сохранить отдельно.",
+          )}
+        </p>
+      )}
       <label className="sync-version">
         {t("Мой текущий текст")}
         <textarea readOnly value={current} />

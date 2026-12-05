@@ -83,15 +83,18 @@ impl Store {
             return Err(Error::Binding);
         }
         let versions = self.note_versions(binding, id)?;
-        let bytes = match version {
-            "server" => versions.server_bytes,
-            "local" => versions.local_bytes,
-            "draft" => versions.draft_bytes,
-            "observed" => versions.observed_bytes,
-            _ => return Err(Error::Invalid),
-        }
-        .ok_or(Error::Invalid)?;
-        let text = std::str::from_utf8(&bytes).map_err(|_| Error::Invalid)?;
+        let text = std::str::from_utf8(
+            match version {
+                "base" => versions.base_bytes.as_deref(),
+                "server" => versions.server_bytes.as_deref(),
+                "local" => versions.local_bytes.as_deref(),
+                "draft" => versions.draft_bytes.as_deref(),
+                "observed" => versions.observed_bytes.as_deref(),
+                _ => return Err(Error::Invalid),
+            }
+            .ok_or(Error::Invalid)?,
+        )
+        .map_err(|_| Error::Invalid)?;
         Ok(vault.create_note(destination, text)?)
     }
     fn resolution_source(

@@ -65,10 +65,18 @@ impl Store {
             .as_deref()
             .is_some_and(|bytes| std::str::from_utf8(bytes).is_ok());
         let conflicted:bool=self.db.query_row("SELECT EXISTS(SELECT 1 FROM note_incoming WHERE binding_id=?1 AND file_id=?2 AND state='conflict' AND resolved=0)",params![binding.id,file.as_str()],|r|r.get(0))?;
-        let apply =
-            same_path && utf8 && !queued && !conflicted && draft.is_none() && (same_bytes || clean);
+        let divergent:bool=self.db.query_row("SELECT EXISTS(SELECT 1 FROM local_saves WHERE binding_id=?1 AND file_id=?2 AND state IN ('prepared','saved','uncertain') AND (state!='saved' OR after_hash!=?3))",params![binding.id,file.as_str(),content_hash(state)],|row|row.get(0))?;
+        let identical = same_bytes
+            && !divergent
+            && draft.is_none_or(|text| event.bytes.as_deref() == Some(text.as_bytes()));
+        let apply = same_path && utf8 && !conflicted && (identical || clean);
         let id = crate::identifier()?;
         let tx = self.db.transaction()?;
+        if expected.as_deref() == content_hash(&base.file) {
+            if let Some(bytes) = local.as_deref() {
+                super::baseline::retain(&tx, binding, &base, bytes)?;
+            }
+        }
         tx.execute("INSERT INTO note_incoming(id,binding_id,file_id,path,state_json,bytes,expected_hash,local_bytes,draft_bytes,cursor_json,state,base_json) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",params![id,binding.id,file.as_str(),path,json(state)?,event.bytes,expected,local,draft.map(str::as_bytes),json(&event.cursor)?,if apply {"prepared"}else{"conflict"},json(&base)?])?;
         if !apply {
             position(&tx, binding, file, &event.cursor)?;
@@ -151,9 +159,10 @@ impl Store {
             .into_iter()
             .find(|base| base.file.file_id() == retained_base.file.file_id());
         let queued:bool=self.db.query_row("SELECT EXISTS(SELECT 1 FROM local_saves WHERE binding_id=?1 AND file_id=?2 AND state IN ('prepared','saved','uncertain') AND (?3 IS NULL OR rowid>?3))",params![binding.id,state.file_id().as_str(),resolution],|r|r.get(0))?;
+        let divergent:bool=self.db.query_row("SELECT EXISTS(SELECT 1 FROM local_saves WHERE binding_id=?1 AND file_id=?2 AND state IN ('prepared','saved','uncertain') AND (?3 IS NULL OR rowid>?3) AND (state!='saved' OR after_hash!=?4))",params![binding.id,state.file_id().as_str(),resolution,content_hash(&state)],|row|row.get(0))?;
         if publication == Publication::Unsupported
-            || draft.is_some()
-            || queued
+            || draft.is_some_and(|text| !same || bytes.as_deref() != Some(text.as_bytes()))
+            || (queued && (!same || divergent))
             || actual_base.as_ref().is_none_or(|base| {
                 base.file != retained_base.file || base.epoch != retained_base.epoch
             })
@@ -200,6 +209,7 @@ impl Store {
         if let Some(barrier) = resolution {
             super::resolution::finish_remote_resolution(&tx, binding, &state, barrier)?;
         }
+        super::equality::settle(&tx, binding, &state, None)?;
         tx.execute("UPDATE note_incoming SET state='applied' WHERE id=?1", [id])?;
         tx.commit()?;
         Ok(true)

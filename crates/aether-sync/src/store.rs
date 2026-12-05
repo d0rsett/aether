@@ -17,7 +17,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version > 9 {
+        if version > 10 {
             return Err(Error::Schema);
         }
         if version == 0 {
@@ -55,6 +55,10 @@ impl Store {
         if version < 9 {
             tx.execute_batch(include_str!("connection.sql"))?;
             tx.pragma_update(None, "user_version", 9)?;
+        }
+        if version < 10 {
+            tx.execute_batch(include_str!("note-bases.sql"))?;
+            tx.pragma_update(None, "user_version", 10)?;
         }
         tx.commit()?;
         Ok(Self { db })

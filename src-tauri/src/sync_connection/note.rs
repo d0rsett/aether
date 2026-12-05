@@ -150,6 +150,7 @@ fn send(
         })();
         match request {
             Ok(true) => {}
+            Ok(false) if db.pending(binding).map_err(failure)? == 0 => {}
             Ok(false) => return queue_warning(db, binding),
             Err(error) => {
                 db.record_transport_failure(binding, &queued.operation_id, &error)
@@ -328,6 +329,16 @@ pub async fn sync_protect_draft(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VersionPreview {
+    base_text: Option<String>,
+    common_base: bool,
+    base_issue: Option<aether_sync::notes::BaseIssue>,
+    base_state: FileState,
+    base_epoch: Epoch,
+    server_state: FileState,
+    server_epoch: Epoch,
+    local_revision: Option<String>,
+    draft_revision: Option<String>,
+    observed_revision: Option<String>,
     server_text: Option<String>,
     local_text: Option<String>,
     draft_text: Option<String>,
@@ -351,7 +362,22 @@ pub async fn sync_note_versions(
             && db.note_exchange_supported(&binding, &path).map_err(failure)?;
         let text = |bytes: Option<Vec<u8>>| bytes.and_then(|bytes| String::from_utf8(bytes).ok());
         let server_text = text(versions.server_bytes);
+        let base_text = text(versions.base_bytes);
+        let common_base = versions.common_base && base_text.is_some();
+        let base_issue = if versions.common_base && base_text.is_none() {
+            Some(aether_sync::notes::BaseIssue::Unreadable)
+        } else { versions.base_issue };
         Ok(VersionPreview {
+            base_text,
+            common_base,
+            base_issue,
+            base_state: versions.base.file,
+            base_epoch: versions.base.epoch,
+            server_state: versions.server,
+            server_epoch: versions.server_epoch,
+            local_revision: versions.local_bytes.as_deref().map(aether_core::files::revision),
+            draft_revision: versions.draft_bytes.as_deref().map(aether_core::files::revision),
+            observed_revision: versions.observed_bytes.as_deref().map(aether_core::files::revision),
             can_resolve: can_resolve && server_text.is_some(),
             server_text,
             local_text: text(versions.local_bytes),

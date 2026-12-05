@@ -671,6 +671,8 @@ fn corrupt_recovery_bytes_are_not_turned_into_an_outgoing_operation() {
     );
 }
 
+#[path = "saves/comparison.rs"]
+mod comparison;
 #[path = "saves/incoming.rs"]
 mod incoming;
 #[cfg(windows)]

@@ -349,15 +349,54 @@ export function registerNoteCase<T extends { page: Page }>(
         name: "Версии заметки расходятся",
       });
       await expect(conflict).toBeVisible();
+      await expect(
+        conflict.getByRole("textbox", {
+          name: "Общая базовая версия",
+          exact: true,
+        }),
+      ).toHaveValue("# Main\nClean incoming version\n");
+      await expect(conflict.getByText(/Общая база сохранена/)).toBeVisible();
       await expect(conflict.getByLabel("Мой текущий текст")).toHaveValue(
         /Unsaved competing draft/,
       );
-      const copy = conflict
+      await conflict
+        .locator("section.sync-version")
+        .filter({
+          has: page.getByRole("textbox", {
+            name: "Общая базовая версия",
+            exact: true,
+          }),
+        })
         .getByRole("button", {
           name: "Сохранить эту версию отдельным файлом",
           exact: true,
         })
-        .first();
+        .click();
+      const historicalCopy = page.getByRole("dialog", {
+        name: "Сохранить копию версии",
+        exact: true,
+      });
+      await historicalCopy.getByRole("textbox").fill("Historical base.md");
+      await historicalCopy
+        .getByRole("button", { name: "Сохранить копию", exact: true })
+        .click();
+      await expect
+        .poll(() =>
+          readFile(join(vault, "Historical base.md"), "utf8").catch(() => null),
+        )
+        .toBe("# Main\nClean incoming version\n");
+      const copy = conflict
+        .locator("section.sync-version")
+        .filter({
+          has: page.getByRole("textbox", {
+            name: "Серверная версия",
+            exact: true,
+          }),
+        })
+        .getByRole("button", {
+          name: "Сохранить эту версию отдельным файлом",
+          exact: true,
+        });
       await copy.click();
       const copyDialog = page.getByRole("dialog", {
         name: "Сохранить копию версии",
@@ -412,6 +451,33 @@ export function registerNoteCase<T extends { page: Page }>(
       await settled();
       await expect.poll(serverText).toContain("Unsaved competing draft");
       await expect(editor).toContainText("Unsaved competing draft");
+      // Restoring exported history is an explicit ordinary save against today's
+      // head. The server advances its revision and retains the displaced head.
+      const contentState = async () => {
+        const response = await fetch(
+          fixture.origin + `/api/vaults/${vaultId}/files/${fileId}`,
+          { headers: { Authorization: bearer } },
+        );
+        expect(response.status).toBe(200);
+        return response.json();
+      };
+      const beforeRestore = await contentState();
+      await page
+        .getByRole("button", { name: "Historical base", exact: true })
+        .click();
+      await expect(editor).toContainText("Clean incoming version");
+      await page.getByRole("tab", { name: "Main", exact: true }).click();
+      await replace(await readFile(join(vault, "Historical base.md"), "utf8"));
+      await page.keyboard.press("Control+s");
+      await expect
+        .poll(() => readFile(join(vault, "Main.md"), "utf8"))
+        .toBe("# Main\nClean incoming version\n");
+      await exchange();
+      await settled();
+      await expect.poll(serverText).toBe("# Main\nClean incoming version\n");
+      expect(BigInt((await contentState()).revision)).toBe(
+        BigInt(beforeRestore.revision) + 1n,
+      );
       await serverEdit("# Main\nPartial incoming version\n");
       await serverEdit("# Main\nFinal incoming version\n");
       failJournal = true;

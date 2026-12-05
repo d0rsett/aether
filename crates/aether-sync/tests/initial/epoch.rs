@@ -235,6 +235,11 @@ fn restored_older_backup_keeps_newer_local_history_and_unknown_request_until_exp
     let conflict = store.note_conflicts(&target, "A.md").unwrap().remove(0);
     let versions = store.note_versions(&target, &conflict.id).unwrap();
     assert_eq!(versions.base.epoch, remote.binding.epoch);
+    assert!(!versions.common_base);
+    assert_eq!(
+        versions.base_issue,
+        Some(aether_sync::notes::BaseIssue::DifferentEpoch)
+    );
     assert_eq!(versions.server_bytes.unwrap(), b"First saved note\r\n");
     assert_eq!(versions.local_bytes.unwrap(), b"Unsent newer local history");
     drop(store);

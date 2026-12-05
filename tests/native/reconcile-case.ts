@@ -316,8 +316,36 @@ export function registerReconcileCase<T extends { page: Page }>(
       expect(await readFile(join(vault, "Main.md"), "utf8")).toBe(saved);
     } finally {
       release();
-      await stop(app);
-      await fixture.close();
+      try {
+        if (app)
+          await app.page.evaluate(async () => {
+            const runtime = window as unknown as {
+              __TAURI_INTERNALS__: {
+                invoke: (
+                  command: string,
+                  input?: { vaultId: string },
+                ) => Promise<unknown>;
+              };
+            };
+            const rows =
+              await runtime.__TAURI_INTERNALS__.invoke("list_vaults");
+            if (
+              !Array.isArray(rows) ||
+              rows.length !== 1 ||
+              typeof rows[0]?.id !== "string"
+            )
+              throw new Error("Unexpected isolated fixture vaults");
+            await runtime.__TAURI_INTERNALS__.invoke("sync_disconnect", {
+              vaultId: rows[0].id,
+            });
+          });
+      } finally {
+        try {
+          await stop(app);
+        } finally {
+          await fixture.close();
+        }
+      }
     }
   });
 }
