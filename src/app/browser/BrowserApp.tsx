@@ -1,5 +1,11 @@
 import { t, useLocale, setLocale } from "../../i18n";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   FilePlus2,
   FileText,
@@ -36,6 +42,27 @@ function Preview({
   const [document, setDocument] = useState<RenderDocument | null>(null),
     [error, setError] = useState("");
   const vault = model.getSnapshot().vault;
+  const files = model.getSnapshot().files;
+  const attachments = useMemo(
+    () =>
+      vault
+        ? {
+            image: (target: string, wiki: boolean) =>
+              model.client
+                .image(vault.id, doc.file.fileId, target, wiki)
+                .catch((error: unknown) => {
+                  throw new Error(browserMessage(error));
+                }),
+            media: (target: string, wiki: boolean) =>
+              model.client
+                .media(vault.id, doc.file.fileId, target, wiki)
+                .catch((error: unknown) => {
+                  throw new Error(browserMessage(error));
+                }),
+          }
+        : undefined,
+    [model, vault?.id, doc.file.fileId, files],
+  );
   useEffect(() => {
     let active = true;
     setDocument(null);
@@ -70,6 +97,7 @@ function Preview({
             nodes={document.nodes}
             context={{
               textOnly: true,
+              attachments,
               theme,
               vaultId: vault?.id ?? "",
               path: doc.file.path,
@@ -560,6 +588,24 @@ export function BrowserApp({
                     hidden={doc.file.fileId !== state.active || preview}
                   >
                     <MarkdownEditor
+                      attachmentImporter={(
+                        _vault,
+                        _path,
+                        uploads,
+                        rootImages,
+                        preferences,
+                      ) =>
+                        model
+                          .importAttachments(
+                            doc.file.fileId,
+                            uploads,
+                            rootImages ?? false,
+                            preferences,
+                          )
+                          .catch((error: unknown) => {
+                            throw new Error(browserMessage(error));
+                          })
+                      }
                       theme={theme}
                       content={doc.text}
                       onChange={(text) => model.change(doc.file.fileId, text)}

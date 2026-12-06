@@ -16,6 +16,7 @@ import { existsSync } from "node:fs";
 import { resolve, join, extname, sep } from "node:path";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
+import { attachmentAcceptance } from "./browser-attachments.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const results = await mkdtemp(join(root, ".build-cache/browser-ui-"));
@@ -433,7 +434,7 @@ try {
   await page.getByRole("button", { name: "Предпросмотр", exact: true }).click();
   await expect(
     page.getByRole("article", { name: "Предпросмотр заметки" }),
-  ).toContainText("Встраивание недоступно");
+  ).toContainText("Заметка или цель ссылки не найдена.");
   await page.getByRole("link", { name: "A#Before", exact: true }).click();
   await expect(page.getByRole("tab", { name: /A.md/ })).toHaveAttribute(
     "aria-selected",
@@ -582,7 +583,20 @@ try {
     () => existsSync(join(nextDirectory, "expired")),
     "second session expiry",
   );
-  await page.getByRole("button", { name: "Обновить список" }).click();
+  // Background synchronization can observe expiry before this explicit refresh.
+  const refreshAfterExpiry = page.getByRole("button", {
+    name: "Обновить список",
+  });
+  const expiredLogin = page.getByRole("heading", {
+    name: "Вход в веб-редактор",
+  });
+  if (!(await expiredLogin.isVisible())) {
+    await refreshAfterExpiry.click({ trial: true }).catch(async (error) => {
+      if (!(await expiredLogin.isVisible())) throw error;
+    });
+    if (!(await expiredLogin.isVisible())) await refreshAfterExpiry.click();
+  }
+
   await expect(
     page.getByRole("heading", { name: "Вход в веб-редактор" }),
   ).toBeVisible();
@@ -643,6 +657,12 @@ try {
   await page
     .getByRole("button", { name: "Черновики хранилища", exact: true })
     .click();
+  await expect(
+    page.getByRole("button", { name: /^A.md —/ }).first(),
+  ).toBeVisible();
+  const retainedBeforeDelete = await page
+    .getByRole("button", { name: /^A.md —/ })
+    .count();
   await page
     .getByRole("button", { name: /^A.md —/ })
     .first()
@@ -661,7 +681,10 @@ try {
   await page
     .getByRole("button", { name: "Подтвердить удаление копии" })
     .click();
-  await expect(page.getByRole("button", { name: /^A.md —/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^A.md —/ })).toHaveCount(
+    retainedBeforeDelete - 1,
+  );
+  await expect(page.getByLabel("Текст черновика")).toHaveCount(0);
   // A fresh fixture gives this failure path its own real authentication budget.
   await stopFixture();
   await startFixture();
@@ -862,6 +885,16 @@ try {
     await expect(editor(page)).toContainText(
       "Offline reload recovery sentinel",
     );
+    await attachmentAcceptance({
+      page,
+      origin,
+      vault,
+      file,
+      results,
+      editor,
+      snapshot,
+      append,
+    });
     await remoteContext.close();
     await isolated.close();
   }
@@ -871,6 +904,7 @@ try {
       {
         passed: true,
         scenarios: [
+          "attachment lost-reply replay, mapped insertion, undo, explicit save and authenticated preview",
           "login rejection",
           "save",
           "save and reopen after reload",

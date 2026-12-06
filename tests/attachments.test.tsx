@@ -67,6 +67,47 @@ it("pastes a named image in the root at the mapped selection and supports one-st
   });
   expect(view.state.sliceDoc()).toBe("XAAA BBB");
 });
+
+it("uses a browser importer without enabling native completion and maps intervening edits", async () => {
+  let complete: ((value: { path: string; link: string }[]) => void) | undefined;
+  const importer = vi.fn(
+    () =>
+      new Promise<{ path: string; link: string }[]>((resolve) => {
+        complete = resolve;
+      }),
+  );
+  render(
+    <MarkdownEditor
+      content="Start End"
+      onChange={vi.fn()}
+      onSave={vi.fn()}
+      attachmentImporter={importer}
+    />,
+  );
+  const view = EditorView.findFromDOM(
+    screen.getByRole("textbox", { name: "Markdown-редактор" }),
+  );
+  if (!view) throw Error("fixture editor");
+  act(() => view.dispatch({ selection: { anchor: 9 } }));
+  paste(view, [image()]);
+  await waitFor(() => expect(importer).toHaveBeenCalledOnce());
+  expect(api.importAttachments).not.toHaveBeenCalled();
+  act(() =>
+    view.dispatch({
+      changes: { from: 9, insert: "New " },
+      userEvent: "input.paste",
+    }),
+  );
+  await act(async () =>
+    complete?.([{ path: "image.png", link: "![[image.png]]" }]),
+  );
+  expect(view.state.sliceDoc()).toBe("Start EndNew ![[image.png]]");
+  act(() => {
+    undo(view);
+  });
+  expect(view.state.sliceDoc()).toBe("Start EndNew ");
+  expect(importer).toHaveBeenCalledOnce();
+});
 it("preserves edits made inside the selection while an attachment is copied", async () => {
   let finish!: (value: { path: string; link: string }[]) => void;
   vi.mocked(api.importAttachments).mockImplementation(

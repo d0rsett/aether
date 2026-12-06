@@ -13,7 +13,7 @@ fn copy_tree(source: &std::path::Path, target: &std::path::Path) {
         }
     }
 }
-fn change_epoch(remote: Local, root: &std::path::Path) -> Local {
+pub(super) fn change_epoch(remote: Local, root: &std::path::Path) -> Local {
     let metadata = remote.server.layout.metadata.join("server.sqlite");
     drop(remote.server);
     let db = rusqlite::Connection::open(metadata).unwrap();
@@ -31,7 +31,7 @@ fn change_epoch(remote: Local, root: &std::path::Path) -> Local {
         ..remote
     }
 }
-fn adopt(vault: &Vault, remote: &Local, store: &mut Store) -> (String, Binding) {
+pub(super) fn adopt(vault: &Vault, remote: &Local, store: &mut Store) -> (String, Binding) {
     let id = store.begin_reconciliation(&remote.binding).unwrap();
     store
         .receive_reconciliation(&remote.binding, &id, remote)

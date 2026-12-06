@@ -53,8 +53,11 @@ export function LocalImage({
     let cancelled = false;
     setSrc("");
     setError("");
-    void api
-      .readImage(context.vaultId, context.path, target, wiki)
+    void (
+      context.attachments
+        ? context.attachments.image(target, wiki)
+        : api.readImage(context.vaultId, context.path, target, wiki)
+    )
       .then((value) => {
         if (!cancelled) setSrc(value);
       })
@@ -64,7 +67,14 @@ export function LocalImage({
     return () => {
       cancelled = true;
     };
-  }, [visible, context.vaultId, context.path, target, wiki]);
+  }, [
+    visible,
+    context.vaultId,
+    context.path,
+    context.attachments,
+    target,
+    wiki,
+  ]);
   return (
     <span ref={ref} className="reading-image">
       {src ? (

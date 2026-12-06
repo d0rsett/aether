@@ -3,9 +3,11 @@ import { Facet, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { attachmentBase64 } from "../services/attachmentUploads";
 import { api, errorMessage } from "../services/api";
+import type { ServiceApi } from "../services/contracts";
 import { imageDragType, imageExtension } from "../services/images";
 import { readPreferences } from "../workspace/preferences";
 interface Config {
+  importer?: ServiceApi["importAttachments"];
   vaultId: string;
   path: string;
   onError: (message: string) => void;
@@ -101,7 +103,7 @@ class AttachmentInput {
               [existing],
               format ? { format } : undefined,
             )
-          : await api.importAttachments(
+          : await (config.importer ?? api.importAttachments)(
               config.vaultId,
               config.path,
               uploads,

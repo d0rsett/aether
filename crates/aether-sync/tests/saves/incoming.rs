@@ -11,6 +11,7 @@ pub(super) fn incoming(
     let cursor: Cursor =
         serde_json::from_value(json!({"epoch":binding.epoch,"sequence":sequence})).unwrap();
     aether_sync::notes::NoteEvent {
+        attachments: Vec::new(),
         file: Some(file),
         bytes: Some(bytes.to_vec()),
         cursor: cursor.clone(),

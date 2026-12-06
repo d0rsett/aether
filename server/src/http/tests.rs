@@ -1,4 +1,5 @@
 use super::*;
+mod attachments;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use rusqlite::params;
 use serde_json::Value;
@@ -34,14 +35,33 @@ async fn request(
     headers: &str,
     body: &str,
 ) -> Reply {
-    let request=format!("{method} {path} HTTP/1.1\r\nHost: aether.example.test\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{headers}\r\n{body}",body.len());
+    request_typed(
+        address,
+        method,
+        path,
+        headers,
+        body.as_bytes(),
+        "application/json",
+    )
+    .await
+}
+async fn request_typed(
+    address: SocketAddr,
+    method: &str,
+    path: &str,
+    headers: &str,
+    body: &[u8],
+    content_type: &str,
+) -> Reply {
+    let mut request=format!("{method} {path} HTTP/1.1\r\nHost: aether.example.test\r\nConnection: close\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n{headers}\r\n",body.len()).into_bytes();
+    request.extend_from_slice(body);
     tokio::task::spawn_blocking(move || {
         let mut stream =
             TcpStream::connect_timeout(&address, Duration::from_secs(5)).expect("connect");
         stream
             .set_read_timeout(Some(Duration::from_secs(10)))
             .expect("timeout");
-        stream.write_all(request.as_bytes()).expect("request");
+        stream.write_all(&request).expect("request");
         let mut response = Vec::new();
         stream
             .take(4 * 1024 * 1024)

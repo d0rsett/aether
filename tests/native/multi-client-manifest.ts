@@ -51,6 +51,7 @@ export async function assertManifests(
     copies: ExportedCopy[];
   }[],
   web: Page,
+  expectedPaths = ["Main.md", "Other.md"],
 ) {
   const response = await fetch(`${origin}/api/vaults/${vaultId}/tree`, {
     method: "POST",
@@ -63,10 +64,9 @@ export async function assertManifests(
   expect(response.status).toBe(200);
   const catalog = filePage(await response.json());
   expect(catalog.hasMore).toBe(false);
-  expect(catalog.files.map((file) => file.path).sort()).toEqual([
-    "Main.md",
-    "Other.md",
-  ]);
+  expect(catalog.files.map((file) => file.path).sort()).toEqual(
+    [...expectedPaths].sort(),
+  );
   const server = [];
   for (const file of catalog.files) {
     if (file.kind !== "live") throw Error("Expected live shared file");

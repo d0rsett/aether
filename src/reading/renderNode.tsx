@@ -121,6 +121,30 @@ export function renderNode(
 ): ReactNode {
   if (context.textOnly) {
     if (
+      context.attachments &&
+      !safeExternal(node.target) &&
+      (node.kind === "image" || node.kind === "embed")
+    ) {
+      if (imageTarget.test(node.target))
+        return (
+          <LocalImage
+            target={node.target}
+            alt={text(node)}
+            caption={node.text}
+            wiki={node.kind === "embed"}
+            context={context}
+          />
+        );
+      if (mediaTarget.test(node.target))
+        return (
+          <LocalMedia
+            target={node.target}
+            wiki={node.kind === "embed"}
+            context={context}
+          />
+        );
+    }
+    if (
       node.kind === "image" ||
       node.kind === "embed" ||
       node.kind === "embedLimit"

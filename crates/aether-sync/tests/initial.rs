@@ -3,8 +3,10 @@ use aether_protocol::*;
 use aether_server::{storage::Store as Server, writes::Actor};
 use aether_sync::{initial::Remote, Binding, Error, Store};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
+#[path = "initial/attachments.rs"]
+mod attachments;
 #[path = "initial/conflicts.rs"]
 mod conflicts;
 #[path = "initial/offline.rs"]
@@ -37,6 +39,7 @@ struct Local {
     malformed: Cell<bool>,
     release_failure: Cell<bool>,
     content_calls: Cell<u32>,
+    revision_files: RefCell<Vec<FileId>>,
     fail_content_at: Cell<Option<u32>>,
     journal_gap: Cell<bool>,
 }
@@ -110,6 +113,7 @@ impl Remote for Local {
         Ok(page)
     }
     fn revision(&self, file: &FileId, rev: &Revision) -> aether_sync::Result<Vec<u8>> {
+        self.revision_files.borrow_mut().push(file.clone());
         network(
             self.server
                 .read_revision(&self.actor, &self.binding.vault_id, file, rev),
@@ -175,6 +179,7 @@ fn setup(root: &std::path::Path, vault: &Vault) -> Local {
         malformed: Cell::new(false),
         release_failure: Cell::new(false),
         content_calls: Cell::new(0),
+        revision_files: RefCell::new(Vec::new()),
         fail_content_at: Cell::new(None),
         journal_gap: Cell::new(false),
     }

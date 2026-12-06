@@ -1,4 +1,4 @@
-//! Initial transfer only: pinned, expiring snapshots and bounded immutable upload objects.
+//! Pinned initial snapshots and bounded immutable upload objects shared by file writes.
 use super::{planning::load_state, *};
 use aether_core::vault::Vault;
 
@@ -122,12 +122,12 @@ impl Store {
             )?;
             return Ok(());
         }
-        let used: i64 = db.query_row(
-            "SELECT coalesce(sum(byte_length),0) FROM initial_blobs",
+        let (used, count): (i64, i64) = db.query_row(
+            "SELECT coalesce(sum(byte_length),0),count(*) FROM initial_blobs",
             [],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
-        if used as u64 + bytes.len() as u64 > MAX_SNAPSHOT_BYTES {
+        if count >= MAX_SNAPSHOT_FILES || used as u64 + bytes.len() as u64 > MAX_SNAPSHOT_BYTES {
             return protocol(ProtocolError::QuotaExceeded {});
         }
         db.execute(

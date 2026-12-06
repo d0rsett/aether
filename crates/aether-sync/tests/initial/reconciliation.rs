@@ -20,6 +20,7 @@ fn expired_cursor_recovers_older_prepared_incoming_without_overwriting_local_cha
                 .read_file(&remote.actor, &remote.binding.vault_id, &file)
                 .unwrap();
             let event = aether_sync::notes::NoteEvent {
+                attachments: Vec::new(),
                 file: Some(old.state),
                 bytes: Some(b"Earlier incoming version".to_vec()),
                 cursor: snapshot.cursor.clone(),
@@ -120,6 +121,7 @@ fn expired_cursor_retires_prepared_bytes_before_unsupported_rename_or_delete() {
         };
         let expected_revision = expected_revision.clone();
         let event = aether_sync::notes::NoteEvent {
+            attachments: Vec::new(),
             file: Some(current.state),
             bytes: Some(b"Stale prepared incoming".to_vec()),
             cursor: snapshot.cursor.clone(),

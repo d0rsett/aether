@@ -61,6 +61,7 @@ fn verify(file: &FileState, bytes: Option<&[u8]>) -> Result<()> {
     }
 }
 pub struct NoteEvent {
+    pub attachments: Vec<FileState>,
     pub file: Option<FileState>,
     pub bytes: Option<Vec<u8>>,
     pub cursor: Cursor,
@@ -131,11 +132,13 @@ impl Store {
         {
             return Err(Error::Binding);
         }
-        let state = page
+        let files: Vec<_> = page
             .groups
             .into_iter()
             .flat_map(|group| group.files)
-            .find(|state| state.file_id() == file);
+            .collect();
+        self.observe_attachment_states(binding, &files)?;
+        let state = files.iter().find(|state| state.file_id() == file).cloned();
         let bytes = match &state {
             Some(FileState::Live { revision, .. }) => Some(remote.revision(file, revision)?),
             _ => None,
@@ -143,7 +146,61 @@ impl Store {
         if let Some(state) = &state {
             verify(state, bytes.as_deref())?;
         }
+        let base = self
+            .bases(binding)?
+            .into_iter()
+            .find(|base| base.file.file_id() == file)
+            .ok_or(Error::Binding)?;
+        let page_assets:std::collections::BTreeSet<_>=files.iter().filter(|state|matches!(state,FileState::Live {path,..} if crate::attachments::attachment(path.as_str()))).map(|state|state.file_id().clone()).collect();
+        let mut dependencies = Vec::new();
+        if let (Some(state @ FileState::Live { path, .. }), Some(bytes)) = (&state, &bytes) {
+            if file_revision(state) > file_revision(&base.file)
+                && path.as_str()
+                    == match &base.file {
+                        FileState::Live { path, .. } | FileState::Deleted { path, .. } => {
+                            path.as_str()
+                        }
+                    }
+                && std::str::from_utf8(bytes).is_ok()
+            {
+                dependencies =
+                    self.attachment_dependencies(binding, path.as_str(), bytes, false)?;
+            }
+        } else if state.is_none() && !page_assets.is_empty() {
+            if let FileState::Live { path, .. } = &base.file {
+                let vault = Vault::open(std::path::Path::new(&binding.local_path))?;
+                let saved = vault.read_note(path.as_str())?;
+                dependencies = self
+                    .attachment_dependencies(
+                        binding,
+                        path.as_str(),
+                        saved.content.as_bytes(),
+                        true,
+                    )?
+                    .into_iter()
+                    .filter(|state| page_assets.contains(state.file_id()))
+                    .collect();
+            }
+        }
+        let mut attachments = Vec::new();
+        let vault = Vault::open(std::path::Path::new(&binding.local_path))?;
+        for state in dependencies {
+            if let FileState::Live {
+                file_id, revision, ..
+            } = &state
+            {
+                if !self.attachment_ready(&vault, binding, &state)?
+                    && self.received_attachment_bytes(binding, &state)?.is_none()
+                {
+                    let bytes = remote.revision(file_id, revision)?;
+                    verify(&state, Some(&bytes))?;
+                    self.stage_attachment_bytes(binding, &state, &bytes)?;
+                }
+                attachments.push(state);
+            }
+        }
         Ok(NoteEvent {
+            attachments,
             file: state,
             bytes,
             cursor: page.next,

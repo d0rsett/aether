@@ -195,8 +195,11 @@ export function LocalMedia({
     setResult(null);
     setError("");
     if (requested)
-      void api
-        .readMedia(context.vaultId, context.path, target, wiki)
+      void (
+        context.attachments
+          ? context.attachments.media(target, wiki)
+          : api.readMedia(context.vaultId, context.path, target, wiki)
+      )
         .then((value) => {
           if (!disposed) setResult(value);
         })
@@ -206,7 +209,15 @@ export function LocalMedia({
     return () => {
       disposed = true;
     };
-  }, [requested, attempt, context.vaultId, context.path, target, wiki]);
+  }, [
+    requested,
+    attempt,
+    context.vaultId,
+    context.path,
+    context.attachments,
+    target,
+    wiki,
+  ]);
   return (
     <span
       ref={container}

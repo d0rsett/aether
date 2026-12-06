@@ -1,4 +1,5 @@
 //! Bounded HTTP boundary. Filesystem rules and durable writes stay in core/store.
+mod attachments;
 pub(crate) mod audit;
 mod browsing;
 mod handlers;
@@ -178,8 +179,21 @@ fn build(store: Arc<Store>, origin: ApiOrigin) -> Result<Api> {
         .route("/api/vaults/{vault}/render", post(browsing::render))
         .route("/api/vaults/{vault}/resolve", post(browsing::resolve))
         .route("/api/vaults/{vault}/anchor", post(browsing::anchor))
+        .route("/api/vaults/{vault}/attachment", post(attachments::resolve))
+        .route(
+            "/api/vaults/{vault}/attachment-plan",
+            post(attachments::plan),
+        )
         .route("/api/vaults/{vault}/files/{file}/note", get(browsing::note))
         .route("/api/vaults/{vault}/files/{file}", get(handlers::file))
+        .route(
+            "/api/vaults/{vault}/files/{file}/media",
+            get(attachments::media),
+        )
+        .route(
+            "/api/uploads/{vault}/{upload}",
+            axum::routing::put(initial::blob),
+        )
         .route(
             "/api/vaults/{vault}/files/{file}/content",
             get(handlers::content),

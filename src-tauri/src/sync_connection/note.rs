@@ -115,31 +115,8 @@ fn send(
             return queue_warning(db, binding);
         };
         let request = (|| {
-            let envelope = decode_json(&queued.body).map_err(|_| aether_sync::Error::Invalid)?;
-            let Message::Operation(operation) = envelope.message else {
-                return Err(aether_sync::Error::Invalid);
-            };
-            for change in operation.changes {
-                if let Change::Update {
-                    content:
-                        Content::Upload {
-                            upload_id,
-                            sha256,
-                            byte_length,
-                        },
-                    ..
-                } = change
-                {
-                    let bytes = db
-                        .saved_upload_bytes(binding, &queued.operation_id)?
-                        .ok_or(aether_sync::Error::Invalid)?;
-                    if bytes.len() != byte_length as usize
-                        || aether_core::files::revision(&bytes) != sha256.as_str()
-                    {
-                        return Err(aether_sync::Error::Invalid);
-                    }
-                    remote.blob(&upload_id, &sha256, &bytes)?;
-                }
+            for upload in db.queued_uploads(binding, &queued.operation_id)? {
+                remote.blob(&upload.id, &upload.hash, &upload.bytes)?;
             }
             let receipt = remote.operation(&queued.body)?;
             db.receipt(binding, &receipt)?;
@@ -266,6 +243,9 @@ pub async fn sync_note(
                 .map_err(failure)?
                 .is_empty()
             {
+                current(&app, &vault_id, expected, |vault| {
+                    db.prepare_attachment_exchange(vault, &binding, &path).map_err(failure)
+                })?;
                 send(&mut db, &binding, &path, &remote)?
             } else {
                 None

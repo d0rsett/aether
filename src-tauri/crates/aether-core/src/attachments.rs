@@ -37,37 +37,73 @@ pub fn matches(v: &Vault, target: &str) -> Result<Vec<String>> {
     Ok(found)
 }
 
-pub fn resolve(v: &Vault, source: &str, target: &str, _wiki: bool) -> Result<String> {
-    v.note_path(source)?;
+fn direct_targets(source: &str, target: &str) -> Result<(Vec<String>, Option<String>)> {
     let raw = target.split('#').next().unwrap_or(target);
     let root = crate::navigation::decode(raw);
     if let Some(path) = root.strip_prefix('/') {
-        if !path.starts_with('/') && v.resolve(path, false)?.is_file() {
-            return Ok(path.into());
+        if path.starts_with('/') {
+            return Err(Error::InvalidPath("Недопустимый путь вложения.".into()));
         }
-        return Err(Error::InvalidPath(
-            "Вложение не найдено внутри хранилища.".into(),
-        ));
+        return Ok((vec![path.to_owned()], None));
     }
     let local = relative_target(source, raw)?;
-    if v.resolve(&local, false)?.is_file() {
-        return Ok(local);
+    if root.starts_with("../") || root.starts_with("./") {
+        return Ok((vec![local], None));
     }
-    if !root.starts_with("../") && !root.starts_with("./") {
-        if v.resolve(&root, false)?.is_file() {
-            return Ok(root);
+    Ok((vec![local, root.clone()], Some(root)))
+}
+fn missing_attachment() -> Error {
+    Error::Io("Вложение не найдено.".into())
+}
+fn ambiguous_attachment() -> Error {
+    Error::InvalidPath("Несколько вложений с таким именем. Укажите путь к файлу.".into())
+}
+
+/// Resolve against authoritative catalog paths, including files not downloaded yet.
+pub fn resolve_known(source: &str, target: &str, paths: &[&str]) -> Result<String> {
+    let (direct, fallback) = direct_targets(source, target)?;
+    for candidate in direct {
+        let found: Vec<_> = paths
+            .iter()
+            .filter(|path| path.to_lowercase() == candidate.to_lowercase())
+            .collect();
+        match found.as_slice() {
+            [path] => return Ok((***path).to_owned()),
+            [] => {}
+            _ => return Err(ambiguous_attachment()),
         }
+    }
+    if let Some(root) = fallback {
+        let suffix = format!("/{}", root.to_lowercase());
+        let found: Vec<_> = paths
+            .iter()
+            .filter(|path| path.to_lowercase().ends_with(&suffix))
+            .collect();
+        match found.as_slice() {
+            [path] => return Ok((***path).to_owned()),
+            [] => {}
+            _ => return Err(ambiguous_attachment()),
+        }
+    }
+    Err(missing_attachment())
+}
+pub fn resolve(v: &Vault, source: &str, target: &str, _wiki: bool) -> Result<String> {
+    v.note_path(source)?;
+    let (direct, fallback) = direct_targets(source, target)?;
+    for path in direct {
+        if v.resolve(&path, false)?.is_file() {
+            return Ok(path);
+        }
+    }
+    if let Some(root) = fallback {
         let found = matches(v, &root)?;
-        if found.len() == 1 {
-            return Ok(found[0].clone());
-        }
-        if found.len() > 1 {
-            return Err(Error::InvalidPath(
-                "Несколько вложений с таким именем. Укажите путь к файлу.".into(),
-            ));
+        match found.as_slice() {
+            [path] => return Ok(path.clone()),
+            [] => {}
+            _ => return Err(ambiguous_attachment()),
         }
     }
-    Err(Error::Io("Вложение не найдено.".into()))
+    Err(missing_attachment())
 }
 
 pub fn image_mime(bytes: &[u8]) -> Result<&'static str> {
@@ -182,11 +218,19 @@ pub fn media(v: &Vault, source: &str, target: &str, wiki: bool) -> Result<Media>
             "Для встроенного просмотра доступны файлы до 64 МБ.".into(),
         ));
     }
+    let mime = media_mime(&name, &bytes)?;
+    Ok(Media {
+        mime: mime.into(),
+        data: STANDARD.encode(bytes),
+    })
+}
+/// Validate extension and passive media signatures without reading files.
+pub fn media_mime(name: &str, bytes: &[u8]) -> Result<&'static str> {
     let extension = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     let iso = bytes.get(4..8) == Some(b"ftyp");
     let ogg = bytes.starts_with(b"OggS");
     let ebml = bytes.starts_with(b"\x1a\x45\xdf\xa3");
-    let mime = match extension.as_str() {
+    Ok(match extension.as_str() {
         "pdf" if bytes.starts_with(b"%PDF-") => "application/pdf",
         "mp3"
             if bytes.starts_with(b"ID3")
@@ -208,15 +252,79 @@ pub fn media(v: &Vault, source: &str, target: &str, wiki: bool) -> Result<Media>
                 "Формат файла не подходит для встроенного просмотра.".into(),
             ))
         }
-    };
-    Ok(Media {
-        mime: mime.into(),
-        data: STANDARD.encode(bytes),
     })
 }
+
+/// Shared server/desktop preview policy; images retain their smaller read limit.
+pub fn passive_mime(name: &str, bytes: &[u8]) -> Result<&'static str> {
+    let extension = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    let expected = match extension.as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "bmp" => Some("image/bmp"),
+        "svg" => Some("image/svg+xml"),
+        _ => None,
+    };
+    if let Some(expected) = expected {
+        if bytes.len() > 8 * 1024 * 1024 || image_mime(bytes)? != expected {
+            return Err(Error::Io(
+                "Формат или размер изображения не подходит для просмотра.".into(),
+            ));
+        }
+        return Ok(expected);
+    }
+    if bytes.len() > 64 * 1024 * 1024 {
+        return Err(Error::Io("Файл превышает ограничение просмотра.".into()));
+    }
+    media_mime(name, bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn catalog_resolution_uses_the_same_scoped_relative_root_and_short_targets() {
+        let paths = [
+            "Assets/Картинка.png",
+            "Other/duplicate.png",
+            "Assets/duplicate.png",
+        ];
+        assert_eq!(
+            resolve_known("Notes/A.md", "../Assets/Картинка.png#caption", &paths).unwrap(),
+            "Assets/Картинка.png"
+        );
+        assert_eq!(
+            resolve_known("Notes/A.md", "/Assets/Картинка.png", &paths).unwrap(),
+            "Assets/Картинка.png"
+        );
+        assert_eq!(
+            resolve_known("Notes/A.md", "КАРТИНКА.png", &paths).unwrap(),
+            "Assets/Картинка.png"
+        );
+        assert!(resolve_known("Notes/A.md", "duplicate.png", &paths).is_err());
+        assert!(resolve_known("A.md", "../outside.png", &paths).is_err());
+        assert!(resolve_known("A.md", "https://outside.test/a.png", &paths).is_err());
+    }
+    #[test]
+    fn passive_delivery_requires_matching_extensions_and_rejects_active_markup() {
+        let png = b"\x89PNG\r\n\x1a\nbytes";
+        assert_eq!(passive_mime("sample.PNG", png).expect("PNG"), "image/png");
+        assert!(passive_mime("fake.jpg", png).is_err());
+        assert!(passive_mime("page.html", b"<html>page</html>").is_err());
+        assert!(passive_mime("active.svg", b"<svg onload='evil()'/>").is_err());
+        assert!(passive_mime(
+            "active.svg",
+            b"<svg><image href='https://outside.test'/></svg>"
+        )
+        .is_err());
+        assert_eq!(
+            passive_mime("passive.svg", b"<svg><path d='M0 0'/></svg>").expect("passive SVG"),
+            "image/svg+xml"
+        );
+        assert!(passive_mime("fake.pdf", b"<script>evil()</script>").is_err());
+    }
     #[test]
     fn media_checks_signatures_scope_and_size_without_writing_sources() -> Result<()> {
         let temp = tempfile::tempdir()?;

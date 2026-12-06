@@ -19,6 +19,8 @@ import { propertyBodyStart } from "./properties";
 import { joinEditors, syncEditors, type SharedEditors } from "./sharedViews";
 import type { NotePreviews } from "../services/notePreviews";
 import type { RenderNode } from "../services/api";
+import { api } from "../services/api";
+import type { ServiceApi } from "../services/contracts";
 import { Compartment, EditorState, Transaction } from "@codemirror/state";
 import type { AnchorLocation } from "../services/api";
 import {
@@ -61,6 +63,7 @@ import {
   type FormatCommand,
 } from "./enhancements";
 interface Props {
+  attachmentImporter?: ServiceApi["importAttachments"];
   typography?: Typography;
   templateCommand?: {
     id: number;
@@ -139,6 +142,7 @@ export function MarkdownEditor({
   shortcuts = defaultShortcuts,
   onFormatsChange,
   onAttachmentsImported,
+  attachmentImporter,
   onPropertiesSource,
   sharedEditors,
   focused = visible,
@@ -154,6 +158,7 @@ export function MarkdownEditor({
   const callbacks = useRef({
     onNavigate,
     onAttachmentsImported,
+    attachmentImporter,
     onPropertiesSource,
     onChange,
     onSave,
@@ -166,6 +171,7 @@ export function MarkdownEditor({
   callbacks.current = {
     onNavigate,
     onAttachmentsImported,
+    attachmentImporter,
     onPropertiesSource,
     onChange,
     onSave,
@@ -213,11 +219,16 @@ export function MarkdownEditor({
           gutter.current.of(showLineNumbers ? lineNumbers() : []),
           history(),
           sharedHistory.current.of([]),
-          ...(vaultId && path
+          ...(attachmentImporter || (vaultId && path)
             ? [
                 attachmentInput({
-                  vaultId,
-                  path,
+                  importer: (...args) =>
+                    (
+                      callbacks.current.attachmentImporter ??
+                      api.importAttachments
+                    )(...args),
+                  vaultId: vaultId ?? "",
+                  path: path ?? "",
                   onError: (message) => callbacks.current.onError?.(message),
                   onImported: () => callbacks.current.onAttachmentsImported?.(),
                 }),

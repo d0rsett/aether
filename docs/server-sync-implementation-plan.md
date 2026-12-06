@@ -290,13 +290,13 @@ See [stage 6.3 acceptance matrix and evidence boundaries](server-stage-6-3.md).
 
 ### 7.1. Attachments
 
-- [ ] Add bounded uploads with IDs, temporary storage, size/hash checks, and resumability or a documented safe retry.
-- [ ] Publish files/referencing operations only when required content is ready; interrupted uploads leave no visible broken entry.
-- [ ] Preserve current import limits; server limits do not silently override desktop constraints.
-- [ ] Resolve name collisions safely or report conflicts; never overwrite another attachment.
-- [ ] Authorize image/PDF/audio/video delivery, validate MIME, use safe headers, and support necessary range reads.
-- [ ] Preserve active HTML/SVG and PDF-action restrictions; public file URLs must not bypass authentication.
-- [ ] Undoing markup insertion does not delete attachments; only proven abandoned staged uploads are collected separately.
+- [x] Add bounded uploads with IDs, temporary storage, size/hash checks, and resumability or a documented safe retry.
+- [x] Publish files/referencing operations only when required content is ready; interrupted uploads leave no visible broken entry.
+- [x] Preserve current import limits; server limits do not silently override desktop constraints.
+- [x] Resolve name collisions safely or report conflicts; never overwrite another attachment.
+- [x] Authorize image/PDF/audio/video delivery, validate MIME, use safe headers, and support necessary range reads.
+- [x] Preserve active HTML/SVG and PDF-action restrictions; public file URLs must not bypass authentication.
+- [x] Undoing markup insertion does not delete attachments; only proven abandoned staged uploads are collected separately.
 
 ### 7.2. Filesystem operations
 

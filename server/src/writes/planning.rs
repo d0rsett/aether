@@ -62,7 +62,7 @@ fn conflict<T>(change: &Change, before: Option<&FileState>) -> Result<T> {
     })
 }
 
-fn content_bytes(
+pub(super) fn content_bytes(
     db: &Connection,
     vault: &VaultId,
     device: &DeviceId,

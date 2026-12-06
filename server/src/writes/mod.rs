@@ -4,7 +4,7 @@ mod initial;
 mod planning;
 mod queries;
 mod recovery;
-pub use browsing::FilePage;
+pub use browsing::{AttachmentImport, FilePage};
 #[cfg(test)]
 mod tests;
 

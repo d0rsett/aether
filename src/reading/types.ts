@@ -2,6 +2,13 @@ import { type RenderNode } from "../services/api";
 import type { NotePreviews } from "../services/notePreviews";
 
 export interface RenderContext {
+  attachments?: {
+    image: (target: string, wiki: boolean) => Promise<string>;
+    media: (
+      target: string,
+      wiki: boolean,
+    ) => Promise<{ mime: string; data: string }>;
+  };
   textOnly?: boolean;
   tableFor?: (node: RenderNode) => RenderContext["table"];
   onFootnote?: (target: string, back: boolean, from: number) => void;

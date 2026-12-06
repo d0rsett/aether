@@ -23,6 +23,16 @@ pub struct BrowserNote {
     pub base64: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AttachmentImport {
+    pub file_id: FileId,
+    pub name: String,
+    pub content: Content,
+    pub root_images: bool,
+    pub preferences: aether_core::attachment_import::ImportPreferences,
+}
+
 fn current_cursor(db: &Connection, vault: &VaultId) -> Result<Cursor> {
     let (epoch, sequence): (String, i64) = db.query_row(
         "SELECT epoch,journal_sequence FROM vaults WHERE id=?1",
@@ -48,6 +58,63 @@ fn markdown_state(db: &Connection, vault: &VaultId, file: &FileId) -> Result<Fil
 }
 
 impl Store {
+    pub fn plan_attachment(
+        &self,
+        actor: &Actor,
+        vault: &VaultId,
+        input: &AttachmentImport,
+    ) -> Result<aether_core::attachment_import::Imported> {
+        let _gate = self.read_gate(actor, vault)?;
+        let db = self.connection()?;
+        let source = markdown_state(&db, vault, &input.file_id)?;
+        if !matches!(input.content, Content::Upload { .. }) {
+            return invalid();
+        }
+        let bytes =
+            planning::content_bytes(&db, vault, &scalar(actor.device.clone())?, &input.content)?;
+        aether_core::attachment_import::plan_import(
+            &self.vault(vault)?,
+            state_path(&source),
+            &input.name,
+            &bytes,
+            input.root_images,
+            &input.preferences,
+        )
+        .map_err(|_| Error::Protocol(ProtocolError::InvalidRequest {}))
+    }
+
+    pub fn resolve_attachment(
+        &self,
+        actor: &Actor,
+        vault: &VaultId,
+        source: &FileId,
+        target: &str,
+        wiki: bool,
+    ) -> Result<FileState> {
+        let _gate = self.read_gate(actor, vault)?;
+        let db = self.connection()?;
+        let source = markdown_state(&db, vault, source)?;
+        if target.len() > 4096 {
+            return invalid();
+        }
+        let path = aether_core::attachments::resolve(
+            &self.vault(vault)?,
+            state_path(&source),
+            target,
+            wiki,
+        )
+        .map_err(|_| Error::Protocol(ProtocolError::NotFound {}))?;
+        let id: Option<String> = db
+            .query_row(
+                "SELECT id FROM files WHERE vault_id=?1 AND path=?2 AND deleted=0",
+                params![vault.as_str(), path],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let id = id.ok_or(Error::Protocol(ProtocolError::NotFound {}))?;
+        load_state(&db, vault, &scalar(id)?)?.ok_or(Error::Schema)
+    }
+
     pub fn browser_note(
         &self,
         actor: &Actor,

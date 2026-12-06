@@ -104,6 +104,13 @@ impl Store {
                     byte_length,
                 }
             };
+            let mut changes = vec![Change::Update {
+                file_id,
+                expected_revision,
+                content,
+            }];
+            changes.extend(self.saved_attachment_changes(binding, &id, &path, &bytes)?);
+            self.validate_attachment_group_bytes(binding, &changes)?;
             let request = Envelope {
                 protocol_version: PROTOCOL_VERSION,
                 message: Message::Operation(Operation {
@@ -112,11 +119,7 @@ impl Store {
                     epoch: binding.epoch.clone(),
                     operation_id: operation_id.clone(),
                     group_id: format!("grp_{id}").try_into().map_err(|_| Error::Invalid)?,
-                    changes: vec![Change::Update {
-                        file_id,
-                        expected_revision,
-                        content,
-                    }],
+                    changes,
                 }),
             };
             let body = encode_json(&request).map_err(|_| Error::Invalid)?;

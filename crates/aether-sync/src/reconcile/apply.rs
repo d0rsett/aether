@@ -148,7 +148,9 @@ impl Store {
                 self.db.execute("INSERT INTO reconciliation_progress(run_id,file_id,path,base_json) VALUES(?1,?2,?3,?4)",params![id,base.file.file_id().as_str(),path(&base.file),json(&base)?])?;
             }
             for file in material.files {
-                self.db.execute("INSERT OR IGNORE INTO reconciliation_progress(run_id,file_id,path,base_json,issue,done) VALUES(?1,?2,?3,?4,'untracked_server_file',1)",params![id,file.file_id().as_str(),path(&file),json(&Base{file:file.clone(),epoch:material.snapshot.cursor.epoch.clone(),content:None})?])?;
+                let attachment = material.snapshot.cursor.epoch == binding.epoch
+                    && matches!(&file,FileState::Live {path,..} if crate::attachments::attachment(path.as_str()));
+                self.db.execute("INSERT OR IGNORE INTO reconciliation_progress(run_id,file_id,path,base_json,issue,done) VALUES(?1,?2,?3,?4,?5,?6)",params![id,file.file_id().as_str(),path(&file),json(&Base{file:file.clone(),epoch:material.snapshot.cursor.epoch.clone(),content:None})?,if attachment {None}else{Some("untracked_server_file")},!attachment])?;
             }
             self.db.execute(
                 "INSERT INTO reconciliation_adoptions VALUES(?1,?2)",
@@ -165,7 +167,7 @@ impl Store {
     ) -> Result<Vec<(FileId, String)>> {
         self.reconciliation_source(binding, id)?;
         let mut query = self.db.prepare("SELECT file_id,path FROM reconciliation_progress WHERE run_id=?1 AND done=0 ORDER BY rowid")?;
-        let result = query
+        let mut result: Vec<(FileId, String)> = query
             .query_map([id], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
             })?
@@ -173,8 +175,10 @@ impl Store {
                 let (file, path) = row?;
                 Ok((file.try_into().map_err(|_| Error::Invalid)?, path))
             })
-            .collect();
-        result
+            .collect::<Result<Vec<_>>>()?;
+        // Dependencies are prepared before any note can publish a link to them.
+        result.sort_by_key(|(_, path)| !crate::attachments::attachment(path));
+        Ok(result)
     }
     pub fn reconciliation_progress(
         &self,
@@ -250,6 +254,22 @@ impl Store {
         }
         let remote_state = self.reconciliation_file_state(id, file)?;
         let state = remote_state.as_ref();
+        if crate::attachments::attachment(local_path) {
+            if let Some(state @ FileState::Live { path, .. }) = state {
+                if path.as_str() == local_path {
+                    let bytes = self.reconciliation_file_bytes(binding, id, file)?;
+                    self.apply_attachment_event(
+                        vault,
+                        binding,
+                        state,
+                        Some(&bytes),
+                        &snapshot.cursor,
+                    )?;
+                    self.db.execute("UPDATE reconciliation_progress SET done=1,issue=NULL WHERE run_id=?1 AND file_id=?2",params![id,file.as_str()])?;
+                    return Ok(None);
+                }
+            }
+        }
         let issue = match state {
             None => Some("missing_server_file"),
             Some(state)
@@ -337,6 +357,7 @@ impl Store {
                 binding,
                 local_path,
                 &NoteEvent {
+                    attachments: Vec::new(),
                     file: Some(state.clone()),
                     bytes: Some(bytes),
                     cursor: snapshot.cursor.clone(),

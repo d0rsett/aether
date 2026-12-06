@@ -1,4 +1,5 @@
 //! Real SQLite storage failures in isolated client profiles. No production fault API.
+mod attachments;
 use crate::{records::Base, Binding, Error, Store};
 use aether_core::{files::revision, vault::Vault};
 use aether_protocol::FileState;
@@ -113,6 +114,7 @@ fn sqlite_full_after_incoming_publication_retains_acknowledgement_for_restart() 
     let state: FileState = serde_json::from_value(json!({"kind":"live","fileId":file,"path":"A.md","revision":"2","sha256":revision(bytes),"byteLength":bytes.len()})).unwrap();
     let cursor = serde_json::from_value(json!({"epoch":binding.epoch,"sequence":"9"})).unwrap();
     let event = crate::notes::NoteEvent {
+        attachments: Vec::new(),
         file: Some(state),
         bytes: Some(bytes.to_vec()),
         cursor,

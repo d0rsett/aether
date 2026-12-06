@@ -26,6 +26,7 @@ import { registerSavedScanCase } from "./saved-scan-case";
 import { registerReconcileCase } from "./reconcile-case";
 import { registerOfflineCase } from "./offline-case";
 import { registerMultiClientCase } from "./multi-client-case";
+import { registerAttachmentCase } from "./attachment-case";
 
 registerSyncCase(launch, stop);
 registerInitialCase(launch, stop);
@@ -35,6 +36,7 @@ registerSavedScanCase(launch, stop);
 registerReconcileCase(launch, stop);
 registerOfflineCase(launch, stop);
 registerMultiClientCase(launch, stop);
+registerAttachmentCase(launch, stop);
 
 const root = resolve(import.meta.dirname, "../..");
 const executable = resolve(root, "src-tauri/target/e2e/release/aether.exe");

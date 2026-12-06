@@ -1,6 +1,10 @@
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { BrowserClient, inlineContent } from "../src/services/browser/client";
+import {
+  BrowserClient,
+  inlineContent,
+  prepareUpload,
+} from "../src/services/browser/client";
 import { filePage } from "../src/services/browser/contracts";
 import type { Message } from "../src/protocol/types";
 import { decodeProtocol } from "../src/protocol/codec";
@@ -18,10 +22,186 @@ const csrf = "a".repeat(64);
 const session = { ownerId: owner, deviceId: device, expiresAt: 2000000000 };
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 const signedIn = () => json({ identity: session, csrfToken: csrf });
+
+for (const transition of ["session", "vault"] as const) {
+  it(`cancels a held attachment plan before publication after a ${transition} change`, async () => {
+    let complete: ((response: Response) => void) | undefined;
+    const planning = new Promise<Response>((resolve) => {
+      complete = resolve;
+    });
+    let plans = 0,
+      writes = 0,
+      logins = 0;
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const path = String(input);
+      if (path.endsWith("/api/auth/login")) {
+        logins++;
+        return json({
+          identity: {
+            ...session,
+            deviceId:
+              logins === 1 ? device : "dev_00000000000000000000000000000002",
+          },
+          csrfToken: csrf,
+        });
+      }
+      if (path.endsWith("/api/auth/logout") || init?.method === "PUT")
+        return new Response(null, { status: 204 });
+      if (path.endsWith("/attachment-plan")) {
+        plans++;
+        return planning;
+      }
+      writes++;
+      throw Error("Unexpected stale publication");
+    });
+    const client = new BrowserClient(origin, fetcher, () => csrf);
+    await client.login("fixture", "password");
+    const pending = client.importAttachments(
+      vault,
+      file,
+      [{ name: "sound.mp3", data: btoa("ID3 attachment") }],
+      false,
+    );
+    await vi.waitFor(() => expect(plans).toBe(1));
+    if (transition === "session") {
+      await client.logout();
+      await client.login("fixture", "new session");
+    } else client.cancelAttachmentImports();
+    complete?.(json({ path: "sound.mp3", link: "![[sound.mp3]]" }));
+    await expect(pending).rejects.toMatchObject({ code: "stale_session" });
+    expect(writes).toBe(0);
+  });
+}
 beforeEach(() => vi.stubGlobal("crypto", webcrypto));
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("retries the same binary upload with CSRF and rejects mutated or oversized bytes before sending", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(signedIn())
+    .mockRejectedValueOnce(new TypeError("lost reply"))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await client.login("fixture", "password");
+  const input = new TextEncoder().encode("ID3 synthetic attachment");
+  const prepared = await prepareUpload(input);
+  input.fill(0);
+  await expect(client.upload(vault.id, prepared)).rejects.toThrow("lost reply");
+  await client.upload(vault.id, prepared);
+  const first = fetcher.mock.calls[1],
+    second = fetcher.mock.calls[2];
+  expect(String(first[0])).toBe(
+    `${origin}/api/uploads/${vault.id}/${prepared.uploadId}`,
+  );
+  expect(String(second[0])).toBe(String(first[0]));
+  expect(first[1]).toMatchObject({
+    method: "PUT",
+    credentials: "same-origin",
+    redirect: "error",
+  });
+  expect(new Headers(first[1]?.headers).get("x-csrf-token")).toBe(csrf);
+  expect(new Headers(first[1]?.headers).get("x-content-sha256")).toBe(
+    prepared.sha256,
+  );
+  const sent = first[1]?.body;
+  if (!(sent instanceof ArrayBuffer)) throw Error("fixture binary body");
+  expect(new Uint8Array(sent)).toEqual(prepared.bytes);
+  expect(second[1]?.body).toEqual(first[1]?.body);
+  prepared.bytes.fill(0);
+  await expect(client.upload(vault.id, prepared)).rejects.toMatchObject({
+    code: "invalid_request",
+  });
+  await expect(
+    prepareUpload(new Uint8Array(25 * 1024 * 1024 + 1)),
+  ).rejects.toMatchObject({ code: "attachment_too_large" });
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it("keeps grouped attachment and note requests identical and validates every returned state", async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(signedIn());
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await client.login("fixture", "password");
+  const upload = await prepareUpload(
+    new TextEncoder().encode("ID3 attachment"),
+  );
+  const content = await inlineContent("![[sound.mp3]]");
+  const attachmentId = "fil_00000000000000000000000000000002";
+  const prepared = client.prepareFiles(vault, [
+    {
+      kind: "create",
+      fileId: attachmentId,
+      path: "sound.mp3",
+      content: {
+        kind: "upload",
+        uploadId: upload.uploadId,
+        sha256: upload.sha256,
+        byteLength: upload.byteLength,
+      },
+    },
+    { kind: "update", fileId: file, expectedRevision: "1", content },
+  ]);
+  const operation = decodeProtocol(prepared.body).message;
+  if (operation.type !== "operation") throw Error("fixture operation");
+  await expect(client.write(prepared)).rejects.toMatchObject({
+    code: "invalid_request",
+  });
+  expect(fetcher).toHaveBeenCalledOnce();
+  fetcher.mockRejectedValueOnce(new TypeError("lost reply"));
+  await expect(client.writeFiles(prepared)).rejects.toThrow("lost reply");
+  const message: Message = {
+    type: "operation_result",
+    vaultId: vault.id,
+    deviceId: device,
+    operationId: operation.operationId,
+    outcome: {
+      status: "committed",
+      group: {
+        groupId: operation.groupId,
+        operationId: operation.operationId,
+        deviceId: device,
+        cursor: { epoch: vault.epoch, sequence: "2" },
+        files: [
+          {
+            kind: "live",
+            fileId: attachmentId,
+            path: "sound.mp3",
+            revision: "1",
+            sha256: upload.sha256,
+            byteLength: upload.byteLength,
+          },
+          {
+            kind: "live",
+            fileId: file,
+            path: "A.md",
+            revision: "2",
+            sha256: content.sha256,
+            byteLength: content.byteLength,
+          },
+        ],
+      },
+    },
+  };
+  fetcher.mockResolvedValueOnce(json({ protocolVersion: 1, message }));
+  expect(await client.writeFiles(prepared)).toHaveLength(2);
+  expect(fetcher.mock.calls[1][1]?.body).toBe(fetcher.mock.calls[2][1]?.body);
+  if (message.outcome.status !== "committed") throw Error("fixture receipt");
+  const corrupted = structuredClone(message);
+  if (corrupted.outcome.status !== "committed") throw Error("fixture receipt");
+  corrupted.outcome.group.files[0] = {
+    ...corrupted.outcome.group.files[0],
+    kind: "live",
+    sha256: "0".repeat(64),
+    byteLength: upload.byteLength,
+  };
+  fetcher.mockResolvedValueOnce(
+    json({ protocolVersion: 1, message: corrupted }),
+  );
+  await expect(client.writeFiles(prepared)).rejects.toMatchObject({
+    code: "invalid_response",
+  });
 });
 
 it("rejects malformed UTF-16 instead of silently replacing user text during encoding", async () => {
@@ -31,6 +211,39 @@ it("rejects malformed UTF-16 instead of silently replacing user text during enco
   expect((await inlineContent("\ufeffValid 😀\r\n")).byteLength).toBe(
     new TextEncoder().encode("\ufeffValid 😀\r\n").length,
   );
+});
+
+it("resolves attachment identity, verifies received bytes and rejects a raced server head", async () => {
+  const content = await inlineContent("ID3 synthetic attachment");
+  const state = {
+    kind: "live",
+    fileId: file,
+    path: "sound.mp3",
+    revision: "1",
+    sha256: content.sha256,
+    byteLength: content.byteLength,
+  };
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(signedIn())
+    .mockResolvedValueOnce(json(state))
+    .mockResolvedValueOnce(new Response("ID3 synthetic attachment"))
+    .mockResolvedValueOnce(json(state))
+    .mockResolvedValueOnce(new Response("ID3 different attachment"));
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await client.login("fixture", "password");
+  expect(await client.media(vault.id, file, "sound.mp3", true)).toEqual({
+    mime: "audio/mpeg",
+    data: content.base64,
+  });
+  expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({
+    fileId: file,
+    target: "sound.mp3",
+    wiki: true,
+  });
+  await expect(
+    client.media(vault.id, file, "sound.mp3", true),
+  ).rejects.toMatchObject({ code: "invalid_response" });
 });
 
 it("keeps secrets out of browser storage and sends session cookies/CSRF without redirects", async () => {
@@ -83,6 +296,72 @@ it("requires HTTPS and rejects malformed identity or duplicate/unordered file pa
       hasMore: false,
     }),
   ).toThrow();
+});
+
+it("imports only confirmed attachments and replays an unknown publication without replanning its identity", async () => {
+  let plans = 0,
+    writes = 0;
+  const bodies: string[] = [],
+    uploadIds: string[] = [];
+  const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/api/auth/login")) return signedIn();
+    if (init?.method === "PUT") {
+      uploadIds.push(url);
+      return new Response(null, { status: 204 });
+    }
+    if (url.endsWith("/attachment-plan")) {
+      plans++;
+      return json({ path: "Media/sound.mp3", link: "![[Media/sound.mp3]]" });
+    }
+    bodies.push(String(init?.body));
+    const operation = decodeProtocol(String(init?.body)).message;
+    if (operation.type !== "operation") throw Error("fixture operation");
+    writes++;
+    if (writes === 1) throw new TypeError("lost committed reply");
+    const message: Message = {
+      type: "operation_result",
+      vaultId: vault.id,
+      deviceId: device,
+      operationId: operation.operationId,
+      outcome: {
+        status: "committed",
+        group: {
+          groupId: operation.groupId,
+          operationId: operation.operationId,
+          deviceId: device,
+          cursor: { epoch: vault.epoch, sequence: "2" },
+          files: operation.changes.map((change) => {
+            if (change.kind !== "create")
+              throw Error(
+                "Only attachments are published before explicit note save",
+              );
+            return {
+              kind: "live",
+              fileId: change.fileId,
+              path: change.path,
+              revision: "1",
+              sha256: change.content.sha256,
+              byteLength: change.content.byteLength,
+            };
+          }),
+        },
+      },
+    };
+    return json({ protocolVersion: 1, message });
+  });
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await client.login("fixture", "password");
+  const files = [{ name: "sound.mp3", data: btoa("ID3 synthetic attachment") }];
+  await expect(
+    client.importAttachments(vault, file, files, false),
+  ).rejects.toThrow("lost committed reply");
+  expect(await client.importAttachments(vault, file, files, false)).toEqual([
+    { path: "Media/sound.mp3", link: "![[Media/sound.mp3]]" },
+  ]);
+  expect(plans).toBe(1);
+  expect(bodies[1]).toBe(bodies[0]);
+  expect(uploadIds[1]).toBe(uploadIds[0]);
 });
 
 it("loads one coherent snapshot and preserves BOM/CRLF rather than racing current bytes", async () => {

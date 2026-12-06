@@ -36,6 +36,17 @@ impl Store {
         if pending {
             return Err(Error::Invalid);
         }
+        if event.attachments.len() > 16384 {
+            return Err(Error::Invalid);
+        }
+        if let Some(state) = &event.file {
+            verify(state, event.bytes.as_deref())?;
+        }
+        // Publish verified dependencies before a note can expose their links.
+        for state in &event.attachments {
+            let bytes = self.received_attachment_bytes(binding, state)?;
+            self.apply_attachment_event(vault, binding, state, bytes.as_deref(), &event.cursor)?;
+        }
         let Some(state) = &event.file else {
             position(&self.db, binding, file, &event.cursor)?;
             return Ok(None);
@@ -43,7 +54,6 @@ impl Store {
         if state.file_id() != file {
             return Err(Error::Binding);
         }
-        verify(state, event.bytes.as_deref())?;
         if file_revision(state) <= file_revision(&base.file) {
             if file_revision(state) == file_revision(&base.file) && state != &base.file {
                 return Err(Error::Invalid);
@@ -82,6 +92,15 @@ impl Store {
             position(&tx, binding, file, &event.cursor)?;
         }
         tx.commit()?;
+        if apply {
+            self.capture_note_dependencies(
+                vault,
+                binding,
+                &id,
+                path,
+                event.bytes.as_deref().ok_or(Error::Invalid)?,
+            )?;
+        }
         #[cfg(feature = "e2e")]
         if apply {
             crate::checkpoint::reach("incoming_prepared")?;
@@ -178,6 +197,11 @@ impl Store {
             }
             tx.commit()?;
             return Ok(false);
+        }
+        if publication == Publication::Allowed {
+            if let Some(bytes) = &bytes {
+                self.capture_note_dependencies(vault, binding, id, &path, bytes)?;
+            }
         }
         if !same {
             if publication != Publication::Allowed {

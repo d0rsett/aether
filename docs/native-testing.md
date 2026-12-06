@@ -64,3 +64,5 @@ The one-note scenario also pauses a held operation response, observes its socket
 ## Two-desktop and browser acceptance
 
 The [stage 6.3 matrix](server-stage-6-3.md) runs two separate Tauri/WebView2 processes and real Chrome against one isolated server. Read-only profile SQLite verification uses Node 24, matching CI. Focused command: `npm run test:e2e -- --grep 'three-client acceptance'`. Each scenario writes an ignored `.build-cache/multi-client-*/acceptance.json` artifact containing synthetic data only.
+
+Attachment acceptance: `npm run test:e2e -- --grep "attachment exchange preserves"`. Prepare the matching build with `npm run build:e2e`; see [attachment boundaries](server-stage-7-1.md).

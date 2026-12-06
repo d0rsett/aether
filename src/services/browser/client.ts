@@ -2,6 +2,7 @@ import {
   decodeFileState,
   decodeIdentity,
   decodeProtocol,
+  decodeRelativePath,
   encodeProtocol,
   MAX_INLINE_BYTES,
   MAX_JSON_BYTES,
@@ -13,6 +14,8 @@ import type {
   FileState,
   Message,
   VaultId,
+  UploadId,
+  Sha256,
 } from "../../protocol/types";
 import {
   BrowserError,
@@ -26,12 +29,27 @@ import {
   type BrowserIdentity,
   type ServerVault,
 } from "./contracts";
+import { attachmentData, passiveType } from "./media";
+import { AttachmentImports } from "./imports";
+import { randomId, sha256 } from "./payloads";
+export { randomId, sha256, inlineContent, prepareUpload } from "./payloads";
+import type {
+  AttachmentLink,
+  AttachmentUpload,
+  ImportPreferences,
+} from "../contracts";
 
 export type LiveFile = Extract<FileState, { kind: "live" }>;
 type WriteOperation = Extract<Message, { type: "operation" }>;
 type BrowserChange = Extract<Change, { kind: "create" | "update" }>;
 export interface PreparedWrite {
   readonly body: string;
+}
+export interface PreparedUpload {
+  readonly uploadId: UploadId;
+  readonly sha256: Sha256;
+  readonly byteLength: number;
+  readonly bytes: Uint8Array;
 }
 export interface ServerNote {
   state: LiveFile;
@@ -86,6 +104,7 @@ function csrfCookie(): string {
 
 /** One server origin per instance. Credentials remain cookies/in memory; no browser storage. */
 export class BrowserClient {
+  private readonly imports = new AttachmentImports(this);
   private generation = 0;
   private csrf: string | null = null;
   private current: BrowserIdentity | null = null;
@@ -104,6 +123,7 @@ export class BrowserClient {
     this.generation++;
     this.csrf = null;
     this.current = null;
+    this.imports.clear();
   }
   private requireGeneration(generation: number) {
     if (generation !== this.generation) throw new BrowserError("stale_session");
@@ -148,10 +168,11 @@ export class BrowserClient {
     path: string,
     body?: unknown,
     limit = MAX_JSON_BYTES,
+    upload?: PreparedUpload,
   ): Promise<Uint8Array> {
     return this.cookieLock("shared", async () => {
       if (!this.checkCookie()) throw new BrowserError("session_changed");
-      const bytes = await this.exchange(path, body, limit);
+      const bytes = await this.exchange(path, body, limit, upload);
       if (!this.checkCookie()) throw new BrowserError("session_changed");
       return bytes;
     });
@@ -161,6 +182,7 @@ export class BrowserClient {
     path: string,
     body?: unknown,
     limit = MAX_JSON_BYTES,
+    upload?: PreparedUpload,
   ): Promise<Uint8Array> {
     const server = new URL(this.origin);
     if (
@@ -177,21 +199,28 @@ export class BrowserClient {
     const timeout = setTimeout(() => controller.abort(), 20000);
     try {
       const headers: Record<string, string> = { Accept: "application/json" };
-      const mutating = body !== undefined;
+      const mutating = body !== undefined || upload !== undefined;
       if (mutating) {
-        headers["Content-Type"] = "application/json";
+        headers["Content-Type"] = upload
+          ? "application/octet-stream"
+          : "application/json";
+        if (upload) headers["X-Content-Sha256"] = upload.sha256;
         if (path !== "/api/auth/login") {
           if (!this.csrf) throw new BrowserError("missing_csrf");
           headers["X-CSRF-Token"] = this.csrf;
         }
       }
       const response = await this.transport(new URL(path, server), {
-        method: mutating ? "POST" : "GET",
+        method: upload ? "PUT" : mutating ? "POST" : "GET",
         headers,
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
-        body: mutating ? JSON.stringify(body) : undefined,
+        body: upload
+          ? new Uint8Array(upload.bytes).buffer
+          : mutating
+            ? JSON.stringify(body)
+            : undefined,
         signal: controller.signal,
       });
       const bytes =
@@ -438,8 +467,116 @@ export class BrowserClient {
       ),
     );
   }
-  prepare(vault: ServerVault, change: BrowserChange): PreparedWrite {
+  async planAttachment(
+    vault: VaultId,
+    source: FileId,
+    name: string,
+    content: Extract<Change, { kind: "create" }>["content"],
+    rootImages: boolean,
+    preferences: ImportPreferences,
+  ): Promise<AttachmentLink> {
+    decodeIdentity(source, "fil");
+    const planned = record(
+      parseJson(
+        await this.request(`${this.endpoint(vault)}/attachment-plan`, {
+          fileId: source,
+          name,
+          content,
+          rootImages,
+          preferences,
+        }),
+      ),
+    );
+    const path = decodeRelativePath(planned.path);
+    if (typeof planned.link !== "string" || planned.link.length > 16384)
+      throw new BrowserError("invalid_response");
+    return { path, link: planned.link };
+  }
+  async upload(vault: VaultId, prepared: PreparedUpload): Promise<void> {
+    const generation = this.generation;
+    const { uploadId, sha256: expectedHash, byteLength } = prepared;
+    decodeIdentity(vault, "vlt");
+    decodeIdentity(uploadId, "upl");
+    const bytes = new Uint8Array(prepared.bytes);
+    if (
+      bytes.length > 25 * 1024 * 1024 ||
+      bytes.length !== byteLength ||
+      (await sha256(bytes)) !== expectedHash
+    )
+      throw new BrowserError("invalid_request");
+    this.requireGeneration(generation);
+    await this.request(
+      `/api/uploads/${vault}/${uploadId}`,
+      undefined,
+      MAX_JSON_BYTES,
+      { uploadId, sha256: expectedHash, byteLength, bytes },
+    );
+  }
+  async importAttachments(
+    vault: ServerVault,
+    source: FileId,
+    uploads: readonly AttachmentUpload[],
+    rootImages: boolean,
+    preferences: ImportPreferences = {},
+  ): Promise<AttachmentLink[]> {
+    return this.imports.importAttachments(
+      vault,
+      source,
+      uploads,
+      rootImages,
+      preferences,
+    );
+  }
+  cancelAttachmentImports() {
+    this.imports.clear();
+  }
+  async media(vault: VaultId, source: FileId, target: string, wiki: boolean) {
+    const generation = this.generation;
+    decodeIdentity(source, "fil");
+    if (target.length > 4096) throw new BrowserError("invalid_request");
+    const state = decodeFileState(
+      parseJson(
+        await this.request(`${this.endpoint(vault)}/attachment`, {
+          fileId: source,
+          target,
+          wiki,
+        }),
+      ),
+    );
+    if (state.kind !== "live") throw new BrowserError("invalid_response");
+    const mime = passiveType(state.path);
+    const limit = (mime.startsWith("image/") ? 8 : 64) * 1024 * 1024;
+    if (state.byteLength > limit)
+      throw new BrowserError("attachment_too_large");
+    const bytes = await this.request(
+      `${this.endpoint(vault)}/files/${state.fileId}/media`,
+      undefined,
+      limit,
+    );
+    if (
+      bytes.length !== state.byteLength ||
+      (await sha256(bytes)) !== state.sha256
+    )
+      throw new BrowserError("invalid_response");
+    this.requireGeneration(generation);
+    return { mime, data: attachmentData(bytes) };
+  }
+  async image(vault: VaultId, source: FileId, target: string, wiki: boolean) {
+    const result = await this.media(vault, source, target, wiki);
+    if (!result.mime.startsWith("image/"))
+      throw new BrowserError("unsupported_attachment");
+    return `data:${result.mime};base64,${result.data}`;
+  }
+  prepareFiles(
+    vault: ServerVault,
+    changes: readonly BrowserChange[],
+  ): PreparedWrite {
     if (!this.current) throw new BrowserError("unauthenticated");
+    if (
+      !changes.length ||
+      changes.some((change) => !["create", "update"].includes(change.kind))
+    )
+      throw new BrowserError("invalid_request");
     const operation: WriteOperation = {
       type: "operation",
       vaultId: vault.id,
@@ -447,32 +584,41 @@ export class BrowserClient {
       operationId: randomId("op"),
       groupId: randomId("grp"),
       epoch: vault.epoch,
-      changes: [change],
+      changes: [...changes],
     };
-    if (change.kind !== "create" && change.kind !== "update")
-      throw new BrowserError("invalid_request");
-    if (change.content.kind !== "inline")
-      throw new BrowserError("invalid_request");
-    let body: string;
     try {
-      body = encodeProtocol({ protocolVersion: 1, message: operation });
+      return Object.freeze({
+        body: encodeProtocol({ protocolVersion: 1, message: operation }),
+      });
     } catch {
       throw new BrowserError("invalid_request");
     }
-    return Object.freeze({ body });
+  }
+  prepare(vault: ServerVault, change: BrowserChange): PreparedWrite {
+    if (!this.current) throw new BrowserError("unauthenticated");
+    if (
+      !["create", "update"].includes(change.kind) ||
+      change.content.kind !== "inline"
+    )
+      throw new BrowserError("invalid_request");
+    return this.prepareFiles(vault, [change]);
   }
   async write(prepared: PreparedWrite): Promise<LiveFile> {
     const operation = decodeProtocol(prepared.body).message;
+    if (operation.type !== "operation" || operation.changes.length !== 1)
+      throw new BrowserError("invalid_request");
+    const files = await this.writeFiles(prepared);
+    if (files.length !== 1) throw new BrowserError("invalid_response");
+    return files[0];
+  }
+  async writeFiles(prepared: PreparedWrite): Promise<LiveFile[]> {
+    const operation = decodeProtocol(prepared.body).message;
     if (
       operation.type !== "operation" ||
-      operation.changes.length !== 1 ||
-      !["create", "update"].includes(operation.changes[0].kind)
-    )
-      throw new BrowserError("invalid_request");
-    const change = operation.changes[0];
-    if (
-      (change.kind !== "create" && change.kind !== "update") ||
-      change.content.kind !== "inline"
+      !operation.changes.length ||
+      operation.changes.some(
+        (change) => !["create", "update"].includes(change.kind),
+      )
     )
       throw new BrowserError("invalid_request");
     if (!this.current || operation.deviceId !== this.current.deviceId)
@@ -494,52 +640,29 @@ export class BrowserClient {
     if (message.outcome.status === "rejected")
       throw new BrowserError(message.outcome.error.code);
     const group = message.outcome.group;
-    const file = group.files[0];
     if (
       group.operationId !== operation.operationId ||
       group.groupId !== operation.groupId ||
       group.deviceId !== operation.deviceId ||
       group.cursor.epoch !== operation.epoch ||
-      group.files.length !== 1 ||
-      file.kind !== "live" ||
-      file.fileId !== operation.changes[0].fileId
+      group.files.length !== operation.changes.length
     )
       throw new BrowserError("invalid_response");
-    if (
-      (change.kind !== "create" && change.kind !== "update") ||
-      file.sha256 !== change.content.sha256 ||
-      file.byteLength !== change.content.byteLength ||
-      (change.kind === "create" && file.path !== change.path)
-    )
-      throw new BrowserError("invalid_response");
-    return file;
+    return operation.changes.map((change) => {
+      const file = group.files.find((file) => file.fileId === change.fileId);
+      if (
+        !file ||
+        file.kind !== "live" ||
+        (change.kind !== "create" && change.kind !== "update") ||
+        file.sha256 !== change.content.sha256 ||
+        file.byteLength !== change.content.byteLength ||
+        (change.kind === "create" &&
+          (file.path !== change.path || file.revision !== "1")) ||
+        (change.kind === "update" &&
+          BigInt(file.revision) !== BigInt(change.expectedRevision) + 1n)
+      )
+        throw new BrowserError("invalid_response");
+      return file;
+    });
   }
-}
-export function randomId<P extends string>(prefix: P): `${P}_${string}` {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return `${prefix}_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
-}
-export async function sha256(bytes: Uint8Array): Promise<string> {
-  const buffer = new Uint8Array(bytes).buffer;
-  return Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", buffer)),
-    (b) => b.toString(16).padStart(2, "0"),
-  ).join("");
-}
-export async function inlineContent(text: string) {
-  const bytes = new TextEncoder().encode(text);
-  if (
-    new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) !==
-    text
-  )
-    throw new BrowserError("unsupported_note");
-  if (bytes.length > MAX_INLINE_BYTES) throw new BrowserError("note_too_large");
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return {
-    kind: "inline" as const,
-    base64: btoa(binary),
-    sha256: await sha256(bytes),
-    byteLength: bytes.length,
-  };
 }

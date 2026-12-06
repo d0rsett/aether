@@ -63,3 +63,42 @@ it("ignores late reads after the source changes and reports failures", async () 
     "Вложение не найдено",
   );
 });
+
+it("uses the supplied authenticated media reader and discards results after a context switch", async () => {
+  const native = vi.spyOn(api, "readMedia");
+  let finish: ((value: { mime: string; data: string }) => void) | undefined;
+  const old = {
+    image: vi.fn(),
+    media: vi.fn(
+      () =>
+        new Promise<{ mime: string; data: string }>((resolve) => {
+          finish = resolve;
+        }),
+    ),
+  };
+  const current = {
+    image: vi.fn(),
+    media: vi.fn().mockRejectedValue(new Error("Вложение недоступно.")),
+  };
+  const { rerender, container } = render(
+    <LocalMedia
+      target="sound.wav"
+      wiki
+      context={{ ...context, attachments: old }}
+    />,
+  );
+  await waitFor(() =>
+    expect(old.media).toHaveBeenCalledWith("sound.wav", true),
+  );
+  rerender(
+    <LocalMedia
+      target="sound.wav"
+      wiki
+      context={{ ...context, attachments: current }}
+    />,
+  );
+  await screen.findByRole("alert");
+  finish?.({ mime: "audio/wav", data: btoa("RIFF0000WAVE") });
+  await waitFor(() => expect(container.querySelector("audio")).toBeNull());
+  expect(native).not.toHaveBeenCalled();
+});

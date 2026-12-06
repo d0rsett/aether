@@ -16,6 +16,17 @@ pub fn sync_directory(path: &Path) -> Result<()> {
 }
 
 impl Vault {
+    /// The caller retains recovery bytes before replacing an original attachment.
+    pub fn write_bytes_checked(
+        &self,
+        relative: &str,
+        bytes: &[u8],
+        expected: Option<&str>,
+    ) -> Result<()> {
+        let target = self.resolve(relative, false)?;
+        crate::files::atomic_write_checked(&target, bytes, expected.is_some(), expected)
+    }
+
     /// Exclusive publication cannot cross filesystems. Check the nearest existing
     /// ancestor as well as existing files; managed Windows mount reparse points
     /// are rejected by path validation before this boundary.

@@ -17,7 +17,11 @@ import {
   type BrowserDraft,
   type StoredBrowserDraft,
 } from "../../workspace/browserDrafts";
-import type { AnchorLocation } from "../../services/contracts";
+import type {
+  AnchorLocation,
+  AttachmentUpload,
+  ImportPreferences,
+} from "../../services/contracts";
 
 export interface BrowserDocument {
   merge?: boolean;
@@ -153,6 +157,7 @@ export class BrowserWorkspace {
     window.addEventListener("online", poll);
     window.addEventListener("focus", poll);
     return () => {
+      this.client.cancelAttachmentImports();
       this.updatesGeneration++;
       clearInterval(timer);
       window.removeEventListener("online", poll);
@@ -357,6 +362,7 @@ export class BrowserWorkspace {
   }
   async selectVault(id: string) {
     await this.run(async (generation) => {
+      this.client.cancelAttachmentImports();
       const vault = this.state.vaults.find((v) => v.id === id);
       if (!vault) throw new BrowserError("not_found");
       await this.persistAll();
@@ -558,6 +564,8 @@ export class BrowserWorkspace {
     });
   }
   private async openNote(file: LiveFile, generation: number) {
+    if (this.state.active !== file.fileId)
+      this.client.cancelAttachmentImports();
     const vault = this.state.vault,
       store = this.drafts;
     if (!vault || !store) return;
@@ -597,6 +605,8 @@ export class BrowserWorkspace {
   }
   async open(file: LiveFile) {
     if (this.state.busy) return;
+    if (this.state.active !== file.fileId)
+      this.client.cancelAttachmentImports();
     if (this.state.documents.some((doc) => doc.file.fileId === file.fileId)) {
       this.set({ active: file.fileId });
       return;
@@ -801,6 +811,31 @@ export class BrowserWorkspace {
       this.set({ files: [...this.state.files, file] });
       await this.openNote(file, generation);
     });
+  }
+  async importAttachments(
+    id: FileId,
+    uploads: AttachmentUpload[],
+    rootImages: boolean,
+    preferences?: ImportPreferences,
+  ) {
+    const generation = this.generation;
+    const vault = this.state.vault;
+    const doc = this.state.documents.find((doc) => doc.file.fileId === id);
+    if (!vault || !doc) throw new BrowserError("not_found");
+    const result = await this.client.importAttachments(
+      vault,
+      id,
+      uploads,
+      rootImages,
+      preferences,
+    );
+    this.check(generation);
+    if (
+      this.state.vault !== vault ||
+      !this.state.documents.some((doc) => doc.file.fileId === id)
+    )
+      throw new BrowserError("stale_session");
+    return result;
   }
   async navigate(source: FileId, target: string) {
     await this.run(async (generation) => {

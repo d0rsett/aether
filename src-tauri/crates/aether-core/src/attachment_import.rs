@@ -174,6 +174,80 @@ fn encoded(path: &str) -> String {
         .collect()
 }
 
+fn candidate_paths<'a>(name: &'a str, folder: &'a str) -> impl Iterator<Item = String> + 'a {
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
+    (0..10000).map(move |number| {
+        let candidate = if number == 0 {
+            name.to_owned()
+        } else {
+            format!("{stem} {number}.{extension}")
+        };
+        if folder.is_empty() {
+            candidate
+        } else {
+            format!("{folder}/{candidate}")
+        }
+    })
+}
+
+/// Validate imported bytes without publishing them; shared by local and server import.
+pub fn validate_attachment(raw_name: &str, bytes: &[u8]) -> Result<String> {
+    let name = filename(raw_name)?;
+    let extension = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    if ![
+        "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf", "mp3", "wav", "ogg", "m4a",
+        "flac", "3gp", "mp4", "webm", "mov", "mkv", "ogv", "md", "canvas", "txt", "csv", "docx",
+        "xlsx", "pptx", "zip",
+    ]
+    .contains(&extension.as_str())
+    {
+        return Err(Error::Io(format!("Неподдерживаемый тип вложения: {name}")));
+    }
+    if bytes.len() > MAX_FILE_BYTES {
+        return Err(Error::Io("Вложение превышает 25 МБ.".into()));
+    }
+    if ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"].contains(&extension.as_str()) {
+        if bytes.len() > 8 * 1024 * 1024 {
+            return Err(Error::Io("Изображение превышает 8 МБ.".into()));
+        }
+        attachments::image_mime(bytes)?;
+    }
+    Ok(name)
+}
+
+/// Plan a collision-free import path without writing. Publication must still be exclusive.
+pub fn plan_import(
+    vault: &Vault,
+    source: &str,
+    raw_name: &str,
+    bytes: &[u8],
+    root_images: bool,
+    preferences: &ImportPreferences,
+) -> Result<Imported> {
+    if !vault.note_path(source)?.is_file() {
+        return Err(Error::InvalidPath(
+            "Заметка для вставки вложений не найдена.".into(),
+        ));
+    }
+    let name = validate_attachment(raw_name, bytes)?;
+    let config = configured(vault, preferences)?;
+    let destination = if preferences.folder.is_none()
+        && root_images
+        && crate::vault::is_image(std::path::Path::new(&name))
+    {
+        String::new()
+    } else {
+        folder(source, &config)?
+    };
+    vault.resolve(&destination, true)?;
+    for path in candidate_paths(&name, &destination) {
+        if !vault.resolve(&path, false)?.exists() {
+            return link_for(vault, source, path, &config);
+        }
+    }
+    Err(Error::Io("Не удалось подобрать имя вложения.".into()))
+}
+
 pub fn import(vault: &Vault, source: &str, uploads: Vec<Upload>) -> Result<Vec<Imported>> {
     import_with_options(vault, source, uploads, false)
 }
@@ -219,35 +293,16 @@ pub fn import_with_preferences(
     let mut total = 0;
     let mut decoded = Vec::new();
     for upload in uploads {
-        let name = filename(&upload.name)?;
-        let extension = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-        if ![
-            "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf", "mp3", "wav", "ogg", "m4a",
-            "flac", "3gp", "mp4", "webm", "mov", "mkv", "ogv", "md", "canvas", "txt", "csv",
-            "docx", "xlsx", "pptx", "zip",
-        ]
-        .contains(&extension.as_str())
-        {
-            return Err(Error::Io(format!("Неподдерживаемый тип вложения: {name}")));
-        }
         if upload.data.len() > MAX_FILE_BYTES.div_ceil(3) * 4 {
             return Err(Error::Io("Вложение превышает 25 МБ.".into()));
         }
         let bytes = STANDARD
             .decode(&upload.data)
             .map_err(|_| Error::Io("Повреждены данные вложения.".into()))?;
-        if bytes.len() > MAX_FILE_BYTES {
-            return Err(Error::Io("Вложение превышает 25 МБ.".into()));
-        }
+        let name = validate_attachment(&upload.name, &bytes)?;
         total += bytes.len();
         if total > MAX_TOTAL_BYTES {
             return Err(Error::Io("Общий размер вложений превышает 50 МБ.".into()));
-        }
-        if ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"].contains(&extension.as_str()) {
-            if bytes.len() > 8 * 1024 * 1024 {
-                return Err(Error::Io("Изображение превышает 8 МБ.".into()));
-            }
-            attachments::image_mime(&bytes)?;
         }
         let destination = if preferences.folder.is_none()
             && root_images
@@ -266,19 +321,8 @@ pub fn import_with_preferences(
     let result = (|| {
         let mut paths = Vec::new();
         for (name, bytes, folder) in decoded {
-            let (stem, extension) = name.rsplit_once('.').unwrap_or((&name, ""));
             let mut chosen = None;
-            for number in 0..10000 {
-                let candidate = if number == 0 {
-                    name.clone()
-                } else {
-                    format!("{stem} {number}.{extension}")
-                };
-                let path = if folder.is_empty() {
-                    candidate
-                } else {
-                    format!("{folder}/{candidate}")
-                };
+            for path in candidate_paths(&name, &folder) {
                 let absolute = vault.resolve(&path, false)?;
                 if absolute.exists() {
                     continue;

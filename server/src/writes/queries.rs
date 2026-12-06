@@ -2,6 +2,11 @@ use super::planning::load_state;
 use super::*;
 
 impl Store {
+    /// Lightweight reauthorization for each bounded outgoing media chunk.
+    pub(crate) fn authorize_stream(&self, actor: &Actor, vault: &VaultId) -> Result<()> {
+        authorize(&*self.connection()?, actor, vault)
+    }
+
     pub(super) fn read_gate(
         &self,
         actor: &Actor,

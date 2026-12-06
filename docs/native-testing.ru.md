@@ -64,3 +64,5 @@ Host-фича e2e включает aether-sync/e2e. Только эта тест
 ## Приёмка двух desktop и браузера
 
 [Матрица 6.3](server-stage-6-3.ru.md) запускает два отдельных Tauri/WebView2-процесса и настоящий Chrome против одного изолированного сервера. Для встроенной проверки SQLite профилей только на чтение используется Node 24, как в CI. Фокусный запуск: `npm run test:e2e -- --grep 'three-client acceptance'`. Артефакты каждого сценария находятся в игнорируемом `.build-cache/multi-client-*/acceptance.json`; они содержат только синтетические данные.
+
+Приёмка вложений: `npm run test:e2e -- --grep "attachment exchange preserves"`. Подготовьте соответствующую сборку через `npm run build:e2e`; см. [границы передачи вложений](server-stage-7-1.ru.md).
