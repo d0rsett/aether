@@ -277,12 +277,14 @@ See [stage 6.2 workflows and verification boundaries](server-stage-6-2.md).
 
 ### 6.3. Verification and exit
 
-- [ ] Test sequential and simultaneous edits on two desktops and web.
-- [ ] Test resolution after restart, a new conflict during selection, and revocation during exchange.
-- [ ] Exercise A offline → A/B edit → web edits again → A reconnects → all versions remain accessible → resolution reaches everyone.
-- [ ] Vary reconnection order; after editing stops, compare manifests and verify queue termination.
+- [x] Test sequential and simultaneous edits on two desktops and web.
+- [x] Test resolution after restart, a new conflict during selection, and revocation during exchange.
+- [x] Exercise A offline → A/B edit → web edits again → A reconnects → all versions remain accessible → resolution reaches everyone.
+- [x] Vary reconnection order; after editing stops, compare manifests and verify queue termination.
 
 Exit: two desktops and web converge after resolution, with displaced text recoverable. This is milestone II.
+
+See [stage 6.3 acceptance matrix and evidence boundaries](server-stage-6-3.md).
 
 ## 10. Stage 7 — attachments, folders, and complete web
 

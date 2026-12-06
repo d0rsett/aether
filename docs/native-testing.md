@@ -8,6 +8,8 @@ Native tests use a release build with the opt-in `e2e` feature, a separate appli
 
 The harness creates synthetic vaults under ignored `.build-cache/`, operates a hidden child WebView and stops only processes it created. It never types into the user's active application or tests against a personal vault. Artifacts remain for diagnosis; it does not recursively delete test directories.
 
+The native harness uses Node 24, matching CI; profile verification reads SQLite through Node’s built-in module.
+
 ## Run
 
 ```powershell
@@ -58,3 +60,7 @@ Covered boundaries are save_prepared (retained intent before original write), sa
 ## Queue cancellation and retry controls
 
 The one-note scenario also pauses a held operation response, observes its socket closing, resumes exact replay, and preserves text typed while sending. Before forwarding, the proxy injects validated quota (429) and epoch (409) failures; a later exchange does not resend either until manual retry is allowed. Reopening the same vault with a new host generation cancels a held request. A real application restart preserves the pause. The existing connection, initial-transfer and desktop/browser process-recovery cases remain separate regressions. Real-socket Rust tests cover cancellation before headers and during response-body reads. See [queue policy and verification](server-stage-5-1.md).
+
+## Two-desktop and browser acceptance
+
+The [stage 6.3 matrix](server-stage-6-3.md) runs two separate Tauri/WebView2 processes and real Chrome against one isolated server. Read-only profile SQLite verification uses Node 24, matching CI. Focused command: `npm run test:e2e -- --grep 'three-client acceptance'`. Each scenario writes an ignored `.build-cache/multi-client-*/acceptance.json` artifact containing synthetic data only.
