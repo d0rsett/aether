@@ -573,7 +573,7 @@ async fn a_real_stalled_reader_is_disconnected_and_releases_response_admission()
         listener,
         api.router.clone(),
     )));
-    let cookie = format!("Cookie: {SESSION_COOKIE}={}\r\n", &*grant.token);
+    let cookie = format!("Cookie: {SESSION_COOKIE}={}\r\n", grant.token.as_str());
     let peer=tokio::task::spawn_blocking(move || {
         let mut peer=TcpStream::connect_timeout(&address,Duration::from_secs(5)).expect("connect");
         peer.set_read_timeout(Some(Duration::from_secs(5))).expect("timeout");

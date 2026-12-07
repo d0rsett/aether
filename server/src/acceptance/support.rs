@@ -65,7 +65,7 @@ impl Fixture {
         })
     }
     pub fn headers(&self) -> String {
-        format!("Authorization: Bearer {}\r\n", &*self.token)
+        format!("Authorization: Bearer {}\r\n", self.token.as_str())
     }
     pub fn op(&self, n: u32, changes: Vec<Value>) -> String {
         json!({"protocolVersion":2,"message":{"type":"operation","vaultId":VAULT,"deviceId":self.device,"operationId":format!("op_{n:032x}"),"groupId":format!("grp_{n:032x}"),"epoch":EPOCH,"changes":changes}}).to_string()

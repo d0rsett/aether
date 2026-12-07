@@ -247,9 +247,11 @@ pub async fn sync_filesystem(
                     &mut db,
                     &binding,
                     expected,
-                    &issue.id,
+                    ApplyGroup {
+                        id: &issue.id,
+                        retry: retry.as_ref() == Some(&issue.id),
+                    },
                     &protected,
-                    retry.as_ref() == Some(&issue.id),
                     &mut changes,
                 )?;
                 let now = note::current(&app, &vault_id, expected, |vault| {
@@ -326,9 +328,11 @@ pub async fn sync_filesystem(
                             &mut db,
                             &binding,
                             expected,
-                            &id,
+                            ApplyGroup {
+                                id: &id,
+                                retry: false,
+                            },
                             &protected,
-                            false,
                             &mut changes,
                         )?;
                         return Ok(());
@@ -347,9 +351,11 @@ pub async fn sync_filesystem(
                         &mut db,
                         &binding,
                         expected,
-                        &id,
+                        ApplyGroup {
+                            id: &id,
+                            retry: false,
+                        },
                         &protected,
-                        false,
                         &mut changes,
                     )?;
                 }
@@ -383,16 +389,21 @@ pub async fn sync_filesystem(
     .await
 }
 
+struct ApplyGroup<'a> {
+    id: &'a str,
+    retry: bool,
+}
+
 fn apply(
     app: &AppState,
     db: &mut aether_sync::Store,
     binding: &aether_sync::Binding,
     generation: u64,
-    id: &str,
+    request: ApplyGroup<'_>,
     drafts: &BTreeMap<String, String>,
-    retry: bool,
     changes: &mut Vec<Change>,
 ) -> Result<()> {
+    let ApplyGroup { id, retry } = request;
     let outcome = note::current(app, &binding.local_path, generation, |vault| {
         let before = db.bases(binding).map_err(note::failure)?;
         if db
