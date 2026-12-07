@@ -36,6 +36,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Use a physical temporary directory on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          fixture_tmp=$(mktemp -d "$RUNNER_TEMP/aether-tests.XXXXXX")
+          physical_tmp=$(cd "$fixture_tmp" && pwd -P)
+          # macOS temp aliases contain symlinks rejected by server path checks.
+          echo "TMPDIR=$physical_tmp" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

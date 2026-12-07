@@ -72,7 +72,7 @@ impl Store {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        conflicts.sort_by(|a, b| file_revision(&b.server).cmp(&file_revision(&a.server)));
+        conflicts.sort_by_key(|conflict| std::cmp::Reverse(file_revision(&conflict.server)));
         Ok(conflicts)
     }
     pub fn note_versions(&self, binding: &Binding, id: &str) -> Result<NoteVersions> {
