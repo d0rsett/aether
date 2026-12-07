@@ -114,6 +114,7 @@ impl Store {
             let request = Envelope {
                 protocol_version: PROTOCOL_VERSION,
                 message: Message::Operation(Operation {
+                    directories: Vec::new(),
                     vault_id: binding.vault_id.clone(),
                     device_id: binding.device_id.clone(),
                     epoch: binding.epoch.clone(),

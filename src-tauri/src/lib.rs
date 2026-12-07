@@ -18,6 +18,7 @@ use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 mod external_media;
+mod folder_merge;
 mod sync_connection;
 
 #[derive(Clone)]
@@ -27,9 +28,11 @@ struct AppState {
     settings_path: PathBuf,
     app: tauri::AppHandle,
     rename_plan: Arc<Mutex<Option<(String, Plan)>>>,
+    merge_plan: Arc<Mutex<Option<(String, aether_core::namespace::MergePlan)>>>,
 }
 
 struct Session {
+    namespace_recovery: bool,
     requests: sync_connection::cancellation::Scope,
     vault: Vault,
     index: Option<Arc<Index>>,
@@ -62,11 +65,13 @@ async fn with_vault<T: Send + 'static>(
     work: impl FnOnce(&Vault) -> Result<T> + Send + 'static,
 ) -> Result<T> {
     blocking(move || {
-        let guard = state
+        let mut guard = state
             .vault
             .lock()
             .map_err(|_| Error::Io("Ошибка состояния хранилища.".into()))?;
-        let vault = &guard.as_ref().ok_or(Error::NoVault)?.vault;
+        let session = guard.as_mut().ok_or(Error::NoVault)?;
+        ensure_namespace_readable(&state, session)?;
+        let vault = &session.vault;
         if vault.info().id != id {
             return Err(Error::NoVault);
         }
@@ -78,10 +83,30 @@ async fn with_vault<T: Send + 'static>(
 async fn with_rename(
     state: AppState,
     id: String,
-    work: impl FnOnce(&Vault) -> Result<Applied> + Send + 'static,
+    work: impl FnOnce(&Vault) -> Result<Plan> + Send + 'static,
 ) -> Result<Applied> {
+    let app = state.clone();
     with_changes(state, id, move |vault| {
-        let result = work(vault)?;
+        let plan = work(vault)?;
+        let preview = plan.preview(&[], 0);
+        let plan = std::cell::RefCell::new(Some(plan));
+        let result = sync_connection::namespace::mutate(
+            &app,
+            vault,
+            || {
+                plan.borrow()
+                    .as_ref()
+                    .ok_or(Error::Conflict)?
+                    .exchange_group(vault)
+            },
+            Some((&preview.from, &preview.to)),
+            || {
+                plan.borrow_mut()
+                    .take()
+                    .ok_or(Error::Conflict)?
+                    .apply(vault)
+            },
+        )?;
         let changed = result.changed_paths.clone();
         Ok((result, changed))
     })
@@ -94,8 +119,10 @@ async fn with_changes<T: Send + 'static>(
     work: impl FnOnce(&Vault) -> Result<(T, Vec<String>)> + Send + 'static,
 ) -> Result<T> {
     blocking(move || {
-        let guard = state.vault.lock().map_err(|_| Error::NoVault)?;
-        let session = guard.as_ref().ok_or(Error::NoVault)?;
+        let _sync = state.sync_gate.lock().map_err(|_| Error::NoVault)?;
+        let mut guard = state.vault.lock().map_err(|_| Error::NoVault)?;
+        let session = guard.as_mut().ok_or(Error::NoVault)?;
+        ensure_namespace_readable(&state, session)?;
         if session.vault.info().id != id {
             return Err(Error::NoVault);
         }
@@ -124,8 +151,56 @@ async fn with_changes<T: Send + 'static>(
     .await
 }
 
+async fn with_file_edit<T: Send + 'static>(
+    state: AppState,
+    id: String,
+    path: String,
+    content: Option<Vec<u8>>,
+    directory: bool,
+    deleted: bool,
+    work: impl FnOnce(&Vault) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let app = state.clone();
+    with_changes(state, id, move |vault| {
+        let changed = if directory {
+            vault
+                .transfer_paths()
+                .paths
+                .into_iter()
+                .filter(|p| p.starts_with(&format!("{path}/")))
+                .collect()
+        } else {
+            vec![path.clone()]
+        };
+        let result = sync_connection::namespace::mutate(
+            &app,
+            vault,
+            || {
+                sync_connection::namespace::edit(
+                    vault,
+                    &path,
+                    content.as_deref(),
+                    directory,
+                    deleted,
+                )
+            },
+            None,
+            || work(vault),
+        )?;
+        Ok((result, changed))
+    })
+    .await
+}
+
 fn activate(state: &AppState, root: PathBuf) -> Result<VaultInfo> {
     let vault = Vault::open(&root)?;
+    let startup = state.vault.lock().map_err(|_| Error::NoVault)?.is_none();
+    let namespace_recovery = if startup {
+        sync_connection::namespace::recover_activation(state, &vault)
+    } else {
+        sync_connection::namespace::recovery_pending(state, &vault)
+    }
+    .unwrap_or(true);
     let info = vault.info();
     let parent = state
         .settings_path
@@ -181,6 +256,7 @@ fn activate(state: &AppState, root: PathBuf) -> Result<VaultInfo> {
     settings.remember(&info.path);
     settings.save(&state.settings_path)?;
     *guard = Some(Session {
+        namespace_recovery,
         requests: Default::default(),
         vault,
         index,
@@ -198,6 +274,19 @@ fn activate(state: &AppState, root: PathBuf) -> Result<VaultInfo> {
         }
     }
     Ok(info)
+}
+fn ensure_namespace_readable(state: &AppState, session: &mut Session) -> Result<()> {
+    if session.namespace_recovery {
+        session.namespace_recovery =
+            sync_connection::namespace::recovery_pending(state, &session.vault)?;
+        if session.namespace_recovery {
+            return Err(Error::Recovery(
+                "Завершите восстановление файловой группы командой обмена файлами и папками."
+                    .into(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 async fn with_index<T: Send + 'static>(
@@ -450,10 +539,18 @@ async fn create_canvas(
     path: String,
     content: String,
 ) -> Result<Note> {
-    with_vault(state.inner().clone(), vault_id, move |v| {
-        renaming::assert_writable(v, &path)?;
-        v.create_canvas(&path, &content)
-    })
+    with_file_edit(
+        state.inner().clone(),
+        vault_id,
+        path.clone(),
+        Some(content.as_bytes().to_vec()),
+        false,
+        false,
+        move |v| {
+            renaming::assert_writable(v, &path)?;
+            v.create_canvas(&path, &content)
+        },
+    )
     .await
 }
 
@@ -500,10 +597,18 @@ async fn create_note(
     path: String,
     content: String,
 ) -> Result<Note> {
-    with_vault(state.inner().clone(), vault_id, move |v| {
-        renaming::assert_writable(v, &path)?;
-        v.create_note(&path, &content)
-    })
+    with_file_edit(
+        state.inner().clone(),
+        vault_id,
+        path.clone(),
+        Some(content.as_bytes().to_vec()),
+        false,
+        false,
+        move |v| {
+            renaming::assert_writable(v, &path)?;
+            v.create_note(&path, &content)
+        },
+    )
     .await
 }
 
@@ -513,9 +618,15 @@ async fn create_directory(
     vault_id: String,
     path: String,
 ) -> Result<()> {
-    with_vault(state.inner().clone(), vault_id, move |v| {
-        v.create_directory(&path)
-    })
+    with_file_edit(
+        state.inner().clone(),
+        vault_id,
+        path.clone(),
+        None,
+        true,
+        false,
+        move |v| v.create_directory(&path),
+    )
     .await
 }
 
@@ -548,10 +659,11 @@ async fn rename_empty_directory(
     path: String,
     name: String,
 ) -> Result<String> {
-    with_vault(state.inner().clone(), vault_id, move |vault| {
-        vault.rename_empty_directory(&path, &name)
+    with_rename(state.inner().clone(), vault_id, move |vault| {
+        Plan::prepare_directory(vault, &path, &name)
     })
     .await
+    .map(|result| result.note.path)
 }
 
 #[tauri::command]
@@ -562,7 +674,7 @@ async fn rename_directory(
     name: String,
 ) -> Result<Applied> {
     with_rename(state.inner().clone(), vault_id, move |vault| {
-        Plan::prepare_directory(vault, &path, &name)?.apply(vault)
+        Plan::prepare_directory(vault, &path, &name)
     })
     .await
 }
@@ -573,11 +685,18 @@ async fn trash_directory(
     vault_id: String,
     path: String,
 ) -> Result<renaming::FolderTrash> {
-    with_changes(state.inner().clone(), vault_id, move |vault| {
-        let result = renaming::trash_directory(vault, &path)?;
-        let paths = result.changed_paths.clone();
-        Ok((result, paths))
-    })
+    with_file_edit(
+        state.inner().clone(),
+        vault_id,
+        path.clone(),
+        None,
+        true,
+        true,
+        move |vault| {
+            let result = renaming::trash_directory(vault, &path)?;
+            Ok(result)
+        },
+    )
     .await
 }
 
@@ -615,7 +734,7 @@ async fn apply_rename(
             return Err(Error::Conflict);
         }
         let (_, plan) = guard.take().ok_or(Error::Conflict)?;
-        plan.apply(v)
+        Ok(plan)
     })
     .await
 }
@@ -637,8 +756,24 @@ async fn undo_rename(
     id: String,
     recover: bool,
 ) -> Result<Applied> {
-    with_rename(state.inner().clone(), vault_id, move |v| {
-        renaming::undo(v, &id, recover)
+    let app = state.inner().clone();
+    with_changes(state.inner().clone(), vault_id, move |v| {
+        let result = if recover {
+            let result = renaming::undo(v, &id, true)?;
+            sync_connection::namespace::recover(&app, v)?;
+            result
+        } else {
+            let rename = renaming::state(v, &[])?.ok_or(Error::Conflict)?;
+            sync_connection::namespace::mutate(
+                &app,
+                v,
+                || renaming::undo_exchange_group(v, &id),
+                Some((&rename.to, &rename.from)),
+                || renaming::undo(v, &id, false),
+            )?
+        };
+        let changed = result.changed_paths.clone();
+        Ok((result, changed))
     })
     .await
 }
@@ -676,10 +811,18 @@ async fn trash_asset(
     path: String,
     revision: String,
 ) -> Result<String> {
-    with_vault(state.inner().clone(), vault_id, move |v| {
-        renaming::assert_writable(v, &path)?;
-        v.trash_asset(&path, &revision)
-    })
+    with_file_edit(
+        state.inner().clone(),
+        vault_id,
+        path.clone(),
+        None,
+        false,
+        true,
+        move |v| {
+            renaming::assert_writable(v, &path)?;
+            v.trash_asset(&path, &revision)
+        },
+    )
     .await
 }
 
@@ -690,10 +833,18 @@ async fn trash_canvas(
     path: String,
     revision: String,
 ) -> Result<String> {
-    with_vault(state.inner().clone(), vault_id, move |v| {
-        renaming::assert_writable(v, &path)?;
-        v.trash_canvas(&path, &revision)
-    })
+    with_file_edit(
+        state.inner().clone(),
+        vault_id,
+        path.clone(),
+        None,
+        false,
+        true,
+        move |v| {
+            renaming::assert_writable(v, &path)?;
+            v.trash_canvas(&path, &revision)
+        },
+    )
     .await
 }
 
@@ -704,10 +855,18 @@ async fn trash_note(
     path: String,
     revision: String,
 ) -> Result<String> {
-    with_vault(state.inner().clone(), vault_id, move |v| {
-        renaming::assert_writable(v, &path)?;
-        v.trash_note(&path, &revision)
-    })
+    with_file_edit(
+        state.inner().clone(),
+        vault_id,
+        path.clone(),
+        None,
+        false,
+        true,
+        move |v| {
+            renaming::assert_writable(v, &path)?;
+            v.trash_note(&path, &revision)
+        },
+    )
     .await
 }
 
@@ -1150,12 +1309,16 @@ pub fn run() {
                 settings_path,
                 app: app.handle().clone(),
                 rename_plan: Arc::new(Mutex::new(None)),
+                merge_plan: Arc::new(Mutex::new(None)),
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             sync_connection::sync_status,
             sync_connection::reconcile::sync_reconcile,
+            sync_connection::namespace::sync_filesystem,
+            folder_merge::preview_folder_merge,
+            folder_merge::apply_folder_merge,
             sync_connection::sync_vaults,
             sync_connection::sync_connect,
             sync_connection::sync_disconnect,

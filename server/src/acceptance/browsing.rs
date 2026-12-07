@@ -127,7 +127,7 @@ fn catalog_pages_reject_changed_snapshots_instead_of_silently_omitting_notes() -
     let fixture = Fixture::new()?;
     let mut worker = Worker::start(&fixture, None)?;
     seed(&worker, &fixture)?;
-    let additions = (4..=131)
+    let additions = (4..=130)
         .map(|id| create(id, &format!("Notes/{id}.md"), b"note"))
         .collect();
     assert_eq!(
@@ -142,7 +142,7 @@ fn catalog_pages_reject_changed_snapshots_instead_of_silently_omitting_notes() -
     assert_eq!(second.status, 200);
     let second = second.json()?;
     assert_eq!(second["hasMore"], false);
-    assert_eq!(second["files"].as_array().ok_or("files missing")?.len(), 3);
+    assert_eq!(second["files"].as_array().ok_or("files missing")?.len(), 2);
     assert_eq!(second["files"][0]["fileId"], file(129));
     assert_eq!(
         worker

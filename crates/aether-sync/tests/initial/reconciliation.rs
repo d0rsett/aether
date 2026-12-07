@@ -166,6 +166,7 @@ fn expired_cursor_retires_prepared_bytes_before_unsupported_rename_or_delete() {
             .apply(
                 &remote.actor,
                 Operation {
+                    directories: Vec::new(),
                     vault_id: remote.binding.vault_id.clone(),
                     device_id: remote.binding.device_id.clone(),
                     epoch: remote.binding.epoch.clone(),
@@ -421,6 +422,7 @@ pub(super) fn remote_edit(remote: &Local, store: &Store, path: &str, bytes: &[u8
         .apply(
             &remote.actor,
             Operation {
+                directories: Vec::new(),
                 vault_id: remote.binding.vault_id.clone(),
                 device_id: remote.binding.device_id.clone(),
                 epoch: remote.binding.epoch.clone(),

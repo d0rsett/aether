@@ -8,7 +8,7 @@ use aether_sync::{initial::Remote, notes::NoteConflict, Binding, Store};
 use serde::Serialize;
 use tauri::State;
 
-pub(super) fn failure(error: aether_sync::Error) -> Error {
+pub(crate) fn failure(error: aether_sync::Error) -> Error {
     match error {
         aether_sync::Error::Core(error)=>error,
         aether_sync::Error::Remote(message)=>Error::Io(message),
@@ -244,7 +244,8 @@ pub async fn sync_note(
                 .is_empty()
             {
                 current(&app, &vault_id, expected, |vault| {
-                    db.prepare_attachment_exchange(vault, &binding, &path).map_err(failure)
+                    db.prepare_attachment_exchange(vault, &binding, &path)
+                        .map_err(failure)
                 })?;
                 send(&mut db, &binding, &path, &remote)?
             } else {

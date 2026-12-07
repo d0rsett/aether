@@ -17,7 +17,7 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version > 12 {
+        if version > 13 {
             return Err(Error::Schema);
         }
         if version == 0 {
@@ -67,6 +67,10 @@ impl Store {
         if version < 12 {
             tx.execute_batch(include_str!("attachments.sql"))?;
             tx.pragma_update(None, "user_version", 12)?;
+        }
+        if version < 13 {
+            tx.execute_batch(include_str!("namespace.sql"))?;
+            tx.pragma_update(None, "user_version", 13)?;
         }
         tx.commit()?;
         Ok(Self { db })

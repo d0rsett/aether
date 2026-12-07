@@ -21,8 +21,8 @@ fn malformed_paths_bodies_foreign_vaults_and_revoked_devices_cannot_change_notes
     }
     for body in [
         b"{\xff".as_slice(),
-        b"{\"protocolVersion\":1,\"unexpected\":true}",
-        b"{\"protocolVersion\":1,\"message\":null}",
+        b"{\"protocolVersion\":2,\"unexpected\":true}",
+        b"{\"protocolVersion\":2,\"message\":null}",
     ] {
         assert_eq!(
             request(

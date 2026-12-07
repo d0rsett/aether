@@ -110,7 +110,7 @@ export function registerReconcileCase<T extends { page: Page }>(
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({
-          protocolVersion: 1,
+          protocolVersion: 2,
           message: {
             type: "operation",
             vaultId,

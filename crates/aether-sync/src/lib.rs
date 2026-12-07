@@ -4,6 +4,7 @@ pub mod attachments;
 mod checkpoint;
 mod connection;
 pub mod initial;
+pub mod namespace;
 pub mod notes;
 mod outgoing;
 pub mod queue;

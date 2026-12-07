@@ -4,6 +4,7 @@ pub(crate) mod conflicts;
 mod credentials;
 mod http;
 pub(crate) mod initial;
+pub(crate) mod namespace;
 pub(crate) mod note;
 pub(crate) mod queue;
 pub(crate) mod reconcile;
@@ -24,7 +25,7 @@ fn exchange(error: aether_sync::Error) -> Error {
         _ => "Не удалось сохранить данные подключения. Проверьте доступ к папке данных приложения.",
     }.into())
 }
-fn store(state: &AppState) -> Result<Store> {
+pub(crate) fn store(state: &AppState) -> Result<Store> {
     let parent = state.settings_path.parent().ok_or(Error::NoVault)?;
     Store::open(&parent.join("sync/exchange.sqlite3")).map_err(exchange)
 }
@@ -150,9 +151,7 @@ pub async fn sync_status(state: State<'_, AppState>, vault_id: String) -> Result
             scan: session
                 .scan
                 .as_ref()
-                .filter(|scan| {
-                    scan.binding.as_ref() == binding.as_ref()
-                })
+                .filter(|scan| scan.binding.as_ref() == binding.as_ref())
                 .cloned(),
             scan_error: session.scan_error,
             queue,

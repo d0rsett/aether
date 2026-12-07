@@ -4,6 +4,10 @@ use crate::*;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Snapshot {
+    #[serde(default = "legacy_version")]
+    pub protocol_version: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub directory_count: u32,
     pub id: SnapshotId,
     pub vault_id: VaultId,
     pub cursor: Cursor,
@@ -11,9 +15,17 @@ pub struct Snapshot {
     pub file_count: u32,
     pub byte_length: u64,
 }
+fn legacy_version() -> u32 {
+    1
+}
+fn is_zero(v: &u32) -> bool {
+    *v == 0
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SnapshotPage {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub directories: Vec<DirectoryState>,
     pub snapshot: Snapshot,
     pub offset: u32,
     pub files: Vec<FileState>,
@@ -22,22 +34,29 @@ pub struct SnapshotPage {
 impl SnapshotPage {
     pub fn validate(&self) -> Result<(), DecodeError> {
         require(
-            self.files.len() <= 128
+            self.files.len() + self.directories.len() <= 128
+                && self.snapshot.directory_count <= 16384
                 && self.snapshot.file_count <= 16384
                 && self.snapshot.byte_length <= 512 * 1024 * 1024
                 && self.snapshot.expires_at > 0,
             "Invalid snapshot bounds",
         )?;
-        let next = u64::from(self.offset) + self.files.len() as u64;
+        validate_directories(&self.directories)?;
+        let next = u64::from(self.offset) + self.files.len() as u64 + self.directories.len() as u64;
+        let count = u64::from(self.snapshot.file_count) + u64::from(self.snapshot.directory_count);
         require(
-            next <= u64::from(self.snapshot.file_count)
-                && self.has_more == (next < u64::from(self.snapshot.file_count))
-                && (!self.has_more || !self.files.is_empty()),
+            next <= count
+                && self.has_more == (next < count)
+                && !(self.has_more && self.files.is_empty() && self.directories.is_empty()),
             "Invalid snapshot continuation",
         )?;
         let mut ids = std::collections::BTreeSet::new();
         let mut paths = std::collections::BTreeSet::new();
         for file in &self.files {
+            if let FileState::Deleted { file_id, .. } = file {
+                require(ids.insert(file_id), "Duplicate file ID")?;
+                continue;
+            }
             let FileState::Live {
                 file_id,
                 path,

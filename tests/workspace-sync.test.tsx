@@ -22,6 +22,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 beforeEach(() => {
+  vi.spyOn(syncApi, "filesystem").mockResolvedValue({
+    changes: [],
+    issues: [],
+    complete: true,
+  });
   vi.spyOn(api, "read").mockImplementation(async (_vaultId, path) =>
     path === "B.md"
       ? { path, content: "Server B", revision: "b2" }
@@ -32,6 +37,92 @@ beforeEach(() => {
     complete: true,
     warning: null,
   });
+});
+
+it("keeps typing while a filesystem rename is in flight and relocates the live buffer", async () => {
+  const s = setup();
+  let release: (
+    value: Awaited<ReturnType<typeof syncApi.filesystem>>,
+  ) => void = () => {};
+  vi.mocked(syncApi.filesystem).mockReturnValue(
+    new Promise((done) => {
+      release = done;
+    }),
+  );
+  let running: Promise<boolean> | undefined;
+  act(() => {
+    running = s.hook.result.current.synchronizeFiles();
+  });
+  s.dispatch({ type: "edit", path: "A.md", content: "Later local draft" });
+  await act(async () => {
+    release({
+      changes: [{ from: "A.md", to: "Final.md" }],
+      issues: [],
+      complete: true,
+    });
+    await running;
+  });
+  expect(s.state.workspace.tabs[0].path).toBe("Final.md");
+  expect(s.state.workspace.tabs[0].content).toBe("Later local draft");
+  expect(s.state.workspace.tabs[0].revision).toBe("r1");
+});
+
+it("allows folder-only exchange without an open note and surfaces a whole-group conflict", async () => {
+  const s = setup();
+  s.dispatch({ type: "close", path: "A.md" });
+  vi.mocked(syncApi.filesystem).mockResolvedValue({
+    changes: [],
+    issues: [
+      {
+        id: "group",
+        direction: "incoming",
+        paths: ["Folder/A.md", "Ref.md"],
+        phase: "conflict",
+      },
+    ],
+    complete: false,
+  });
+  await act(async () => {
+    await s.hook.result.current.synchronizeFiles();
+  });
+  expect(syncApi.filesystem).toHaveBeenCalledWith({
+    vaultId: "vault",
+    drafts: [],
+  });
+  expect(s.hook.result.current.fileIssues?.[0].paths).toEqual([
+    "Folder/A.md",
+    "Ref.md",
+  ]);
+});
+
+it("keeps a late draft open when an incoming group deletes the saved original", async () => {
+  const s = setup();
+  let release: (
+    value: Awaited<ReturnType<typeof syncApi.filesystem>>,
+  ) => void = () => {};
+  vi.mocked(syncApi.filesystem).mockReturnValue(
+    new Promise((done) => {
+      release = done;
+    }),
+  );
+  let running: Promise<boolean> | undefined;
+  act(() => {
+    running = s.hook.result.current.synchronizeFiles();
+  });
+  s.dispatch({
+    type: "edit",
+    path: "A.md",
+    content: "Retained after deletion",
+  });
+  await act(async () => {
+    release({
+      changes: [{ from: "A.md", to: null }],
+      issues: [],
+      complete: true,
+    });
+    await running;
+  });
+  expect(s.state.workspace.tabs[0].content).toBe("Retained after deletion");
 });
 
 it("updates another open note even if the initiating tab closes during full reconciliation", async () => {

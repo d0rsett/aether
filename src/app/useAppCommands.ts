@@ -78,6 +78,20 @@ export function useAppCommands({
         capabilities.nativeWindow && !!app.active && !app.busy && !app.syncBusy,
     },
     {
+      title: t("Обменять файлы и папки с сервером"),
+      shortcut: "",
+      action: () => void app.synchronizeFiles(),
+      enabled:
+        capabilities.nativeWindow && !!app.vault && !app.busy && !app.syncBusy,
+    },
+    {
+      title: t("Предпросмотр объединения папок"),
+      shortcut: "",
+      action: () => void app.previewFolderMerge(),
+      enabled:
+        capabilities.nativeWindow && !!app.vault && !app.busy && !app.syncBusy,
+    },
+    {
       title: t("Разделить рабочую область"),
       shortcut: "",
       enabled:

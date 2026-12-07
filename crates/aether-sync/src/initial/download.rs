@@ -121,6 +121,7 @@ impl Store {
             )?;
             let receiving = (|| {
                 let mut offset = 0;
+                let mut directories = BTreeMap::new();
                 let mut ids = BTreeSet::new();
                 let mut paths = BTreeSet::new();
                 let mut total = 0u64;
@@ -130,7 +131,24 @@ impl Store {
                     if page.snapshot != snapshot || page.offset != offset {
                         return Err(Error::Invalid);
                     }
+                    for directory in page.directories {
+                        if directories
+                            .insert(directory.path.as_str().to_owned(), directory)
+                            .is_some()
+                        {
+                            return Err(Error::Invalid);
+                        }
+                        offset += 1;
+                    }
                     for state in page.files {
+                        if let FileState::Deleted { file_id, .. } = &state {
+                            if !ids.insert(file_id.clone()) {
+                                return Err(Error::Invalid);
+                            }
+                            self.db.execute("INSERT INTO initial_files VALUES(?1,?2,?3,?4,NULL) ON CONFLICT(transfer_id,file_id) DO UPDATE SET state_json=excluded.state_json,bytes=NULL",params![id,offset,file_id.as_str(),json(&state)?])?;
+                            offset += 1;
+                            continue;
+                        }
                         let (path, _, length) = fields(&state)?;
                         if !ids.insert(state.file_id().clone()) || !paths.insert(path.clone()) {
                             return Err(Error::Invalid);
@@ -153,10 +171,24 @@ impl Store {
                         break;
                     }
                 }
-                if offset != snapshot.file_count || total != snapshot.byte_length {
+                if offset != snapshot.file_count + snapshot.directory_count
+                    || directories.len() != snapshot.directory_count as usize
+                    || total != snapshot.byte_length
+                {
                     return Err(Error::Invalid);
                 }
                 let tx = self.db.transaction()?;
+                tx.execute(
+                    "UPDATE initial_transfers SET namespace_version=?2 WHERE id=?1",
+                    params![id, snapshot.protocol_version],
+                )?;
+                tx.execute("DELETE FROM initial_directories WHERE transfer_id=?1", [id])?;
+                for directory in directories.values() {
+                    tx.execute(
+                        "INSERT INTO initial_directories VALUES(?1,?2,?3)",
+                        params![id, directory.path.as_str(), json(directory)?],
+                    )?;
+                }
                 tx.execute("UPDATE initial_transfers SET cached=1,release_pending=1,cursor_json=?2 WHERE id=?1",params![id,json(&snapshot.cursor)?])?;
                 tx.commit()?;
                 Ok(())
@@ -239,6 +271,9 @@ impl Store {
                     pending.push((state, bytes));
                 }
                 let tx = self.db.transaction()?;
+                for directory in &group.directories {
+                    tx.execute("INSERT INTO initial_directories VALUES(?1,?2,?3) ON CONFLICT(transfer_id,path) DO UPDATE SET json=excluded.json",params![id,directory.path.as_str(),json(directory)?])?;
+                }
                 for (state, bytes) in pending {
                     let position:i64=tx.query_row("SELECT coalesce(max(position)+1,0) FROM initial_files WHERE transfer_id=?1",[id],|r|r.get(0))?;
                     tx.execute("INSERT INTO initial_files VALUES(?1,?2,?3,?4,?5) ON CONFLICT(transfer_id,file_id) DO UPDATE SET state_json=excluded.state_json,bytes=excluded.bytes",params![id,position,state.file_id().as_str(),json(&state)?,bytes])?;
@@ -291,6 +326,26 @@ impl Store {
                 verified(&state, &bytes)?;
             }
         }
+        let expected_directories = self
+            .initial_directory_states(id)?
+            .into_iter()
+            .filter(|s| !s.deleted)
+            .map(|s| s.path.as_str().to_owned())
+            .collect::<BTreeSet<_>>();
+        let actual_directories = vault
+            .transfer_inventory()?
+            .into_iter()
+            .filter(|(_, s)| *s == Stamp::Directory)
+            .map(|(p, _)| p)
+            .collect::<BTreeSet<_>>();
+        let namespace_version: u32 = self.db.query_row(
+            "SELECT namespace_version FROM initial_transfers WHERE id=?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        if namespace_version == PROTOCOL_VERSION && expected_directories != actual_directories {
+            return Err(Error::Binding);
+        }
         Ok(Some(vault))
     }
     pub fn stage_initial(
@@ -322,6 +377,15 @@ impl Store {
             .filter_map(|s| fields(s).ok().map(|(p, _, _)| p.as_str().to_owned()))
             .collect::<Vec<_>>();
         let mut import = aether_core::initial_import::Import::begin(parent, name, &paths)?;
+        let mut directories = self
+            .initial_directory_states(id)?
+            .into_iter()
+            .filter(|s| !s.deleted)
+            .collect::<Vec<_>>();
+        directories.sort_by_key(|s| s.path.as_str().len());
+        for directory in directories {
+            import.directory(directory.path.as_str())?;
+        }
         for state in states {
             if let FileState::Live {
                 ref path,
@@ -379,6 +443,7 @@ impl Store {
         }
         let cursor = self.initial_cursor(id)?.ok_or(Error::Invalid)?;
         let states = self.initial_states(id)?;
+        let directories = self.initial_directory_states(id)?;
         let tx = self.db.transaction()?;
         let allowed:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM initial_transfers WHERE id=?1 AND binding_id=?2 AND direction='download' AND cached=1 AND output_path=?3 AND output_identity=?4)",params![id,source.id,binding.local_path,binding.folder_identity],|r|r.get(0))?;
         if !allowed {
@@ -386,6 +451,11 @@ impl Store {
         }
         crate::store::insert_binding(&tx, vault, binding)?;
         crate::records::acknowledge(&tx, binding, &states, &cursor)?;
+        crate::namespace::acknowledge_directories(&tx, binding, &directories)?;
+        tx.execute(
+            "INSERT INTO namespace_cursors SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM initial_transfers WHERE id=?4 AND namespace_version=2)",
+            params![binding.id, cursor.epoch.as_str(), cursor.sequence.as_str(),id],
+        )?;
         tx.execute(
             "UPDATE initial_transfers SET output_binding=?2,complete=1 WHERE id=?1",
             params![id, binding.id],

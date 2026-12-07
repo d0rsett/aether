@@ -184,7 +184,7 @@ it("keeps grouped attachment and note requests identical and validates every ret
       },
     },
   };
-  fetcher.mockResolvedValueOnce(json({ protocolVersion: 1, message }));
+  fetcher.mockResolvedValueOnce(json({ protocolVersion: 2, message }));
   expect(await client.writeFiles(prepared)).toHaveLength(2);
   expect(fetcher.mock.calls[1][1]?.body).toBe(fetcher.mock.calls[2][1]?.body);
   if (message.outcome.status !== "committed") throw Error("fixture receipt");
@@ -197,7 +197,7 @@ it("keeps grouped attachment and note requests identical and validates every ret
     byteLength: upload.byteLength,
   };
   fetcher.mockResolvedValueOnce(
-    json({ protocolVersion: 1, message: corrupted }),
+    json({ protocolVersion: 2, message: corrupted }),
   );
   await expect(client.writeFiles(prepared)).rejects.toMatchObject({
     code: "invalid_response",
@@ -348,7 +348,7 @@ it("imports only confirmed attachments and replays an unknown publication withou
         },
       },
     };
-    return json({ protocolVersion: 1, message });
+    return json({ protocolVersion: 2, message });
   });
   const client = new BrowserClient(origin, fetcher, () => csrf);
   await client.login("fixture", "password");
@@ -512,7 +512,7 @@ it("retries the same prepared operation after a lost response and checks committ
       },
     },
   };
-  fetcher.mockResolvedValueOnce(json({ protocolVersion: 1, message: result }));
+  fetcher.mockResolvedValueOnce(json({ protocolVersion: 2, message: result }));
   expect((await client.write(prepared)).revision).toBe("2");
   expect(fetcher.mock.calls[1][1]?.body).toBe(fetcher.mock.calls[2][1]?.body);
   fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
@@ -608,16 +608,16 @@ it("validates journal identity, cursor and fence while sending cookie CSRF", asy
   const fetcher = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(signedIn())
-    .mockResolvedValueOnce(json({ protocolVersion: 1, message: page }))
+    .mockResolvedValueOnce(json({ protocolVersion: 2, message: page }))
     .mockResolvedValueOnce(
       json({
-        protocolVersion: 1,
+        protocolVersion: 2,
         message: { ...page, vaultId: "vlt_00000000000000000000000000000002" },
       }),
     )
     .mockResolvedValueOnce(
       json({
-        protocolVersion: 1,
+        protocolVersion: 2,
         message: {
           ...page,
           after: { ...after, sequence: "0" },

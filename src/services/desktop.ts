@@ -20,6 +20,14 @@ import type {
 } from "./contracts";
 import type { KnowledgeEvent, WindowHost, SyncApi } from "./contracts";
 export const desktopSync: SyncApi = {
+  previewFolderMerge: (input) => invoke("preview_folder_merge", { ...input }),
+  applyFolderMerge: (input) => invoke("apply_folder_merge", { ...input }),
+  filesystem: (input) =>
+    invoke("sync_filesystem", {
+      ...input,
+      retry: input.retry ?? null,
+      cancel: input.cancel ?? null,
+    }),
   conflicts: (vaultId, history = false) =>
     invoke("sync_conflicts", { vaultId, history }),
   mergeDraft: (input) => invoke("sync_merge_draft", { ...input }),

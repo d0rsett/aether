@@ -1,5 +1,6 @@
 //! Serialized storage use cases shared by the authenticated HTTP boundary.
 mod browsing;
+mod directories;
 mod initial;
 mod planning;
 mod queries;
@@ -45,6 +46,8 @@ struct Plan {
     result: OperationResult,
     changes: Vec<PlannedChange>,
     directories: Vec<String>,
+    #[serde(default)]
+    removed_directories: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +56,7 @@ pub(crate) enum Boundary {
     Staged,
     History,
     Removed(usize),
+    DirectoryRemoved,
     Published(usize),
     Applied,
     Committed,

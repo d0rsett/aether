@@ -7,6 +7,7 @@ fn apply(remote: &Local, changes: Vec<Change>) {
         .apply(
             &remote.actor,
             Operation {
+                directories: Vec::new(),
                 vault_id: remote.binding.vault_id.clone(),
                 device_id: remote.binding.device_id.clone(),
                 epoch: remote.binding.epoch.clone(),
@@ -149,6 +150,7 @@ fn expired_cursor_snapshot_publishes_new_attachments_before_referencing_notes() 
         .apply(
             &remote.actor,
             Operation {
+                directories: Vec::new(),
                 vault_id: remote.binding.vault_id.clone(),
                 device_id: remote.binding.device_id.clone(),
                 epoch: remote.binding.epoch.clone(),

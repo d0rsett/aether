@@ -94,8 +94,14 @@ pub fn portable_path(value: &str) -> bool {
                 .iter()
                 .any(|name| part.eq_ignore_ascii_case(name))
             && !matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-            && !(upper.len() == 4
-                && (upper.starts_with("COM") || upper.starts_with("LPT"))
-                && matches!(upper.as_bytes()[3], b'1'..=b'9'))
+            && !upper
+                .strip_prefix("COM")
+                .or_else(|| upper.strip_prefix("LPT"))
+                .is_some_and(|suffix| {
+                    matches!(
+                        suffix,
+                        "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                    )
+                })
     })
 }

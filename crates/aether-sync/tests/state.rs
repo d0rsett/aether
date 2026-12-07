@@ -7,7 +7,7 @@ fn binding(vault: &Vault) -> Binding {
     serde_json::from_value(json!({"id":"a".repeat(32),"localPath":vault.info().id,"folderIdentity":vault.directory_identity().unwrap(),"server":"https://synthetic.example.test","ownerId":format!("own_{}","1".repeat(32)),"deviceId":format!("dev_{}","2".repeat(32)),"vaultId":format!("vlt_{}","3".repeat(32)),"epoch":format!("epc_{}","4".repeat(32)),"name":"Synthetic","connected":true})).unwrap()
 }
 fn body(binding: &Binding, n: u8) -> String {
-    json!({"protocolVersion":1,"message":{"type":"operation","vaultId":binding.vault_id,"deviceId":binding.device_id,"epoch":binding.epoch,"operationId":format!("op_{n:032x}"),"groupId":format!("grp_{n:032x}"),"changes":[{"kind":"create","fileId":format!("fil_{n:032x}"),"path":format!("Note{n}.md"),"content":{"kind":"inline","base64":"","sha256":aether_core::files::revision(b""),"byteLength":0}}]}}).to_string()
+    json!({"protocolVersion":2,"message":{"type":"operation","vaultId":binding.vault_id,"deviceId":binding.device_id,"epoch":binding.epoch,"operationId":format!("op_{n:032x}"),"groupId":format!("grp_{n:032x}"),"changes":[{"kind":"create","fileId":format!("fil_{n:032x}"),"path":format!("Note{n}.md"),"content":{"kind":"inline","base64":"","sha256":aether_core::files::revision(b""),"byteLength":0}}]}}).to_string()
 }
 fn result(body: &str) -> OperationResult {
     let Message::Operation(op) = decode_json(body).unwrap().message else {
@@ -237,6 +237,6 @@ fn version_one_migration_preserves_binding_and_exact_pending_request() {
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap(),
-        12
+        13
     );
 }

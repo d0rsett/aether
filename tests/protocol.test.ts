@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import fixtures from "../fixtures/protocol/v1.json";
+import fixtures from "../fixtures/protocol/v2.json";
 import {
   decodeProtocol,
   encodeProtocol,
@@ -58,7 +58,7 @@ describe("shared Rust/TypeScript protocol fixtures", () => {
   }
   it("aligns integral numeric spellings with Rust without numeric revision coercion", () => {
     const parsed = decodeProtocol(
-      '{"protocolVersion":1e0,"message":{"type":"error","error":{"code":"rate_limited","retryAfterMs":1.0}}}',
+      '{"protocolVersion":2e0,"message":{"type":"error","error":{"code":"rate_limited","retryAfterMs":1.0}}}',
     );
     expect(parsed.message).toEqual({
       type: "error",

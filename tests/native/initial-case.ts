@@ -99,7 +99,7 @@ export function registerInitialCase<T extends { page: Page }>(
               Authorization: req.headers.authorization ?? "",
             },
             body: JSON.stringify({
-              protocolVersion: 1,
+              protocolVersion: 2,
               message: {
                 type: "operation",
                 vaultId: manifest.snapshot.vaultId,

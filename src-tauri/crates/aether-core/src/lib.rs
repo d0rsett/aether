@@ -8,6 +8,7 @@ pub mod initial_import;
 pub mod inventory;
 pub mod links;
 pub mod markdown;
+pub mod namespace;
 pub mod navigation;
 pub mod obsidian;
 pub mod renaming;

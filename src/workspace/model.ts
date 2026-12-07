@@ -8,6 +8,8 @@ import {
 import type { Note } from "../services/api";
 
 export interface Tab extends Note {
+  /** Volatile identity distinguishes a reopened path during an async move. */
+  instance?: number;
   kind?: "image";
   savedContent: string;
 }
@@ -30,11 +32,21 @@ export type Action =
   | { type: "saved"; path: string; content: string; revision: string }
   | { type: "replace"; path: string; note: Note }
   | { type: "reconcileRename"; path: string; note: Note }
+  | {
+      type: "reconcileFiles";
+      changes: {
+        path: string;
+        instance?: number;
+        destination: string | null;
+        note?: Note;
+      }[];
+    }
   | { type: "closeIfClean"; path: string }
   | { type: "close"; path: string }
   | { type: "reset" };
 
 export const initialWorkspace: Workspace = { tabs: [], active: null };
+let nextTabInstance = 1;
 export const dirty = (tab: Tab): boolean =>
   tab.kind !== "image" && tab.content !== tab.savedContent;
 export const titleOf = (path: string): string =>
@@ -83,7 +95,11 @@ function reduceWorkspace(
       return {
         tabs: state.tabs.map((tab) =>
           tab === previous
-            ? { ...action.note, savedContent: action.note.content }
+            ? {
+                ...action.note,
+                instance: nextTabInstance++,
+                savedContent: action.note.content,
+              }
             : tab,
         ),
         active: action.note.path,
@@ -106,6 +122,7 @@ function reduceWorkspace(
           : [
               ...state.tabs,
               {
+                instance: nextTabInstance++,
                 path: action.path,
                 kind: "image",
                 content: "",
@@ -131,7 +148,11 @@ function reduceWorkspace(
           ? state.tabs
           : [
               ...state.tabs,
-              { ...action.note, savedContent: action.note.content },
+              {
+                ...action.note,
+                instance: nextTabInstance++,
+                savedContent: action.note.content,
+              },
             ],
         active: action.background ? state.active : action.note.path,
       };
@@ -164,10 +185,49 @@ function reduceWorkspace(
           t.path === action.path
             ? action.type === "reconcileRename" && dirty(t)
               ? { ...t, path: action.note.path }
-              : { ...action.note, savedContent: action.note.content }
+              : {
+                  ...action.note,
+                  instance: t.instance,
+                  savedContent: action.note.content,
+                }
             : t,
         ),
       };
+    case "reconcileFiles": {
+      const bySource = new Map(
+        action.changes.map((change) => [change.path, change]),
+      );
+      const tabs = state.tabs.flatMap((tab) => {
+        const change = bySource.get(tab.path);
+        if (!change || change.instance !== tab.instance) return [tab];
+        if (change.destination === null) return dirty(tab) ? [tab] : [];
+        if (tab.kind === "image" || dirty(tab))
+          return [{ ...tab, path: change.destination }];
+        return change.note
+          ? [
+              {
+                ...change.note,
+                instance: tab.instance,
+                savedContent: change.note.content,
+              },
+            ]
+          : [tab];
+      });
+      const current = state.tabs.find((tab) => tab.path === state.active);
+      const activeChange = current ? bySource.get(current.path) : undefined;
+      const remapped =
+        current && activeChange && activeChange.instance === current.instance
+          ? (activeChange.destination ?? (dirty(current) ? current.path : null))
+          : state.active;
+      return {
+        ...state,
+        tabs,
+        active:
+          remapped && tabs.some((tab) => tab.path === remapped)
+            ? remapped
+            : (tabs[0]?.path ?? null),
+      };
+    }
     case "closeIfClean":
       if (state.tabs.some((tab) => tab.path === action.path && dirty(tab)))
         return state;

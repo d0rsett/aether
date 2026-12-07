@@ -300,15 +300,17 @@ See [stage 6.3 acceptance matrix and evidence boundaries](server-stage-6-3.md).
 
 ### 7.2. Filesystem operations
 
-- [ ] Synchronize folder creation/deletion, empty folders, and file tombstones; define directory identity.
-- [ ] Keep file IDs for confirmed renames; ambiguous external renames require explicit handling rather than arbitrary identity assignment.
-- [ ] Group rename and link updates with base-revision checks for every affected file.
-- [ ] Publish whole groups on the server; stage/validate incoming groups and recover interrupted client application.
-- [ ] A local edit in one member blocks silent partial application; persist a group conflict with completion/retry actions.
-- [ ] Handle case collisions, case-only renames, Unicode, Windows reserved names, trailing dots/spaces, and path-length limits.
-- [ ] Test folder renames with assets, empty folders, open notes, wiki/Markdown links, aliases, headings, and block references.
-- [ ] Align deletion with recoverable local trash and server history; tombstone collection accounts for old devices and full reconciliation.
-- [ ] Add explicit populated-folder merge previews: new, equal, differing, incompatible, and potentially deleted files; apply only after selection.
+- [x] Synchronize folder creation/deletion, empty folders, and file tombstones; define directory identity.
+- [x] Keep file IDs for confirmed renames; ambiguous external renames require explicit handling rather than arbitrary identity assignment.
+- [x] Group rename and link updates with base-revision checks for every affected file.
+- [x] Publish whole groups on the server; stage/validate incoming groups and recover interrupted client application.
+- [x] A local edit in one member blocks silent partial application; persist a group conflict with completion/retry actions.
+- [x] Handle case collisions, case-only renames, Unicode, Windows reserved names, trailing dots/spaces, and path-length limits.
+- [x] Test folder renames with assets, empty folders, open notes, wiki/Markdown links, aliases, headings, and block references.
+- [x] Align deletion with recoverable local trash and server history; tombstone collection accounts for old devices and full reconciliation.
+- [x] Add explicit populated-folder merge previews: new, equal, differing, incompatible, and potentially deleted files; apply only after selection.
+
+Implemented behavior, limits and recovery: [filesystem exchange](server-stage-7-2.md).
 
 ### 7.3. Complete web features
 

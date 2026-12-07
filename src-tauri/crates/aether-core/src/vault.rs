@@ -133,9 +133,15 @@ impl Vault {
                     .chars()
                     .any(|c| c.is_control() || "<>:\"|?*".contains(c))
                 || matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-                || ((stem.starts_with("COM") || stem.starts_with("LPT"))
-                    && stem.len() == 4
-                    && matches!(stem.as_bytes()[3], b'1'..=b'9'))
+                || stem
+                    .strip_prefix("COM")
+                    .or_else(|| stem.strip_prefix("LPT"))
+                    .is_some_and(|suffix| {
+                        matches!(
+                            suffix,
+                            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                        )
+                    })
             {
                 return Err(Error::InvalidPath("Недопустимое имя файла.".into()));
             }

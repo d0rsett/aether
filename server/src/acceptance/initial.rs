@@ -87,7 +87,7 @@ fn initial_creation_is_retryable_and_binary_objects_are_bound_and_validated() ->
         .is_err());
     store.initial_blob(&actor, &vault, &upload, &hash, &bytes)?;
     store.initial_blob(&actor, &vault, &upload, &hash, &bytes)?;
-    let operation=serde_json::json!({"protocolVersion":1,"message":{"type":"operation","vaultId":vault,"deviceId":fixture.device,"operationId":"op_11111111111111111111111111111111","groupId":"grp_11111111111111111111111111111111","epoch":first.epoch,"changes":[{"kind":"create","fileId":"fil_11111111111111111111111111111111","path":"Assets/payload.bin","content":{"kind":"upload","uploadId":upload,"sha256":hash,"byteLength":bytes.len()}}]}}).to_string();
+    let operation=serde_json::json!({"protocolVersion":2,"message":{"type":"operation","vaultId":vault,"deviceId":fixture.device,"operationId":"op_11111111111111111111111111111111","groupId":"grp_11111111111111111111111111111111","epoch":first.epoch,"changes":[{"kind":"create","fileId":"fil_11111111111111111111111111111111","path":"Assets/payload.bin","content":{"kind":"upload","uploadId":upload,"sha256":hash,"byteLength":bytes.len()}}]}}).to_string();
     let result = store.apply_json(&actor, &operation)?;
     assert!(matches!(result.outcome, OperationOutcome::Committed { .. }));
     assert_eq!(

@@ -367,7 +367,7 @@ export class BrowserClient {
     };
     const bytes = await this.request(
       "/api/journal",
-      JSON.parse(encodeProtocol({ protocolVersion: 1, message: request })),
+      JSON.parse(encodeProtocol({ protocolVersion: 2, message: request })),
     );
     const page = decodeProtocol(
       new TextDecoder("utf-8", { fatal: true }).decode(bytes),
@@ -588,7 +588,7 @@ export class BrowserClient {
     };
     try {
       return Object.freeze({
-        body: encodeProtocol({ protocolVersion: 1, message: operation }),
+        body: encodeProtocol({ protocolVersion: 2, message: operation }),
       });
     } catch {
       throw new BrowserError("invalid_request");

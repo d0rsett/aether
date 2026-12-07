@@ -38,7 +38,7 @@ fn connection_health_survives_restart_without_resuming_a_revoked_device() {
     assert!(store.queue_status(&binding).unwrap().paused);
 }
 fn body(binding: &Binding, n: u8) -> String {
-    json!({"protocolVersion":1,"message":{"type":"operation","vaultId":binding.vault_id,"deviceId":binding.device_id,"epoch":binding.epoch,"operationId":format!("op_{n:032x}"),"groupId":format!("grp_{n:032x}"),"changes":[{"kind":"create","fileId":format!("fil_{n:032x}"),"path":format!("Note{n}.md"),"content":{"kind":"inline","base64":"","sha256":aether_core::files::revision(b""),"byteLength":0}}]}}).to_string()
+    json!({"protocolVersion":2,"message":{"type":"operation","vaultId":binding.vault_id,"deviceId":binding.device_id,"epoch":binding.epoch,"operationId":format!("op_{n:032x}"),"groupId":format!("grp_{n:032x}"),"changes":[{"kind":"create","fileId":format!("fil_{n:032x}"),"path":format!("Note{n}.md"),"content":{"kind":"inline","base64":"","sha256":aether_core::files::revision(b""),"byteLength":0}}]}}).to_string()
 }
 
 #[test]

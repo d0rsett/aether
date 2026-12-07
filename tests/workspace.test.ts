@@ -7,6 +7,72 @@ import {
 
 const note = { path: "Заметки/Привет.md", content: "original", revision: "r1" };
 describe("workspace safety", () => {
+  it("moves swapped paths atomically without mixing drafts or groups", () => {
+    let state = workspaceReducer(initialWorkspace, {
+      type: "open",
+      note: { ...note, path: "A.md" },
+    });
+    state = workspaceReducer(state, {
+      type: "open",
+      note: { ...note, path: "B.md", content: "B" },
+    });
+    state = workspaceReducer(state, {
+      type: "openBeside",
+      path: "A.md",
+      from: "primary",
+    });
+    state = workspaceReducer(state, {
+      type: "edit",
+      path: "A.md",
+      content: "draft A",
+    });
+    state = workspaceReducer(state, {
+      type: "edit",
+      path: "B.md",
+      content: "draft B",
+    });
+    const [a, b] = state.tabs;
+    state = workspaceReducer(state, {
+      type: "reconcileFiles",
+      changes: [
+        { path: "A.md", instance: a.instance, destination: "B.md" },
+        { path: "B.md", instance: b.instance, destination: "A.md" },
+      ],
+    });
+    expect(state.tabs.map((t) => [t.path, t.content])).toEqual([
+      ["B.md", "draft A"],
+      ["A.md", "draft B"],
+    ]);
+    expect(state.active).toBe("B.md");
+    expect(new Set(state.groups?.primary.tabs)).toEqual(
+      new Set(["A.md", "B.md"]),
+    );
+  });
+  it("ignores a delayed move after the source path is closed and reopened", () => {
+    let state = workspaceReducer(initialWorkspace, { type: "open", note });
+    const original = state.tabs[0].instance;
+    state = workspaceReducer(state, { type: "close", path: note.path });
+    state = workspaceReducer(state, {
+      type: "open",
+      note: { ...note, content: "reopened" },
+    });
+    state = workspaceReducer(state, {
+      type: "reconcileFiles",
+      changes: [
+        {
+          path: note.path,
+          instance: original,
+          destination: "Moved.md",
+          note: { ...note, path: "Moved.md" },
+        },
+      ],
+    });
+    expect(state.tabs[0]).toMatchObject({
+      path: note.path,
+      content: "reopened",
+    });
+    expect(state.active).toBe(note.path);
+  });
   it("preserves late drafts during rename, including both group memberships", () => {
     let state = workspaceReducer(initialWorkspace, { type: "open", note });
     state = workspaceReducer(state, {

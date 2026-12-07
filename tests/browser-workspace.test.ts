@@ -81,7 +81,7 @@ async function fixture() {
       };
       base64 = sent.base64;
       return Response.json({
-        protocolVersion: 1,
+        protocolVersion: 2,
         message: {
           type: "operation_result",
           vaultId: vault.id,

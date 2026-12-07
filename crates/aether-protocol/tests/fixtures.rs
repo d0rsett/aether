@@ -31,7 +31,7 @@ struct InvalidJson {
 #[test]
 fn shared_wire_fixtures_validate_and_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
     let fixtures: Fixtures =
-        serde_json::from_str(include_str!("../../../fixtures/protocol/v1.json"))?;
+        serde_json::from_str(include_str!("../../../fixtures/protocol/v2.json"))?;
     assert_eq!(fixtures.protocol_version, PROTOCOL_VERSION);
     for case in fixtures.valid {
         let parsed = decode_json(&serde_json::to_string(&case.envelope)?)
@@ -68,7 +68,7 @@ fn assert_error(error: &DecodeError, expected: &str, name: &str) {
 #[test]
 fn integral_json_numbers_match_javascript_and_counters_remain_strings(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let json = r#"{"protocolVersion":1e0,"message":{"type":"error","error":{"code":"rate_limited","retryAfterMs":1.0}}}"#;
+    let json = r#"{"protocolVersion":2e0,"message":{"type":"error","error":{"code":"rate_limited","retryAfterMs":1.0}}}"#;
     let parsed = decode_json(json)?;
     assert_eq!(parsed.protocol_version, PROTOCOL_VERSION);
     assert!(matches!(parsed.message, Message::Error { .. }));

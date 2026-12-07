@@ -47,7 +47,8 @@ fn pass(
     };
     let mut scan = Scan {
         binding: Some(binding.clone()),
-        ..db.scan_untracked_files(&vault, &binding).map_err(super::exchange)?
+        ..db.scan_untracked_files(&vault, &binding)
+            .map_err(super::exchange)?
     };
     for file in plan {
         if stopped.load(Ordering::Acquire) {

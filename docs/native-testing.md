@@ -66,3 +66,5 @@ The one-note scenario also pauses a held operation response, observes its socket
 The [stage 6.3 matrix](server-stage-6-3.md) runs two separate Tauri/WebView2 processes and real Chrome against one isolated server. Read-only profile SQLite verification uses Node 24, matching CI. Focused command: `npm run test:e2e -- --grep 'three-client acceptance'`. Each scenario writes an ignored `.build-cache/multi-client-*/acceptance.json` artifact containing synthetic data only.
 
 Attachment acceptance: `npm run test:e2e -- --grep "attachment exchange preserves"`. Prepare the matching build with `npm run build:e2e`; see [attachment boundaries](server-stage-7-1.md).
+
+Filesystem group acceptance: `npm run test:e2e -- --grep "filesystem groups preserve"`. After `npm run build:e2e`, the case uses an isolated Tauri profile, Chrome and a local test server. It verifies lost responses, immutable replay, folder-name case, note/attachment links, empty folders, explicit merge selection and consecutive moves of an open note. Artifacts remain in `.build-cache/native-filesystem-*/`.

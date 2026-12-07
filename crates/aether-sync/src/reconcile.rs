@@ -18,7 +18,7 @@ pub(crate) fn mapping_held(
     binding: &Binding,
     file: &aether_protocol::FileId,
 ) -> Result<bool> {
-    Ok(mapping_hold(db, binding, file)?.is_some())
+    Ok(mapping_hold(db, binding, file)?.is_some() || crate::namespace::held(db, binding, file)?)
 }
 
 pub(crate) fn mapping_hold(

@@ -13,6 +13,14 @@ const syncUnavailable = () =>
   Promise.reject({ code: "UnsupportedEnvironment" });
 export const syncApi: SyncApi = services
   ? {
+      previewFolderMerge: (input) =>
+        services.then(({ desktopSync }) =>
+          desktopSync.previewFolderMerge(input),
+        ),
+      applyFolderMerge: (input) =>
+        services.then(({ desktopSync }) => desktopSync.applyFolderMerge(input)),
+      filesystem: (input) =>
+        services.then(({ desktopSync }) => desktopSync.filesystem(input)),
       conflicts: (vaultId, history) =>
         services.then(({ desktopSync }) =>
           desktopSync.conflicts(vaultId, history),
@@ -53,6 +61,9 @@ export const syncApi: SyncApi = services
         services.then(({ desktopSync }) => desktopSync.disconnect(...args)),
     }
   : {
+      previewFolderMerge: syncUnavailable,
+      applyFolderMerge: syncUnavailable,
+      filesystem: syncUnavailable,
       conflicts: syncUnavailable,
       mergeDraft: syncUnavailable,
       saveMergeDraft: syncUnavailable,

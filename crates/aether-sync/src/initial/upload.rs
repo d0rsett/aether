@@ -60,19 +60,30 @@ impl Store {
         id: &str,
         binding: &Binding,
         changes: Vec<Change>,
+        directories: Vec<DirectoryChange>,
         remote: &impl Remote,
     ) -> Result<()> {
-        if changes.is_empty() {
+        if changes.is_empty() && directories.is_empty() {
             return Ok(());
         }
         remote.check()?;
-        let first = changes[0].file_id().as_str();
+        let token = match changes.first() {
+            Some(change) => change
+                .file_id()
+                .as_str()
+                .trim_start_matches("fil_")
+                .to_owned(),
+            None => revision(format!("{id}:directory:{}", directories[0].path.as_str()).as_bytes())
+                [..32]
+                .to_owned(),
+        };
         let op = Operation {
+            directories,
             vault_id: binding.vault_id.clone(),
             device_id: binding.device_id.clone(),
             epoch: binding.epoch.clone(),
-            operation_id: scalar(first.replacen("fil_", "op_", 1))?,
-            group_id: scalar(first.replacen("fil_", "grp_", 1))?,
+            operation_id: scalar(format!("op_{token}"))?,
+            group_id: scalar(format!("grp_{token}"))?,
             changes,
         };
         let body = encode_json(&Envelope {
@@ -140,13 +151,41 @@ impl Store {
         remote: &impl Remote,
     ) -> Result<u32> {
         self.transfer_binding(id, binding, "upload")?;
+        let directories = self.initial_directory_states(id)?;
+        let mut directories = directories
+            .into_iter()
+            .filter(|s| !s.deleted)
+            .collect::<Vec<_>>();
+        directories.sort_by_key(|s| s.path.as_str().len());
+        for chunk in directories.chunks(MAX_GROUP_CHANGES) {
+            self.send_initial_group(
+                id,
+                binding,
+                Vec::new(),
+                chunk
+                    .iter()
+                    .map(|s| DirectoryChange {
+                        path: s.path.clone(),
+                        expected_revision: None,
+                        deleted: false,
+                    })
+                    .collect(),
+                remote,
+            )?;
+        }
         let states = self.initial_states(id)?;
         let mut batch = Vec::new();
         let mut size = 0usize;
         for state in &states {
             let (path, hash, length) = fields(state)?;
             if length > 512 * 1024 {
-                self.send_initial_group(id, binding, std::mem::take(&mut batch), remote)?;
+                self.send_initial_group(
+                    id,
+                    binding,
+                    std::mem::take(&mut batch),
+                    Vec::new(),
+                    remote,
+                )?;
                 size = 0;
                 let content = Content::Upload {
                     upload_id: scalar(state.file_id().as_str().replacen("fil_", "upl_", 1))?,
@@ -161,12 +200,19 @@ impl Store {
                         path: path.clone(),
                         content,
                     }],
+                    Vec::new(),
                     remote,
                 )?;
                 continue;
             }
             if size + length as usize > 512 * 1024 || batch.len() == MAX_GROUP_CHANGES {
-                self.send_initial_group(id, binding, std::mem::take(&mut batch), remote)?;
+                self.send_initial_group(
+                    id,
+                    binding,
+                    std::mem::take(&mut batch),
+                    Vec::new(),
+                    remote,
+                )?;
                 size = 0;
             }
             let bytes = self
@@ -184,13 +230,17 @@ impl Store {
                 },
             });
         }
-        self.send_initial_group(id, binding, batch, remote)?;
+        self.send_initial_group(id, binding, batch, Vec::new(), remote)?;
         let zero = Cursor {
             epoch: binding.epoch.clone(),
             sequence: scalar("0")?,
         };
         let tx = self.db.transaction()?;
         crate::records::acknowledge(&tx, binding, &[], &zero)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO namespace_cursors SELECT ?1,?2,'0' WHERE EXISTS(SELECT 1 FROM initial_transfers WHERE id=?3 AND namespace_version=2)",
+            params![binding.id, binding.epoch.as_str(),id],
+        )?;
         tx.execute("UPDATE initial_transfers SET complete=1,cursor_json=coalesce(cursor_json,?2) WHERE id=?1",params![id,json(&zero)?])?;
         tx.commit()?;
         Ok(states.len() as u32)

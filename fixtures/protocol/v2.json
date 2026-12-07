@@ -1,0 +1,4800 @@
+{
+  "protocolVersion": 2,
+  "valid": [
+    {
+      "name": "hello",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "hello",
+          "ownerId": "own_00000000000000000000000000000001",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "cursor": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "limits": {
+            "maxFileBytes": 67108864,
+            "maxInlineBytes": 1048576,
+            "maxGroupChanges": 128,
+            "maxPageSize": 512
+          },
+          "operationResultRetentionSeconds": 7776000
+        }
+      }
+    },
+    {
+      "name": "create_unicode_bom_crlf",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "update",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "update",
+              "fileId": "fil_00000000000000000000000000000005",
+              "expectedRevision": "1",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "empty_file",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Empty.md",
+              "content": {
+                "kind": "inline",
+                "base64": "",
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "byteLength": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "delete",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "delete",
+              "fileId": "fil_00000000000000000000000000000005",
+              "expectedRevision": "9"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "rename_and_link_update",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "rename",
+              "fileId": "fil_00000000000000000000000000000005",
+              "expectedRevision": "9",
+              "path": "Moved.md"
+            },
+            {
+              "kind": "update",
+              "fileId": "fil_00000000000000000000000000000008",
+              "expectedRevision": "9223372036854775807",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "upload_reference",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Photo.png",
+              "content": {
+                "kind": "upload",
+                "uploadId": "upl_00000000000000000000000000000009",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 26214400
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "committed_result",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation_result",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "outcome": {
+            "status": "committed",
+            "group": {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "rejected_result",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation_result",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "outcome": {
+            "status": "rejected",
+            "error": {
+              "code": "conflict",
+              "fileId": "fil_00000000000000000000000000000005",
+              "currentRevision": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "journal_first_request",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_request",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "limit": 100
+        }
+      }
+    },
+    {
+      "name": "journal_fenced_request",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_request",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "9"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "10"
+          },
+          "limit": 100
+        }
+      }
+    },
+    {
+      "name": "large_exact_counters",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_request",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "9007199254740993"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "9223372036854775807"
+          },
+          "limit": 1
+        }
+      }
+    },
+    {
+      "name": "journal_more",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "2"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "hasMore": true,
+          "groups": [
+            {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "journal_final",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "hasMore": false,
+          "groups": [
+            {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "journal_empty",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "hasMore": false,
+          "groups": []
+        }
+      }
+    },
+    {
+      "name": "journal_delete",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "hasMore": false,
+          "groups": [
+            {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "deleted",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Removed.md",
+                  "revision": "2"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "error_invalid_request",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "invalid_request"
+          }
+        }
+      }
+    },
+    {
+      "name": "error_unauthenticated",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "unauthenticated"
+          }
+        }
+      }
+    },
+    {
+      "name": "error_forbidden",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "forbidden"
+          }
+        }
+      }
+    },
+    {
+      "name": "error_not_found",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "not_found"
+          }
+        }
+      }
+    },
+    {
+      "name": "error_operation_id_reused",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "operation_id_reused"
+          }
+        }
+      }
+    },
+    {
+      "name": "error_operation_result_expired",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "operation_result_expired"
+          }
+        }
+      }
+    },
+    {
+      "name": "error_quota_exceeded",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "quota_exceeded"
+          }
+        }
+      }
+    },
+    {
+      "name": "conflict_missing_file",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "conflict",
+            "fileId": "fil_00000000000000000000000000000005"
+          }
+        }
+      }
+    },
+    {
+      "name": "unsupported_protocol",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "unsupported_protocol",
+            "supportedVersions": [1, 2]
+          }
+        }
+      }
+    },
+    {
+      "name": "expired_cursor",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "cursor_expired",
+            "minimumCursor": {
+              "epoch": "epc_00000000000000000000000000000004",
+              "sequence": "10"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "epoch_changed",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "epoch_mismatch",
+            "currentEpoch": "epc_0000000000000000000000000000000b"
+          }
+        }
+      }
+    },
+    {
+      "name": "upload_not_ready",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "upload_not_ready",
+            "uploadId": "upl_00000000000000000000000000000009"
+          }
+        }
+      }
+    },
+    {
+      "name": "rate_limited",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "rate_limited",
+            "retryAfterMs": 1500
+          }
+        }
+      }
+    },
+    {
+      "name": "temporary_no_delay",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "temporarily_unavailable"
+          }
+        }
+      }
+    },
+    {
+      "name": "temporary_with_delay",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "temporarily_unavailable",
+            "retryAfterMs": 3000
+          }
+        }
+      }
+    },
+    {
+      "name": "limit_file_bytes",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "limit_exceeded",
+            "limit": "file_bytes"
+          }
+        }
+      }
+    },
+    {
+      "name": "limit_inline_bytes",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "limit_exceeded",
+            "limit": "inline_bytes"
+          }
+        }
+      }
+    },
+    {
+      "name": "limit_group_changes",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "limit_exceeded",
+            "limit": "group_changes"
+          }
+        }
+      }
+    },
+    {
+      "name": "limit_page_size",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "limit_exceeded",
+            "limit": "page_size"
+          }
+        }
+      }
+    },
+    {
+      "name": "limit_request_bytes",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "limit_exceeded",
+            "limit": "request_bytes"
+          }
+        }
+      }
+    },
+    {
+      "name": "rename_with_rewritten_own_links_and_other_file",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "rename",
+              "fileId": "fil_00000000000000000000000000000005",
+              "expectedRevision": "9",
+              "path": "Moved.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "update",
+              "fileId": "fil_00000000000000000000000000000008",
+              "expectedRevision": "9223372036854775807",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "directory_only_create",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [],
+          "directories": [
+            {
+              "path": "Проекты",
+              "deleted": false
+            },
+            {
+              "path": "Проекты/Ideas",
+              "deleted": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "directory_only_commit",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation_result",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "outcome": {
+            "status": "committed",
+            "group": {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [],
+              "directories": [
+                {
+                  "path": "Folder",
+                  "revision": "2",
+                  "deleted": true
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "incompatible_version",
+      "envelope": {
+        "protocolVersion": 99,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "unsupported_protocol"
+    },
+    {
+      "name": "zero_version",
+      "envelope": {
+        "protocolVersion": 0,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "fractional_version",
+      "envelope": {
+        "protocolVersion": 1.5,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "string_version",
+      "envelope": {
+        "protocolVersion": "1",
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "extra_envelope_field",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        },
+        "extra": true
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "missing_message",
+      "envelope": {
+        "protocolVersion": 2
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "unknown_message",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "sync_everything",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "unknown_operation_field",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ],
+          "saveAnyway": true
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "wrong_vault_prefix",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "own_00000000000000000000000000000001",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "upper_case_id",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "short_id",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_1",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "empty_group",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": []
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "oversized_group",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000000",
+              "path": "File-0.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000001",
+              "path": "File-1.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000002",
+              "path": "File-2.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000003",
+              "path": "File-3.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000004",
+              "path": "File-4.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "File-5.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000006",
+              "path": "File-6.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000007",
+              "path": "File-7.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000008",
+              "path": "File-8.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000009",
+              "path": "File-9.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000000a",
+              "path": "File-10.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000000b",
+              "path": "File-11.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000000c",
+              "path": "File-12.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000000d",
+              "path": "File-13.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000000e",
+              "path": "File-14.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000000f",
+              "path": "File-15.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000010",
+              "path": "File-16.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000011",
+              "path": "File-17.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000012",
+              "path": "File-18.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000013",
+              "path": "File-19.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000014",
+              "path": "File-20.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000015",
+              "path": "File-21.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000016",
+              "path": "File-22.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000017",
+              "path": "File-23.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000018",
+              "path": "File-24.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000019",
+              "path": "File-25.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000001a",
+              "path": "File-26.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000001b",
+              "path": "File-27.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000001c",
+              "path": "File-28.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000001d",
+              "path": "File-29.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000001e",
+              "path": "File-30.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000001f",
+              "path": "File-31.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000020",
+              "path": "File-32.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000021",
+              "path": "File-33.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000022",
+              "path": "File-34.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000023",
+              "path": "File-35.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000024",
+              "path": "File-36.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000025",
+              "path": "File-37.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000026",
+              "path": "File-38.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000027",
+              "path": "File-39.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000028",
+              "path": "File-40.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000029",
+              "path": "File-41.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000002a",
+              "path": "File-42.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000002b",
+              "path": "File-43.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000002c",
+              "path": "File-44.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000002d",
+              "path": "File-45.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000002e",
+              "path": "File-46.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000002f",
+              "path": "File-47.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000030",
+              "path": "File-48.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000031",
+              "path": "File-49.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000032",
+              "path": "File-50.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000033",
+              "path": "File-51.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000034",
+              "path": "File-52.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000035",
+              "path": "File-53.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000036",
+              "path": "File-54.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000037",
+              "path": "File-55.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000038",
+              "path": "File-56.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000039",
+              "path": "File-57.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000003a",
+              "path": "File-58.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000003b",
+              "path": "File-59.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000003c",
+              "path": "File-60.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000003d",
+              "path": "File-61.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000003e",
+              "path": "File-62.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000003f",
+              "path": "File-63.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000040",
+              "path": "File-64.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000041",
+              "path": "File-65.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000042",
+              "path": "File-66.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000043",
+              "path": "File-67.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000044",
+              "path": "File-68.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000045",
+              "path": "File-69.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000046",
+              "path": "File-70.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000047",
+              "path": "File-71.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000048",
+              "path": "File-72.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000049",
+              "path": "File-73.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000004a",
+              "path": "File-74.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000004b",
+              "path": "File-75.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000004c",
+              "path": "File-76.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000004d",
+              "path": "File-77.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000004e",
+              "path": "File-78.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000004f",
+              "path": "File-79.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000050",
+              "path": "File-80.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000051",
+              "path": "File-81.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000052",
+              "path": "File-82.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000053",
+              "path": "File-83.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000054",
+              "path": "File-84.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000055",
+              "path": "File-85.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000056",
+              "path": "File-86.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000057",
+              "path": "File-87.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000058",
+              "path": "File-88.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000059",
+              "path": "File-89.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000005a",
+              "path": "File-90.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000005b",
+              "path": "File-91.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000005c",
+              "path": "File-92.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000005d",
+              "path": "File-93.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000005e",
+              "path": "File-94.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000005f",
+              "path": "File-95.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000060",
+              "path": "File-96.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000061",
+              "path": "File-97.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000062",
+              "path": "File-98.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000063",
+              "path": "File-99.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000064",
+              "path": "File-100.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000065",
+              "path": "File-101.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000066",
+              "path": "File-102.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000067",
+              "path": "File-103.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000068",
+              "path": "File-104.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000069",
+              "path": "File-105.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000006a",
+              "path": "File-106.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000006b",
+              "path": "File-107.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000006c",
+              "path": "File-108.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000006d",
+              "path": "File-109.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000006e",
+              "path": "File-110.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000006f",
+              "path": "File-111.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000070",
+              "path": "File-112.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000071",
+              "path": "File-113.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000072",
+              "path": "File-114.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000073",
+              "path": "File-115.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000074",
+              "path": "File-116.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000075",
+              "path": "File-117.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000076",
+              "path": "File-118.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000077",
+              "path": "File-119.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000078",
+              "path": "File-120.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000079",
+              "path": "File-121.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000007a",
+              "path": "File-122.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000007b",
+              "path": "File-123.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000007c",
+              "path": "File-124.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000007d",
+              "path": "File-125.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000007e",
+              "path": "File-126.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_0000000000000000000000000000007f",
+              "path": "File-127.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000080",
+              "path": "File-128.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "duplicate_file_id",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Another.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "duplicate_target_path",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            },
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000008",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "unknown_change",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "overwrite",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "create_with_expected_revision",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              },
+              "expectedRevision": "1"
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_traversal",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "../outside.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_absolute",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "/outside.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_backslash",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "A\\B.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_ads",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Note.md:stream",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_hidden_metadata",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": ".aether/secret.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_obsidian_metadata",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": ".obsidian/types.json",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_git_metadata",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "A/.git/config",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_empty_component",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "A//B.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_dot_component",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "A/./B.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_reserved_name",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "CON.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_trailing_dot",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "A./B.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_trailing_space",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "A /B.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_control",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "A\u0000.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_unicode_control",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "A.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_component_too_long",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_path_too_long",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "revision_0",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "update",
+              "fileId": "fil_00000000000000000000000000000005",
+              "expectedRevision": "0",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "revision_01",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "update",
+              "fileId": "fil_00000000000000000000000000000005",
+              "expectedRevision": "01",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "revision_-1",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "update",
+              "fileId": "fil_00000000000000000000000000000005",
+              "expectedRevision": "-1",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "revision_1.5",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "update",
+              "fileId": "fil_00000000000000000000000000000005",
+              "expectedRevision": "1.5",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "revision_9223372036854775808",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "update",
+              "fileId": "fil_00000000000000000000000000000005",
+              "expectedRevision": "9223372036854775808",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "revision_1",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "update",
+              "fileId": "fil_00000000000000000000000000000005",
+              "expectedRevision": 1,
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "revision_null",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "update",
+              "fileId": "fil_00000000000000000000000000000005",
+              "expectedRevision": null,
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "missing_base_revision",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "update",
+              "fileId": "fil_00000000000000000000000000000005",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "unknown_content",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "url",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "bad_base64",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "!",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "base64_whitespace",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K\n",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "base64_noncanonical_padding",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "AB==",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 1
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "wrong_byte_length",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 34
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "oversized_inline",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 1048577
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "negative_length",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": -1
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "malformed_hash",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "SHA256",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "mixed_content_variants",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33,
+                "uploadId": "upl_00000000000000000000000000000009"
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "oversized_file",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Photo.png",
+              "content": {
+                "kind": "upload",
+                "uploadId": "upl_00000000000000000000000000000009",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 67108865
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "fractional_size",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Photo.png",
+              "content": {
+                "kind": "upload",
+                "uploadId": "upl_00000000000000000000000000000009",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 0.5
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "zero_limit",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "hello",
+          "ownerId": "own_00000000000000000000000000000001",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "cursor": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "limits": {
+            "maxFileBytes": 67108864,
+            "maxInlineBytes": 1048576,
+            "maxGroupChanges": 128,
+            "maxPageSize": 0
+          },
+          "operationResultRetentionSeconds": 7776000
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "inline_limit_exceeds_file",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "hello",
+          "ownerId": "own_00000000000000000000000000000001",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "cursor": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "limits": {
+            "maxFileBytes": 1,
+            "maxInlineBytes": 1048576,
+            "maxGroupChanges": 128,
+            "maxPageSize": 512
+          },
+          "operationResultRetentionSeconds": 7776000
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "short_retention",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "hello",
+          "ownerId": "own_00000000000000000000000000000001",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "cursor": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "limits": {
+            "maxFileBytes": 67108864,
+            "maxInlineBytes": 1048576,
+            "maxGroupChanges": 128,
+            "maxPageSize": 512
+          },
+          "operationResultRetentionSeconds": 100
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "lexically_misleading_cursor_order",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_request",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "10"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "9"
+          },
+          "limit": 100
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "page_limit_too_large",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_request",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "9"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "10"
+          },
+          "limit": 513
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "null_optional_cursor",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_request",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "9"
+          },
+          "through": null,
+          "limit": 100
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "wrong_fence_epoch",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_request",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "9"
+          },
+          "through": {
+            "epoch": "epc_0000000000000000000000000000000a",
+            "sequence": "10"
+          },
+          "limit": 100
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "numeric_cursor",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_request",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": 9
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "10"
+          },
+          "limit": 100
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "gap_in_journal",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "2"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "hasMore": true,
+          "groups": [
+            {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "2"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "next_cursor_not_applied",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "2"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "2"
+          },
+          "hasMore": true,
+          "groups": [
+            {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "premature_end",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "2"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "hasMore": false,
+          "groups": [
+            {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "empty_more_page",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "2"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "hasMore": true,
+          "groups": []
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "wrong_group_epoch",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "2"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "hasMore": true,
+          "groups": [
+            {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_0000000000000000000000000000000a",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "duplicate_state",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "2"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "hasMore": true,
+          "groups": [
+            {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                },
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "duplicate_live_path",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "2"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "hasMore": true,
+          "groups": [
+            {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                },
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000008",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "duplicate_group",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "2"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "2"
+          },
+          "hasMore": false,
+          "groups": [
+            {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            },
+            {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "2"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "cursor_past_fence",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "journal_page",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "after": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "through": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "0"
+          },
+          "next": {
+            "epoch": "epc_00000000000000000000000000000004",
+            "sequence": "1"
+          },
+          "hasMore": true,
+          "groups": [
+            {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "mismatched_reply_operation",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation_result",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000009",
+          "outcome": {
+            "status": "committed",
+            "group": {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "mismatched_reply_device",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation_result",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000009",
+          "operationId": "op_00000000000000000000000000000006",
+          "outcome": {
+            "status": "committed",
+            "group": {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "unknown_outcome",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation_result",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "outcome": {
+            "status": "maybe",
+            "group": {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": [
+                {
+                  "kind": "live",
+                  "fileId": "fil_00000000000000000000000000000005",
+                  "path": "Notes/Заметка.md",
+                  "revision": "1",
+                  "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                  "byteLength": 33
+                }
+              ]
+            }
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "empty_committed_files",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation_result",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "outcome": {
+            "status": "committed",
+            "group": {
+              "groupId": "grp_00000000000000000000000000000007",
+              "deviceId": "dev_00000000000000000000000000000003",
+              "operationId": "op_00000000000000000000000000000006",
+              "cursor": {
+                "epoch": "epc_00000000000000000000000000000004",
+                "sequence": "1"
+              },
+              "files": []
+            }
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "unknown_error",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "ignore_and_retry"
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "error_extra_field",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "forbidden",
+            "path": "private.md"
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "null_optional_revision",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "conflict",
+            "fileId": "fil_00000000000000000000000000000005",
+            "currentRevision": null
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "null_optional_retry",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "temporarily_unavailable",
+            "retryAfterMs": null
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "zero_retry",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "rate_limited",
+            "retryAfterMs": 0
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "excessive_retry",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "temporarily_unavailable",
+            "retryAfterMs": 86400001
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "empty_supported_versions",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "unsupported_protocol",
+            "supportedVersions": []
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "duplicate_supported_versions",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "unsupported_protocol",
+            "supportedVersions": [1, 1]
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "unknown_limit_kind",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "error",
+          "error": {
+            "code": "limit_exceeded",
+            "limit": "whatever"
+          }
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "negotiate_version_before_interpreting_future_fields",
+      "envelope": {
+        "protocolVersion": 99,
+        "message": {
+          "type": "future_message",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "create",
+              "fileId": "fil_00000000000000000000000000000005",
+              "path": "Notes/Заметка.md",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        },
+        "newField": true
+      },
+      "error": "unsupported_protocol"
+    },
+    {
+      "name": "rename_null_optional_content",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [
+            {
+              "kind": "rename",
+              "fileId": "fil_00000000000000000000000000000005",
+              "expectedRevision": "9",
+              "path": "Moved.md",
+              "content": null
+            },
+            {
+              "kind": "update",
+              "fileId": "fil_00000000000000000000000000000008",
+              "expectedRevision": "9223372036854775807",
+              "content": {
+                "kind": "inline",
+                "base64": "77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K",
+                "sha256": "5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356",
+                "byteLength": 33
+              }
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "reject_directory_path_84",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [],
+          "directories": [
+            {
+              "path": "COM¹.md",
+              "deleted": false
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "reject_directory_path_85",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [],
+          "directories": [
+            {
+              "path": "LPT²/file.md",
+              "deleted": false
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "reject_directory_path_86",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [],
+          "directories": [
+            {
+              "path": "Name.",
+              "deleted": false
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "reject_directory_path_87",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [],
+          "directories": [
+            {
+              "path": "Name ",
+              "deleted": false
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "reject_directory_path_88",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [],
+          "directories": [
+            {
+              "path": "Проект/CON.txt",
+              "deleted": false
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "reject_directory_path_89",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [],
+          "directories": [
+            {
+              "path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.md",
+              "deleted": false
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "duplicate_directory_path",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [],
+          "directories": [
+            {
+              "path": "Folder",
+              "deleted": false
+            },
+            {
+              "path": "Folder",
+              "deleted": false
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "directory_delete_without_revision",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [],
+          "directories": [
+            {
+              "path": "Folder",
+              "deleted": true
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    },
+    {
+      "name": "null_directory_revision",
+      "envelope": {
+        "protocolVersion": 2,
+        "message": {
+          "type": "operation",
+          "vaultId": "vlt_00000000000000000000000000000002",
+          "deviceId": "dev_00000000000000000000000000000003",
+          "operationId": "op_00000000000000000000000000000006",
+          "groupId": "grp_00000000000000000000000000000007",
+          "epoch": "epc_00000000000000000000000000000004",
+          "changes": [],
+          "directories": [
+            {
+              "path": "Folder",
+              "expectedRevision": null,
+              "deleted": true
+            }
+          ]
+        }
+      },
+      "error": "invalid_message"
+    }
+  ],
+  "invalidJson": [
+    {
+      "name": "broken_json",
+      "json": "{",
+      "error": "invalid_message"
+    },
+    {
+      "name": "array_envelope",
+      "json": "[]",
+      "error": "invalid_message"
+    },
+    {
+      "name": "null_envelope",
+      "json": "null",
+      "error": "invalid_message"
+    },
+    {
+      "name": "nonfinite_json",
+      "json": "{\"protocolVersion\":NaN}",
+      "error": "invalid_message"
+    },
+    {
+      "name": "path_lone_surrogate",
+      "json": "{\"protocolVersion\":2,\"message\":{\"type\":\"operation\",\"vaultId\":\"vlt_00000000000000000000000000000002\",\"deviceId\":\"dev_00000000000000000000000000000003\",\"operationId\":\"op_00000000000000000000000000000006\",\"groupId\":\"grp_00000000000000000000000000000007\",\"epoch\":\"epc_00000000000000000000000000000004\",\"changes\":[{\"kind\":\"create\",\"fileId\":\"fil_00000000000000000000000000000005\",\"path\":\"A\\ud800.md\",\"content\":{\"kind\":\"inline\",\"base64\":\"77u/IyDQl9Cw0LzQtdGC0LrQsA0K0KLQtdC60YHRgg0K\",\"sha256\":\"5d5e3735f1f4407b8e864a215fcc98edee421e714ef8c2d69573dd1f0c74f356\",\"byteLength\":33}}]}}",
+      "error": "invalid_message"
+    }
+  ]
+}

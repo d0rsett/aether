@@ -136,7 +136,7 @@ impl Store {
         )?;
         self.require_saved_binding(binding)?;
         self.db.execute("INSERT OR IGNORE INTO note_incoming(id,binding_id,file_id,path,state_json,base_json,bytes,expected_hash,local_bytes,draft_bytes,cursor_json,state) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",params![note_id,binding.id,file.as_str(),path,json(server)?,json(&base)?,server_bytes,hash,local,draft.map(str::as_bytes),json(&snapshot.cursor)?,if conflict {"conflict"}else{"applied"}])?;
-        self.db.execute("UPDATE reconciliation_progress SET note_id=?3,done=1,issue=?4 WHERE run_id=?1 AND file_id=?2",params![id,file.as_str(),note_id,if file_path(server)!=path {Some("unsupported_file_change")}else{None}])?;
+        self.db.execute("UPDATE reconciliation_progress SET note_id=?3,done=1,issue=?4 WHERE run_id=?1 AND file_id=?2",params![id,file.as_str(),note_id,if matches!(server,FileState::Deleted{..}) {Some("missing_server_file")}else if file_path(server)!=path {Some("unsupported_file_change")}else{None}])?;
         tx.commit()?;
         Ok(())
     }

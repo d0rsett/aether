@@ -32,6 +32,8 @@ async function inventory(root: string, prefix = ""): Promise<string[]> {
   for (const entry of await readdir(join(root, prefix), {
     withFileTypes: true,
   })) {
+    if ([".aether", ".obsidian", ".git"].includes(entry.name.toLowerCase()))
+      continue;
     expect(entry.isSymbolicLink()).toBe(false);
     const path = prefix ? prefix + "/" + entry.name : entry.name;
     if (entry.isDirectory()) files.push(...(await inventory(root, path)));
@@ -93,11 +95,13 @@ export async function assertManifests(
     } finally {
       db.close();
     }
-    const bases = rows.map((row) => {
-      if (typeof row.json !== "string") throw Error("Invalid retained base");
-      const base = record(JSON.parse(row.json));
-      return { ...decodeFileState(base.file), epoch: base.epoch };
-    });
+    const bases = rows
+      .map((row) => {
+        if (typeof row.json !== "string") throw Error("Invalid retained base");
+        const base = record(JSON.parse(row.json));
+        return { ...decodeFileState(base.file), epoch: base.epoch };
+      })
+      .filter((file) => file.kind === "live");
     expect(bases).toEqual(server);
     expect(await inventory(client.vault)).toEqual(
       [

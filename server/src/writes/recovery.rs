@@ -88,6 +88,19 @@ impl Store {
                 }
             }
             let mut current = BTreeMap::new();
+            // A directory operation never removes unmentioned children, even
+            // during recovery after partial file publication.
+            for (path, _) in vault.inventory()? {
+                if plan
+                    .removed_directories
+                    .iter()
+                    .any(|d| path.starts_with(&format!("{d}/")))
+                    && !names.contains(&path)
+                    && !plan.removed_directories.contains(&path)
+                {
+                    return Err(Error::IntegrityBlocked);
+                }
+            }
             for path in &names {
                 if vault.resolve(path, false)?.exists() {
                     let hash = revision(&vault.read_bytes(path, u64::from(MAX_FILE_BYTES))?);
@@ -107,7 +120,16 @@ impl Store {
                 }
                 hook(Boundary::Removed(index))?;
             }
-            for directory in &plan.directories {
+            for directory in &plan.removed_directories {
+                // Exact inventory names distinguish completed case-only moves.
+                if vault.inventory()?.contains_key(directory) {
+                    vault.remove_empty_directory_durable(directory)?;
+                }
+                hook(Boundary::DirectoryRemoved)?;
+            }
+            let mut directories = plan.directories.clone();
+            directories.sort_by_key(String::len);
+            for directory in &directories {
                 if !vault.resolve(directory, false)?.exists() {
                     vault.create_directory_durable(directory)?;
                 } else if !vault.resolve(directory, false)?.is_dir() {
@@ -158,6 +180,17 @@ impl Store {
     }
 
     fn verify_committed(&self, plan: &Plan, vault: &Vault, history: &Vault) -> Result<()> {
+        let inventory = vault.inventory()?;
+        for path in &plan.removed_directories {
+            if inventory.contains_key(path) {
+                return Err(Error::IntegrityBlocked);
+            }
+        }
+        for path in &plan.directories {
+            if inventory.get(path) != Some(&Stamp::Directory) {
+                return Err(Error::IntegrityBlocked);
+            }
+        }
         let live_paths: BTreeSet<_> = plan
             .changes
             .iter()
@@ -210,6 +243,15 @@ impl Store {
                     tx.execute("UPDATE file_revisions SET history_key=?1 WHERE vault_id=?2 AND file_id=?3 AND revision=?4 AND history_key IS NULL",params![hash,op.vault_id.as_str(),before.file_id().as_str(),state_revision(before).as_str()])?;
                 }
             }
+        }
+        for directory in &plan.removed_directories {
+            tx.execute(
+                "DELETE FROM directories WHERE vault_id=?1 AND path=?2",
+                params![op.vault_id.as_str(), directory],
+            )?;
+        }
+        for state in &group.directories {
+            tx.execute("INSERT INTO directory_versions VALUES(?1,?2,?3,?4) ON CONFLICT(vault_id,path) DO UPDATE SET revision=excluded.revision,deleted=excluded.deleted", params![op.vault_id.as_str(),state.path.as_str(),state.revision.as_str(),state.deleted])?;
         }
         for directory in &plan.directories {
             tx.execute(
@@ -341,6 +383,7 @@ fn namespace_barrier(plan: &Plan, vault: &Vault, history: &Vault) -> Result<()> 
         .flat_map(|c| c.before.iter().chain(std::iter::once(&c.after)))
         .map(state_path)
         .chain(plan.directories.iter().map(String::as_str))
+        .chain(plan.removed_directories.iter().map(String::as_str))
     {
         let mut parent = path;
         while let Some((next, _)) = parent.rsplit_once('/') {
@@ -350,7 +393,9 @@ fn namespace_barrier(plan: &Plan, vault: &Vault, history: &Vault) -> Result<()> 
     }
     directories.extend(plan.directories.iter().cloned());
     for path in directories {
-        vault.sync_directory(&path)?;
+        if vault.resolve(&path, true)?.is_dir() {
+            vault.sync_directory(&path)?;
+        }
     }
     Ok(())
 }

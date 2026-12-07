@@ -623,7 +623,7 @@ try {
   const deletion = await page.request.post(`${origin}/api/operations`, {
     headers: { Origin: origin, "X-CSRF-Token": cookie.value },
     data: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       message: {
         type: "operation",
         vaultId: vault,

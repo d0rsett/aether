@@ -47,6 +47,15 @@ export function useWorkspaceSync({
   const [conflicts, setConflicts] = useState<NoteConflict[] | null>(null);
   const [history, setHistory] = useState(false);
   const [merge, setMerge] = useState<SyncMergeBuffer | null>(null);
+  const [fileIssues, setFileIssues] = useState<
+    Awaited<ReturnType<typeof syncApi.filesystem>>["issues"] | null
+  >(null);
+  const [folderMerge, setFolderMerge] = useState<
+    | (Awaited<ReturnType<typeof syncApi.previewFolderMerge>> & {
+        vaultId: string;
+      })
+    | null
+  >(null);
   const [, renderMerge] = useState(0);
   const live = useRef(true);
   const exchanging = useRef(false);
@@ -63,6 +72,8 @@ export function useWorkspaceSync({
     setReview(null);
     setConflicts(null);
     setMerge(null);
+    setFileIssues(null);
+    setFolderMerge(null);
     return () => {
       live.current = false;
     };
@@ -126,7 +137,36 @@ export function useWorkspaceSync({
     );
     await show(id, snapshot.path, result);
   };
-  const synchronize = async () => {
+  const reconcileFiles = async (
+    id: string,
+    changes: { from: string; to: string | null }[],
+    snapshots: Tab[],
+  ) => {
+    const updates: Extract<Action, { type: "reconcileFiles" }>["changes"] = [];
+    for (const change of changes) {
+      const original = snapshots.find((tab) => tab.path === change.from);
+      if (!original || tab(id, change.from)?.instance !== original.instance)
+        continue;
+      const note =
+        change.to !== null && original.kind !== "image"
+          ? await api.read(id, change.to)
+          : undefined;
+      if (!validSession()) return;
+      updates.push({
+        path: change.from,
+        instance: original.instance,
+        destination: change.to,
+        ...(note ? { note } : {}),
+      });
+    }
+    if (validSession() && updates.length)
+      dispatch({ type: "reconcileFiles", changes: updates });
+  };
+  const synchronize = async (
+    filesOnly = false,
+    retry?: string,
+    cancel?: string,
+  ) => {
     if (exchanging.current) return false;
     exchanging.current = true;
     setSyncBusy(true);
@@ -136,9 +176,45 @@ export function useWorkspaceSync({
       const snapshot = state.workspace.tabs.find(
         (tab) => tab.path === state.workspace.active,
       );
-      if (!state.vault || !snapshot || !/\.(md|markdown)$/i.test(snapshot.path))
+      if (
+        !state.vault ||
+        (!filesOnly && (!snapshot || !/\.(md|markdown)$/i.test(snapshot.path)))
+      )
         return false;
       const snapshots = state.workspace.tabs;
+      const files = await syncApi.filesystem({
+        vaultId: state.vault.id,
+        drafts: snapshots
+          .filter(dirty)
+          .map((tab) => ({ path: tab.path, content: tab.content })),
+        ...(retry ? { retry } : {}),
+        ...(cancel ? { cancel } : {}),
+      });
+      if (!validSession()) return false;
+      await reconcileFiles(state.vault.id, files.changes, snapshots);
+      if (!validSession()) return false;
+      setRefresh();
+      if (files.issues.length) {
+        setFileIssues(files.issues);
+        setError(
+          t(
+            "Файловая группа ожидает решения. Локальные файлы и полученные версии сохранены.",
+          ),
+        );
+        return false;
+      }
+      setFileIssues(null);
+      if (filesOnly || files.changes.length || !files.complete) {
+        setNotice(
+          t(
+            files.complete
+              ? "Обмен файлами завершён."
+              : "Обмен файлами прерван. Повторите действие для продолжения.",
+          ),
+        );
+        return files.complete;
+      }
+      if (!snapshot) return false;
       const reconciliation = await syncApi.reconcile({
         vaultId: state.vault.id,
         drafts: snapshots
@@ -419,6 +495,71 @@ export function useWorkspaceSync({
         setMerge(buffer);
       }),
     syncBusy,
+    folderMerge,
+    closeFolderMerge: () => setFolderMerge(null),
+    previewFolderMerge: () =>
+      task(async () => {
+        const current = getCurrent().vault;
+        if (!current) return;
+        const from = await ask({
+          title: t("Объединить папки"),
+          description: t("Исходная папка внутри хранилища"),
+          initial: "",
+          label: t("Далее"),
+        });
+        if (!from || !validSession() || getCurrent().vault !== current) return;
+        const to = await ask({
+          title: t("Объединить папки"),
+          description: t("Заполненная папка назначения внутри хранилища"),
+          initial: "",
+          label: t("Предпросмотр"),
+        });
+        if (!to || !validSession() || getCurrent().vault !== current) return;
+        const preview = await syncApi.previewFolderMerge({
+          vaultId: current.id,
+          from,
+          to,
+        });
+        if (validSession() && getCurrent().vault === current)
+          setFolderMerge({ ...preview, vaultId: current.id });
+      }),
+    applyFolderMerge: (choices: { source: string; takeSource: boolean }[]) =>
+      task(async () => {
+        if (!folderMerge || !validSession()) return;
+        const originalTabs = getCurrent().workspace.tabs;
+        const result = await syncApi.applyFolderMerge({
+          vaultId: folderMerge.vaultId,
+          token: folderMerge.token,
+          choices,
+          dirtyPaths: getCurrent()
+            .workspace.tabs.filter(dirty)
+            .map((tab) => tab.path),
+        });
+        if (!validSession()) return;
+        setFolderMerge(null);
+        await reconcileFiles(folderMerge.vaultId, result.changes, originalTabs);
+        if (!validSession()) return;
+        setRefresh();
+        setNotice(
+          t("Выбранные файлы объединены. Группа подготовлена к обмену."),
+        );
+      }),
+    fileIssues,
+    closeFileIssues: () => setFileIssues(null),
+    retryFileGroup: (id: string) => synchronize(true, id),
+    rollbackFileGroup: (id: string) =>
+      task(async () => {
+        const choice = await ask({
+          title: t("Отменить отправку группы"),
+          description: t(
+            "Локальная операция будет возвращена к состоянию до группы. Её версии останутся в восстановимых копиях. Неизвестный результат отправки отменить нельзя.",
+          ),
+          dangerous: true,
+          label: t("Отменить отправку"),
+        });
+        if (choice) await synchronize(true, undefined, id);
+      }),
+    synchronizeFiles: () => synchronize(true),
     synchronize,
     syncReview: review,
     resolveSync: resolve,

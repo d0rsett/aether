@@ -68,7 +68,7 @@ impl Fixture {
         format!("Authorization: Bearer {}\r\n", &*self.token)
     }
     pub fn op(&self, n: u32, changes: Vec<Value>) -> String {
-        json!({"protocolVersion":1,"message":{"type":"operation","vaultId":VAULT,"deviceId":self.device,"operationId":format!("op_{n:032x}"),"groupId":format!("grp_{n:032x}"),"epoch":EPOCH,"changes":changes}}).to_string()
+        json!({"protocolVersion":2,"message":{"type":"operation","vaultId":VAULT,"deviceId":self.device,"operationId":format!("op_{n:032x}"),"groupId":format!("grp_{n:032x}"),"epoch":EPOCH,"changes":changes}}).to_string()
     }
     pub fn baseline(&self) -> String {
         self.op(
@@ -255,7 +255,7 @@ pub(super) fn seed(worker: &Worker, fixture: &Fixture) -> TestResult {
     Ok(())
 }
 pub(super) fn journal(worker: &Worker, fixture: &Fixture) -> TestResult<Value> {
-    let body=json!({"protocolVersion":1,"message":{"type":"journal_request","vaultId":VAULT,"after":{"epoch":EPOCH,"sequence":"0"},"limit":100}}).to_string();
+    let body=json!({"protocolVersion":2,"message":{"type":"journal_request","vaultId":VAULT,"after":{"epoch":EPOCH,"sequence":"0"},"limit":100}}).to_string();
     let reply = request(
         worker.address,
         "POST",
@@ -336,6 +336,7 @@ pub(super) fn assert_recovered(worker: &Worker, fixture: &Fixture) -> TestResult
         "operationId":"op_00000000000000000000000000000002",
         "deviceId":fixture.device,
         "cursor":{"epoch":EPOCH,"sequence":"2"},
+        "directories":[{"path":"Nested","revision":"1","deleted":false}],
         "files":[live(1,"Renamed.md","2",AFTER),live(2,"Moved.md","2",b"keep-b"),
             live(4,"Nested/C.bin","1",b"\0\xff\r\n"),
             {"kind":"deleted","fileId":file(3),"path":"D.md","revision":"2"}]

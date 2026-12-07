@@ -363,6 +363,27 @@ export interface SyncCredentials {
   password: string;
 }
 export interface SyncApi {
+  previewFolderMerge(input: {
+    vaultId: string;
+    from: string;
+    to: string;
+  }): Promise<FolderMergePreview>;
+  applyFolderMerge(input: {
+    vaultId: string;
+    token: string;
+    choices: { source: string; takeSource: boolean }[];
+    dirtyPaths: string[];
+  }): Promise<{ changes: { from: string; to: string | null }[] }>;
+  filesystem(input: {
+    vaultId: string;
+    drafts: { path: string; content: string }[];
+    retry?: string;
+    cancel?: string;
+  }): Promise<{
+    changes: { from: string; to: string | null }[];
+    issues: { id: string; direction: string; paths: string[]; phase: string }[];
+    complete: boolean;
+  }>;
   conflicts(vaultId: string, history?: boolean): Promise<NoteConflict[]>;
   mergeDraft(input: {
     vaultId: string;
@@ -437,6 +458,21 @@ export interface SyncApi {
     },
   ): Promise<{ warning: string | null }>;
   disconnect(vaultId: string): Promise<void>;
+}
+export interface FolderMergePreview {
+  token: string;
+  from: string;
+  to: string;
+  entries: {
+    source: string;
+    target: string;
+    kind:
+      | "new"
+      | "identical"
+      | "different"
+      | "incompatible"
+      | "potentially_deleted";
+  }[];
 }
 export interface NoteConflict {
   id: string;

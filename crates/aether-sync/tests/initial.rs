@@ -9,6 +9,8 @@ use std::cell::{Cell, RefCell};
 mod attachments;
 #[path = "initial/conflicts.rs"]
 mod conflicts;
+#[path = "initial/namespace.rs"]
+mod namespace;
 #[path = "initial/offline.rs"]
 mod offline;
 #[path = "initial/reconciliation.rs"]
@@ -78,6 +80,7 @@ impl Remote for Local {
             };
             let content = b"Concurrent server change\r\n";
             let op = Operation {
+                directories: Vec::new(),
                 vault_id: self.binding.vault_id.clone(),
                 device_id: self.binding.device_id.clone(),
                 epoch: self.binding.epoch.clone(),
@@ -248,7 +251,7 @@ fn initial_upload_survives_unknown_outcome_and_download_catches_concurrent_chang
         b"Newer local edit"
     );
     assert!(!published.root().join(".aether/private.json").exists());
-    assert_eq!(cursor.sequence.number(), 3);
+    assert_eq!(cursor.sequence.number(), 4);
     assert!(db
         .publish_initial(&download, tmp.path(), "Local", &remote)
         .is_err());

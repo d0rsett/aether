@@ -51,7 +51,18 @@ export type FileState =
       byteLength: number;
     }
   | { kind: "deleted"; fileId: FileId; path: RelativePath; revision: Revision };
+export interface DirectoryChange {
+  path: RelativePath;
+  expectedRevision?: Revision;
+  deleted: boolean;
+}
+export interface DirectoryState {
+  path: RelativePath;
+  revision: Revision;
+  deleted: boolean;
+}
 export interface CommittedGroup {
+  directories?: DirectoryState[];
   groupId: GroupId;
   deviceId: DeviceId;
   operationId: OperationId;
@@ -104,6 +115,7 @@ export type Message =
       groupId: GroupId;
       epoch: Epoch;
       changes: Change[];
+      directories?: DirectoryChange[];
     }
   | {
       type: "operation_result";
@@ -130,6 +142,6 @@ export type Message =
     }
   | { type: "error"; error: ProtocolError };
 export interface Envelope {
-  protocolVersion: 1;
+  protocolVersion: 2;
   message: Message;
 }

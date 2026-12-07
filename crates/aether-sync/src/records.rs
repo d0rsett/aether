@@ -312,6 +312,24 @@ impl Store {
                 {
                     return Err(Error::Binding);
                 }
+                for directory in &op.directories {
+                    let expected = directory
+                        .expected_revision
+                        .as_ref()
+                        .map(|r| r.as_str().parse::<i64>())
+                        .transpose()
+                        .map_err(|_| Error::Invalid)?
+                        .unwrap_or(0)
+                        .checked_add(1)
+                        .ok_or(Error::Invalid)?;
+                    if !group.directories.iter().any(|s| {
+                        s.path == directory.path
+                            && s.deleted == directory.deleted
+                            && s.revision.as_str() == expected.to_string()
+                    }) {
+                        return Err(Error::Binding);
+                    }
+                }
                 "confirmed"
             }
             OperationOutcome::Rejected {
@@ -398,6 +416,7 @@ impl Store {
             }
         }
         if let OperationOutcome::Committed { group } = &result.outcome {
+            crate::namespace::acknowledge_directories(&tx, binding, &group.directories)?;
             // A write receipt acknowledges these files, not intervening journal events.
             let unread = aether_protocol::Cursor {
                 epoch: binding.epoch.clone(),

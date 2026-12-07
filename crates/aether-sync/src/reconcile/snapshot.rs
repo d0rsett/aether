@@ -7,6 +7,7 @@ use rusqlite::{params, OptionalExtension};
 pub struct ReconciliationSnapshot {
     pub snapshot: Snapshot,
     pub files: Vec<FileState>,
+    pub directories: Vec<DirectoryState>,
 }
 fn json<T: serde::Serialize>(value: &T) -> Result<String> {
     serde_json::to_string(value).map_err(|_| Error::Invalid)
@@ -26,6 +27,7 @@ fn verify(state: &FileState, bytes: &[u8]) -> Result<()> {
         {
             Ok(())
         }
+        FileState::Deleted { .. } if bytes.is_empty() => Ok(()),
         _ => Err(Error::Invalid),
     }
 }
@@ -53,7 +55,7 @@ impl Store {
             rusqlite::TransactionBehavior::Immediate,
         )?;
         self.require_saved_binding(binding)?;
-        let count=self.db.execute("DELETE FROM reconciliation_files WHERE run_id IN (SELECT r.id FROM reconciliation_runs r WHERE r.binding_id=?1 AND r.expired=1 AND json_extract(r.snapshot_json,'$.expiresAt')<=?2 AND NOT EXISTS(SELECT 1 FROM reconciliation_progress p WHERE p.run_id=r.id) AND NOT EXISTS(SELECT 1 FROM reconciliation_adoptions a WHERE a.run_id=r.id) AND NOT EXISTS(SELECT 1 FROM reconciliation_archived_notes n WHERE n.run_id=r.id) AND NOT EXISTS(SELECT 1 FROM epoch_held_operations h WHERE h.run_id=r.id) AND NOT EXISTS(SELECT 1 FROM epoch_held_saves h WHERE h.run_id=r.id))",params![binding.id,now_seconds])?;
+        let count=self.db.execute("DELETE FROM reconciliation_files WHERE run_id IN (SELECT r.id FROM reconciliation_runs r WHERE r.binding_id=?1 AND r.expired=1 AND json_extract(r.snapshot_json,'$.expiresAt')<=?2 AND NOT EXISTS(SELECT 1 FROM reconciliation_progress p WHERE p.run_id=r.id) AND NOT EXISTS(SELECT 1 FROM reconciliation_adoptions a WHERE a.run_id=r.id) AND NOT EXISTS(SELECT 1 FROM reconciliation_archived_notes n WHERE n.run_id=r.id) AND NOT EXISTS(SELECT 1 FROM epoch_held_operations h WHERE h.run_id=r.id) AND NOT EXISTS(SELECT 1 FROM epoch_held_saves h WHERE h.run_id=r.id) AND NOT EXISTS(SELECT 1 FROM namespace_jobs n WHERE n.snapshot_run=r.id))",params![binding.id,now_seconds])?;
         tx.commit()?;
         Ok(count as u64)
     }
@@ -68,7 +70,7 @@ impl Store {
         )?;
         self.require_saved_binding(binding)?;
         let source = json(binding)?;
-        let existing: Option<String> = self.db.query_row("SELECT id FROM reconciliation_runs WHERE binding_id=?1 AND source_json=?2 AND expired=0 AND applied=0 ORDER BY rowid DESC LIMIT 1",params![binding.id,source],|row|row.get(0)).optional()?;
+        let existing: Option<String> = self.db.query_row("SELECT r.id FROM reconciliation_runs r WHERE binding_id=?1 AND source_json=?2 AND expired=0 AND applied=0 AND NOT EXISTS(SELECT 1 FROM namespace_snapshot_runs n WHERE n.run_id=r.id) ORDER BY rowid DESC LIMIT 1",params![binding.id,source],|row|row.get(0)).optional()?;
         if let Some(id) = existing {
             tx.commit()?;
             return Ok(id);
@@ -163,28 +165,41 @@ impl Store {
                 [id],
                 |row| row.get(0),
             )?;
-            if offset > snapshot.file_count || total > snapshot.byte_length {
+            let directory_offset: u32 = self.db.query_row(
+                "SELECT count(*) FROM reconciliation_directories WHERE run_id=?1",
+                [id],
+                |r| r.get(0),
+            )?;
+            offset += directory_offset;
+            if offset > snapshot.file_count + snapshot.directory_count
+                || total > snapshot.byte_length
+            {
                 return Err(Error::Invalid);
             }
             // A crash after the last file must not require a live snapshot pin.
-            while offset < snapshot.file_count {
+            while offset < snapshot.file_count + snapshot.directory_count {
                 let page = remote.page(&snapshot.id, offset)?;
                 page.validate().map_err(|_| Error::Invalid)?;
                 if page.snapshot != snapshot || page.offset != offset {
                     return Err(Error::Binding);
                 }
-                let count = page.files.len() as u32;
+                let count = page.files.len() as u32 + page.directories.len() as u32;
+                let directories = page.directories;
                 for (index, state) in page.files.into_iter().enumerate() {
-                    let FileState::Live {
-                        path, byte_length, ..
-                    } = &state
-                    else {
-                        return Err(Error::Invalid);
+                    let (path, byte_length) = match &state {
+                        FileState::Live {
+                            path, byte_length, ..
+                        } => (path, *byte_length),
+                        FileState::Deleted { path, .. } => (path, 0),
                     };
-                    if total + u64::from(*byte_length) > snapshot.byte_length {
+                    if total + u64::from(byte_length) > snapshot.byte_length {
                         return Err(Error::Invalid);
                     }
-                    let bytes = remote.content(&snapshot.id, state.file_id())?;
+                    let bytes = if matches!(state, FileState::Deleted { .. }) {
+                        Vec::new()
+                    } else {
+                        remote.content(&snapshot.id, state.file_id())?
+                    };
                     verify(&state, &bytes)?;
                     remote.check()?;
                     self.db.execute(
@@ -198,7 +213,13 @@ impl Store {
                             bytes
                         ],
                     )?;
-                    total += u64::from(*byte_length);
+                    total += u64::from(byte_length);
+                }
+                for directory in directories {
+                    self.db.execute(
+                        "INSERT INTO reconciliation_directories VALUES(?1,?2,?3)",
+                        params![id, directory.path.as_str(), json(&directory)?],
+                    )?;
                 }
                 offset += count;
                 if !page.has_more {
@@ -255,7 +276,27 @@ impl Store {
         if files.len() != snapshot.file_count as usize {
             return Err(Error::Invalid);
         }
-        Ok(ReconciliationSnapshot { snapshot, files })
+        Ok(ReconciliationSnapshot {
+            directories: self.reconciliation_directory_states(id, snapshot.directory_count)?,
+            snapshot,
+            files,
+        })
+    }
+    pub fn reconciliation_directory_states(
+        &self,
+        id: &str,
+        count: u32,
+    ) -> Result<Vec<DirectoryState>> {
+        let states = self
+            .db
+            .prepare("SELECT json FROM reconciliation_directories WHERE run_id=?1 ORDER BY path")?
+            .query_map([id], |r| r.get::<_, String>(0))?
+            .map(|r| decode(&r?))
+            .collect::<Result<Vec<DirectoryState>>>()?;
+        if states.len() != count as usize {
+            return Err(Error::Invalid);
+        }
+        Ok(states)
     }
     pub(super) fn reconciliation_header(&self, binding: &Binding, id: &str) -> Result<Snapshot> {
         self.reconciliation_source(binding, id)?;
@@ -347,8 +388,18 @@ impl Store {
                 return Err(Error::Invalid);
             }
             verify(&state, &bytes)?;
-            if !matches!(&state,FileState::Live{file_id:actual,path,..} if actual.as_str()==file_id && path.as_str().to_lowercase()==path_key)
-            {
+            if !match &state {
+                FileState::Live {
+                    file_id: actual,
+                    path,
+                    ..
+                }
+                | FileState::Deleted {
+                    file_id: actual,
+                    path,
+                    ..
+                } => actual.as_str() == file_id && path.as_str().to_lowercase() == path_key,
+            } {
                 return Err(Error::Invalid);
             }
             total += bytes.len() as u64;
@@ -360,6 +411,10 @@ impl Store {
         if files.len() != snapshot.file_count as usize || total != snapshot.byte_length {
             return Err(Error::Invalid);
         }
-        Ok(ReconciliationSnapshot { snapshot, files })
+        Ok(ReconciliationSnapshot {
+            directories: self.reconciliation_directory_states(id, snapshot.directory_count)?,
+            snapshot,
+            files,
+        })
     }
 }

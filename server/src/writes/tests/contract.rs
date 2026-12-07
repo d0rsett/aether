@@ -171,6 +171,7 @@ fn journal_pages_stop_before_the_wire_byte_limit_without_splitting_groups() -> T
             })
             .collect::<Result<Vec<_>>>()?;
         let group = CommittedGroup {
+            directories: Vec::new(),
             group_id: op.group_id.clone(),
             device_id: op.device_id.clone(),
             operation_id: op.operation_id.clone(),
@@ -220,7 +221,7 @@ fn journal_pages_stop_before_the_wire_byte_limit_without_splitting_groups() -> T
     assert!(page.groups.iter().all(|g| g.files.len() == 128));
     assert!(
         encode_json(&Envelope {
-            protocol_version: 1,
+            protocol_version: 2,
             message: Message::JournalPage(page.clone())
         })?
         .len()

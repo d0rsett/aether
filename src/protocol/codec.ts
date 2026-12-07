@@ -1,5 +1,7 @@
 import type {
   Change,
+  DirectoryChange,
+  DirectoryState,
   CommittedGroup,
   Content,
   Cursor,
@@ -11,7 +13,7 @@ import type {
   ProtocolError,
 } from "./types";
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const MAX_JSON_BYTES = 2 * 1024 * 1024;
 export const MAX_INLINE_BYTES = 1024 * 1024;
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
@@ -111,7 +113,7 @@ function path(value: unknown): string {
         !/[. ]$/.test(part) &&
         !/[\u0000-\u001f\u007f-\u009f<>:"|?*]/.test(part) &&
         ![".aether", ".obsidian", ".git"].includes(part.toLowerCase()) &&
-        !/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(part),
+        !/^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i.test(part),
       "Invalid path component",
     );
   }
@@ -278,21 +280,53 @@ function fileState(value: unknown): FileState {
     byteLength: integer(f.byteLength, 0, MAX_FILE_BYTES),
   };
 }
+function directoryState(value: unknown): DirectoryState {
+  const f = fields(value, ["path", "revision", "deleted"]);
+  check(typeof f.deleted === "boolean", "Invalid directory deletion flag");
+  return {
+    path: path(f.path),
+    revision: counter(f.revision, true),
+    deleted: f.deleted,
+  };
+}
+function directoryChange(value: unknown): DirectoryChange {
+  const f = fields(value, ["path", "deleted"], ["expectedRevision"]);
+  check(typeof f.deleted === "boolean", "Invalid directory deletion flag");
+  check(
+    !f.deleted || Object.hasOwn(f, "expectedRevision"),
+    "Deletion requires directory revision",
+  );
+  return {
+    path: path(f.path),
+    deleted: f.deleted,
+    ...(Object.hasOwn(f, "expectedRevision")
+      ? { expectedRevision: counter(f.expectedRevision, true) }
+      : {}),
+  };
+}
 function group(value: unknown): CommittedGroup {
-  const f = fields(value, [
-    "groupId",
-    "deviceId",
-    "operationId",
-    "cursor",
-    "files",
-  ]);
+  const f = fields(
+    value,
+    ["groupId", "deviceId", "operationId", "cursor", "files"],
+    ["directories"],
+  );
+  const directories = Object.hasOwn(f, "directories")
+    ? list(f.directories, 0, MAX_GROUP_CHANGES, directoryState)
+    : [];
+  unique(directories.map((d) => d.path));
   const result = {
     groupId: id(f.groupId, "grp"),
     deviceId: id(f.deviceId, "dev"),
     operationId: id(f.operationId, "op"),
     cursor: cursor(f.cursor),
-    files: list(f.files, 1, MAX_GROUP_CHANGES, fileState),
+    files: list(f.files, 0, MAX_GROUP_CHANGES, fileState),
+    ...(directories.length ? { directories } : {}),
   };
+  check(
+    result.files.length + directories.length > 0 &&
+      result.files.length + directories.length <= MAX_GROUP_CHANGES,
+    "Invalid group size",
+  );
   check(
     BigInt(result.cursor.sequence) > 0n,
     "Committed sequence must be positive",
@@ -438,16 +472,29 @@ function message(value: unknown): Message {
       };
     }
     case "operation": {
-      const f = fields(value, [
-        "type",
-        "vaultId",
-        "deviceId",
-        "operationId",
-        "groupId",
-        "epoch",
-        "changes",
-      ]);
-      const changes = list(f.changes, 1, MAX_GROUP_CHANGES, change);
+      const f = fields(
+        value,
+        [
+          "type",
+          "vaultId",
+          "deviceId",
+          "operationId",
+          "groupId",
+          "epoch",
+          "changes",
+        ],
+        ["directories"],
+      );
+      const directories = Object.hasOwn(f, "directories")
+        ? list(f.directories, 0, MAX_GROUP_CHANGES, directoryChange)
+        : [];
+      unique(directories.map((d) => d.path));
+      const changes = list(f.changes, 0, MAX_GROUP_CHANGES, change);
+      check(
+        changes.length + directories.length > 0 &&
+          changes.length + directories.length <= MAX_GROUP_CHANGES,
+        "Invalid change count",
+      );
       unique(changes.map((c) => c.fileId));
       unique(
         changes.flatMap((c) =>
@@ -462,6 +509,7 @@ function message(value: unknown): Message {
         groupId: id(f.groupId, "grp"),
         epoch: id(f.epoch, "epc"),
         changes,
+        ...(directories.length ? { directories } : {}),
       };
     }
     case "operation_result": {

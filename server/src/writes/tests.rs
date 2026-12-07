@@ -1,5 +1,6 @@
 use super::*;
 mod contract;
+mod directories;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::{path::Path, sync::Arc};
 
@@ -40,6 +41,7 @@ fn update(n: u32, base: u32, bytes: &[u8]) -> Change {
 }
 fn operation(n: u32, changes: Vec<Change>) -> Operation {
     Operation {
+        directories: Vec::new(),
         vault_id: vault(),
         device_id: DeviceId::try_from(DEVICE.to_owned()).expect("fixture"),
         epoch: Epoch::try_from(EPOCH.to_owned()).expect("fixture"),
@@ -173,11 +175,11 @@ fn validation_and_access_fail_before_publication() -> TestResult {
     assert!(store
         .apply_json(
             &actor,
-            r#"{"protocolVersion":1,"message":{"type":"operation","unknown":true}}"#
+            r#"{"protocolVersion":2,"message":{"type":"operation","unknown":true}}"#
         )
         .is_err());
     let encoded = encode_json(&Envelope {
-        protocol_version: 1,
+        protocol_version: 2,
         message: Message::Operation(operation(2, vec![create(2, "A.md", b"good")])),
     })?;
     assert!(store

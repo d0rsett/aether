@@ -132,6 +132,21 @@ impl Store {
         {
             return Err(Error::Binding);
         }
+        for group in &page.groups {
+            let bases = self.bases(binding)?;
+            let structural = crate::namespace::structural(group, &bases);
+            if structural
+                && group.files.iter().any(|s| {
+                    s.file_id() == file
+                        && bases
+                            .iter()
+                            .find(|b| b.file.file_id() == file)
+                            .is_none_or(|b| file_revision(s) > file_revision(&b.file))
+                })
+            {
+                return Err(Error::Remote("Получена файловая группа. Выполните обмен файлами хранилища, чтобы применить её целиком.".into()));
+            }
+        }
         let files: Vec<_> = page
             .groups
             .into_iter()
@@ -210,6 +225,30 @@ impl Store {
     }
 }
 
+pub(crate) fn position_group(
+    db: &rusqlite::Connection,
+    binding: &Binding,
+    group: &CommittedGroup,
+) -> Result<()> {
+    for file in &group.files {
+        let previous: Option<String> = db
+            .query_row(
+                "SELECT cursor_json FROM note_positions WHERE binding_id=?1 AND file_id=?2",
+                params![binding.id, file.file_id().as_str()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if previous
+            .as_deref()
+            .map(decode::<Cursor>)
+            .transpose()?
+            .is_none_or(|c| c.sequence.number() < group.cursor.sequence.number())
+        {
+            position(db, binding, file.file_id(), &group.cursor)?;
+        }
+    }
+    Ok(())
+}
 fn position(
     db: &rusqlite::Connection,
     binding: &Binding,

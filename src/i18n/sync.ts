@@ -239,4 +239,67 @@ export const syncEnglish: Record<string, string> = {
     "Could not verify the stored device secret.",
   "Подключение не завершено. Проверьте список устройств на сервере и отзовите незавершённое подключение.":
     "Connection setup did not finish. Check the server's device list and revoke the unfinished connection.",
+
+  "Обменять файлы и папки с сервером": "Exchange files and folders with server",
+  "Предпросмотр объединения папок": "Preview folder merge",
+  "Объединить папки": "Merge folders",
+  "Исходная папка внутри хранилища": "Source folder inside the vault",
+  "Заполненная папка назначения внутри хранилища":
+    "Existing destination folder inside the vault",
+  "Применить выбранное": "Apply selection",
+  "Новый файл": "New entry",
+  "Одинаковое содержимое": "Identical content",
+  "Разное содержимое": "Different content",
+  "Несовместимые типы": "Incompatible types",
+  "Возможно удалён в папке назначения": "Possibly deleted at destination",
+  "Выберите переносимые файлы и их новые родительские папки. При совпадении пути выбранное содержимое заменяет файл назначения; обе версии сохраняются для восстановления. Неотмеченные записи остаются на месте.":
+    "Select files to move and their new parent folders. At an occupied file path, selected content replaces the destination; both versions remain recoverable. Unchecked entries stay in place.",
+  "Конфликты файловых групп": "File group conflicts",
+  "Группа применяется целиком. Сохраните локальные правки отдельно, восстановите ожидаемые файлы или освободите занятые пути, затем повторите группу. Полученные и локальные версии сохранены.":
+    "A group applies as a whole. Save local edits separately, restore expected files or free occupied paths, then retry the group. Received and local versions are retained.",
+  "Повторить группу": "Retry group",
+  "Отменить отправку": "Cancel outgoing group",
+  "Отменить отправку группы": "Cancel outgoing group",
+  "Локальная операция будет возвращена к состоянию до группы. Её версии останутся в восстановимых копиях. Неизвестный результат отправки отменить нельзя.":
+    "The local operation returns to its state before this group. Its versions remain in recovery copies. An unknown send outcome cannot be cancelled.",
+  "Отправка локальной группы ожидает восстановления или решения отказа сервера.":
+    "The outgoing group is waiting for recovery or a decision on the server rejection.",
+  "Выбранные файлы объединены. Группа подготовлена к обмену.":
+    "Selected files merged. The group is ready for exchange.",
+  "Файловая группа ожидает решения. Локальные файлы и полученные версии сохранены.":
+    "A file group needs a decision. Local files and received versions are retained.",
+  "Обмен файлами завершён.": "File exchange completed.",
+  "Обмен файлами прерван. Повторите действие для продолжения.":
+    "File exchange interrupted. Retry to continue.",
+  "Применение плана объединения доступно в подключённом хранилище.":
+    "Applying a folder merge requires a connected vault.",
+  "Сначала сохраните открытые правки отдельно.":
+    "Save open edits separately first.",
+  "Сначала отмените более поздние локальные группы.":
+    "Cancel later local groups first.",
+  "Результат отправки ещё неизвестен. Сначала повторите обмен.":
+    "The send outcome is still unknown. Retry exchange first.",
+  "После обновления сначала выполните обмен файлами и папками с сервером.":
+    "After updating, exchange files and folders with the server first.",
+  "Сначала завершите ожидающий обмен или восстановление файловой группы.":
+    "Finish pending exchange or recover the file group first.",
+  "Сначала завершите предыдущую файловую группу.":
+    "Complete the preceding file group first.",
+  "Сначала завершите файловую группу этой заметки.":
+    "Complete this note’s file group first.",
+  "Получена файловая группа. Выполните обмен файлами хранилища, чтобы применить её целиком.":
+    "A file group was received. Exchange vault files to apply it as a whole.",
+  "Операция выполнена локально; запись обмена не завершена. Повторите обмен файлами для восстановления.":
+    "The local operation completed; its exchange record is unfinished. Retry file exchange to recover.",
+  "Не выбраны файлы для объединения.": "No entries selected for merge.",
+  "Выберите также родительскую папку.": "Select the parent folder too.",
+  "Группа файлов превышает 128 МиБ. Выполните операцию частями.":
+    "The file group exceeds 128 MiB. Split the operation.",
+  "Хранилище превышает лимит предпросмотра объединения: 512 МиБ.":
+    "The vault exceeds the folder merge preview limit of 512 MiB.",
+  "Служебные каталоги не участвуют в обмене.":
+    "Application metadata folders are excluded from exchange.",
+  "Недопустимый или совпадающий путь файла.": "Invalid or colliding file path.",
+  "Восстановите файл назначения или завершите его удаление обменом с сервером, затем обновите предпросмотр.":
+    "Restore the destination file or finish synchronizing its deletion, then refresh the preview.",
 };

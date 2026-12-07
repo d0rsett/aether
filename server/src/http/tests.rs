@@ -177,7 +177,7 @@ fn operation(device: &str, n: u32, revision: Option<u32>, bytes: &[u8]) -> Strin
     } else {
         json!({"kind":"create","fileId":FILE,"path":"Note.md","content":content})
     };
-    json!({"protocolVersion":1,"message":{"type":"operation","vaultId":VAULT,"deviceId":device,"operationId":format!("op_{n:032x}"),"groupId":format!("grp_{n:032x}"),"epoch":EPOCH,"changes":[change]}}).to_string()
+    json!({"protocolVersion":2,"message":{"type":"operation","vaultId":VAULT,"deviceId":device,"operationId":format!("op_{n:032x}"),"groupId":format!("grp_{n:032x}"),"epoch":EPOCH,"changes":[change]}}).to_string()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -232,7 +232,7 @@ async fn cookie_login_writes_retries_reads_history_and_logout_use_real_http() ->
     .await;
     assert_eq!(history.status, 200);
     assert_eq!(history.body, b"\xef\xbb\xbfOld\r\n");
-    let journal=json!({"protocolVersion":1,"message":{"type":"journal_request","vaultId":VAULT,"after":{"epoch":EPOCH,"sequence":"0"},"limit":100}}).to_string();
+    let journal=json!({"protocolVersion":2,"message":{"type":"journal_request","vaultId":VAULT,"after":{"epoch":EPOCH,"sequence":"0"},"limit":100}}).to_string();
     let events = request(address, "POST", "/api/journal", &headers, &journal).await;
     assert_eq!(events.status, 200);
     assert_eq!(
@@ -428,11 +428,11 @@ async fn bounded_bodies_protocol_negotiation_and_auth_failure_budgets_are_enforc
         "POST",
         "/api/journal",
         &format!("{headers}X-Request-Id: caller-secret\r\n"),
-        r#"{"protocolVersion":2,"message":{}}"#,
+        r#"{"protocolVersion":99,"message":{}}"#,
     )
     .await;
     assert_eq!(invalid.status, 426);
-    assert_eq!(invalid.json()["error"]["supportedVersions"], json!([1]));
+    assert_eq!(invalid.json()["error"]["supportedVersions"], json!([2]));
     assert_ne!(invalid.header("x-request-id"), Some("caller-secret"));
     // Anonymous failures cannot spend this authenticated device's request quota.
     for _ in 0..125 {

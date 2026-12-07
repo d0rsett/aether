@@ -1,12 +1,12 @@
-# Aether minimal exchange protocol, version 1
+# Aether minimal exchange protocol, version 2
 
 [Русский](sync-protocol.ru.md) · [Implementation plan](server-sync-implementation-plan.md) · [Environment boundaries](server-sync-stage-1-2.md)
 
-The `aether-protocol` Rust package and TypeScript codec validate protocol v1 messages. The server uses this contract for [coordinated storage](server-writes.md) and [authenticated HTTP operations and journal pages](server-access.md). The [browser editor](browser-editor.md) uses v1 envelopes for explicit note creation and saving. Uploads and automatic synchronization remain later workflows.
+The `aether-protocol` Rust package and TypeScript codec validate protocol v2 messages. The server uses this contract for [coordinated storage](server-writes.md) and [authenticated HTTP operations and journal pages](server-access.md). The [browser editor](browser-editor.md) uses v2 envelopes for explicit note creation and saving. Bounded attachment uploads and explicit desktop filesystem exchange use the same contract; background synchronization remains a later workflow.
 
 ## 1. Encoding and compatibility
 
-Each UTF-8 JSON envelope has required protocolVersion: 1 and message fields. message.type selects hello, operation, operation_result, journal_request, journal_page, or error. Canonical examples are in the [shared fixtures](../fixtures/protocol/v1.json).
+Each UTF-8 JSON envelope has required protocolVersion: 2 and message fields. message.type selects hello, operation, operation_result, journal_request, journal_page, or error. Canonical examples are in the [shared fixtures](../fixtures/protocol/v2.json).
 
 - Maximum serialized body size is 2 MiB. Future HTTP handlers must bound bodies before parsing; codecs also enforce this ceiling.
 - Unsupported versions are identified before interpreting their fields. Zero, strings, fractional versions, and values outside u32 are invalid.
@@ -164,3 +164,9 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 CI runs TS fixtures with frontend tests and independent Rust tests/fmt/clippy for the root workspace. Existing host/core commands remain. Formatting includes fixtures; target output remains ignored. Building the new workspace neither launches the app nor changes vaults.
 
 Fixtures cover all message/error shapes, Unicode/BOM/CRLF/empty content, upload references, exact large counters, optional fields, malformed identities/revisions/paths, version negotiation, unknown fields, duplicate group members, journal ordering, pagination, and limits. They verify both encoders/decoders, not actual authentication, receipts, disk durability, atomic application, or networking, which belong to later stages.
+
+## Directories and complete snapshots
+
+Version 2 adds an optional `directories` array to operations and committed groups. A directory change contains `path`, `deleted` and `expectedRevision` (required for deletion). Directory revisions belong to paths; a folder rename deletes old directory paths and creates new ones while preserving file IDs. The combined limit is 128 file and directory changes.
+
+Complete snapshots include `protocolVersion`, `fileCount` and `directoryCount`; pages combine files, file tombstones, directories and directory tombstones. An older snapshot without a version is version 1 and cannot prove directory completeness. Clients establish structural baselines only from a new version 2 snapshot with retained acquisition provenance. See [filesystem exchange](server-stage-7-2.md).

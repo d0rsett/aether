@@ -365,6 +365,7 @@ fn renamed_or_missing_old_identity_cannot_capture_an_unrelated_path_or_block_oth
             .apply(
                 &remote.actor,
                 Operation {
+                    directories: Vec::new(),
                     vault_id: remote.binding.vault_id.clone(),
                     device_id: remote.binding.device_id.clone(),
                     epoch: remote.binding.epoch.clone(),

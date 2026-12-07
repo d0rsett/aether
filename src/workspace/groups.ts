@@ -283,8 +283,16 @@ export function reconcileGroups(
   const assigned = new Set<string>();
   for (const id of ids) {
     const group = current[id];
-    const remap = (path: string) =>
-      rename && path === rename.from ? rename.to : path;
+    const remap = (path: string) => {
+      if (action?.type === "reconcileFiles") {
+        const change = action.changes.find((c) => c.path === path);
+        const original = previous.tabs.find((t) => t.path === path);
+        return change && original && change.instance === original.instance
+          ? (change.destination ?? path)
+          : path;
+      }
+      return rename && path === rename.from ? rename.to : path;
+    };
     const tabs = [...new Set(group.tabs.map(remap))].filter((path) => {
       if (
         !available.has(path) ||

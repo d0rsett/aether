@@ -90,7 +90,8 @@ pub(super) fn content(
     let sql = "SELECT f.bytes FROM initial_files f JOIN initial_transfers t ON t.id=f.transfer_id WHERE (t.binding_id=?1 OR t.output_binding=?1) AND f.file_id=?2 AND f.bytes IS NOT NULL AND json_extract(f.state_json,'$.sha256')=?3
         UNION ALL SELECT f.bytes FROM reconciliation_files f JOIN reconciliation_runs r ON r.id=f.run_id WHERE r.binding_id=?1 AND f.file_id=?2 AND json_extract(f.state_json,'$.sha256')=?3
         UNION ALL SELECT bytes FROM note_incoming WHERE binding_id=?1 AND file_id=?2 AND bytes IS NOT NULL AND json_extract(state_json,'$.sha256')=?3
-        UNION ALL SELECT bytes FROM local_saves WHERE binding_id=?1 AND file_id=?2 AND after_hash=?3";
+        UNION ALL SELECT bytes FROM local_saves WHERE binding_id=?1 AND file_id=?2 AND after_hash=?3
+        UNION ALL SELECT o.bytes FROM namespace_objects o JOIN namespace_jobs j ON j.id=o.job_id JOIN json_each(j.remote_json,'$.files') f WHERE j.binding_id=?1 AND json_extract(f.value,'$.fileId')=?2 AND o.sha256=?3 AND json_extract(f.value,'$.sha256')=?3";
     let mut query = db.prepare(sql)?;
     for row in query.query_map(
         params![binding.id, file_id.as_str(), sha256.as_str()],

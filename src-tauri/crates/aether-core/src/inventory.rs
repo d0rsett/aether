@@ -2,7 +2,7 @@
 use crate::{files::file_revision, vault::Vault, Error, Result};
 use std::collections::BTreeMap;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Stamp {
     Directory,
     File { sha256: String, bytes: u64 },

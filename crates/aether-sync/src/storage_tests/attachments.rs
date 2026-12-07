@@ -352,7 +352,7 @@ fn schema_eleven_upgrade_keeps_queued_requests_and_original_files_intact() {
     store
         .db
         .execute_batch(
-            "DROP TABLE received_attachment_contents; DROP TABLE note_attachment_dependencies; DROP TABLE attachment_dependency_captures; DROP TABLE observed_attachments; DROP TABLE incoming_attachments; DROP TABLE saved_attachments; DROP TABLE attachment_captures; PRAGMA user_version=11;",
+            "DROP TABLE namespace_snapshot_runs; ALTER TABLE initial_transfers DROP COLUMN namespace_version; DROP TABLE namespace_objects; DROP TABLE namespace_jobs; DROP TABLE namespace_cursors; DROP TABLE directory_bases; DROP TABLE initial_directories; DROP TABLE reconciliation_directories; DROP TABLE received_attachment_contents; DROP TABLE note_attachment_dependencies; DROP TABLE attachment_dependency_captures; DROP TABLE observed_attachments; DROP TABLE incoming_attachments; DROP TABLE saved_attachments; DROP TABLE attachment_captures; PRAGMA user_version=11;",
         )
         .unwrap();
     drop(store);
@@ -361,7 +361,7 @@ fn schema_eleven_upgrade_keeps_queued_requests_and_original_files_intact() {
         .db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 13);
     assert_eq!(
         upgraded.enqueue_next_save(&binding).unwrap().unwrap(),
         queued

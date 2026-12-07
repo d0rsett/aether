@@ -65,10 +65,22 @@ impl Store {
         }
         let id = crate::identifier()?;
         let tx = self.db.transaction()?;
-        tx.execute("INSERT INTO initial_transfers(id,source_path,folder_identity,direction) VALUES(?1,?2,?3,'upload')",params![id,vault.info().id,vault.directory_identity()?])?;
+        tx.execute("INSERT INTO initial_transfers(id,source_path,folder_identity,direction,namespace_version) VALUES(?1,?2,?3,'upload',2)",params![id,vault.info().id,vault.directory_identity()?])?;
         let mut total = 0u64;
         let mut position = 0;
         for (path, stamp) in inventory {
+            if stamp == Stamp::Directory {
+                let state = DirectoryState {
+                    path: scalar(&path)?,
+                    revision: scalar("1")?,
+                    deleted: false,
+                };
+                tx.execute(
+                    "INSERT INTO initial_directories VALUES(?1,?2,?3)",
+                    params![id, path, json(&state)?],
+                )?;
+                continue;
+            }
             let Stamp::File {
                 sha256,
                 bytes: byte_length,
@@ -106,6 +118,13 @@ impl Store {
         )?;
         let rows = query.query_map([id], |r| r.get::<_, String>(0))?;
         rows.map(|row| decode(&row?)).collect()
+    }
+    pub fn initial_directory_states(&self, id: &str) -> Result<Vec<DirectoryState>> {
+        self.db
+            .prepare("SELECT json FROM initial_directories WHERE transfer_id=?1 ORDER BY path")?
+            .query_map([id], |r| r.get::<_, String>(0))?
+            .map(|r| decode(&r?))
+            .collect()
     }
     pub fn initial_bytes(&self, id: &str, file: &FileId) -> Result<Option<Vec<u8>>> {
         Ok(self.db.query_row(

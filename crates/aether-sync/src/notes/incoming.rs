@@ -25,6 +25,11 @@ impl Store {
             return Err(Error::Invalid);
         }
         let file = base.file.file_id();
+        if crate::namespace::held(&self.db, binding, file)? {
+            return Err(Error::Remote(
+                "Сначала завершите файловую группу этой заметки.".into(),
+            ));
+        }
         if event.cursor.epoch != binding.epoch
             || event.cursor.sequence.number() < self.note_position(binding, file)?.sequence.number()
             || event.through.epoch != binding.epoch
@@ -168,6 +173,11 @@ impl Store {
             |r| r.get(0),
         )?;
         let state: FileState = decode(&state)?;
+        if crate::namespace::held(&self.db, binding, state.file_id())? {
+            return Err(Error::Remote(
+                "Сначала завершите файловую группу этой заметки.".into(),
+            ));
+        }
         verify(&state, bytes.as_deref())?;
         let current = current_bytes(vault, &path)?;
         let hash = current.as_deref().map(revision);

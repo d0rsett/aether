@@ -160,6 +160,7 @@ impl Store {
             return Ok(snapshot);
         }
         db.execute("DELETE FROM initial_snapshot_files WHERE snapshot_id IN (SELECT id FROM initial_snapshots WHERE expires_at<=?1)",[now()?])?;
+        db.execute("DELETE FROM snapshot_directories WHERE snapshot_id IN (SELECT id FROM initial_snapshots WHERE expires_at<=?1)",[now()?])?;
         let active: i64 = db.query_row(
             "SELECT count(*) FROM initial_snapshots WHERE expires_at>?1",
             [now()?],
@@ -174,7 +175,7 @@ impl Store {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         let ids = db
-            .prepare("SELECT id FROM files WHERE vault_id=?1 AND deleted=0 ORDER BY id LIMIT ?2")?
+            .prepare("SELECT id FROM files WHERE vault_id=?1 ORDER BY id LIMIT ?2")?
             .query_map(params![vault.as_str(), MAX_SNAPSHOT_FILES + 1], |r| {
                 r.get::<_, String>(0)
             })?
@@ -182,7 +183,13 @@ impl Store {
         if ids.len() > MAX_SNAPSHOT_FILES as usize {
             return protocol(ProtocolError::QuotaExceeded {});
         }
+        let directories = super::directories::states(&db, vault)?;
+        if directories.len() > 16384 {
+            return protocol(ProtocolError::QuotaExceeded {});
+        }
         let snapshot = Snapshot {
+            protocol_version: PROTOCOL_VERSION,
+            directory_count: directories.len() as u32,
             id: id.clone(),
             vault_id: vault.clone(),
             cursor: Cursor {
@@ -195,7 +202,7 @@ impl Store {
         };
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         tx.execute(
-            "INSERT INTO initial_snapshots VALUES(?1,?2,?3,?4,?5,?6,?7,0)",
+            "INSERT INTO initial_snapshots(id,vault_id,device_id,epoch,sequence,expires_at,file_count,byte_length,protocol_version) VALUES(?1,?2,?3,?4,?5,?6,?7,0,2)",
             params![
                 snapshot.id.as_str(),
                 vault.as_str(),
@@ -206,10 +213,34 @@ impl Store {
                 snapshot.file_count
             ],
         )?;
+        for state in &directories {
+            tx.execute(
+                "INSERT INTO snapshot_directories VALUES(?1,?2,?3,?4)",
+                params![
+                    id.as_str(),
+                    state.path.as_str(),
+                    state.revision.as_str(),
+                    state.deleted
+                ],
+            )?;
+        }
         let folder = self.vault(vault)?;
         let mut total = 0;
         for (index, id) in ids.into_iter().enumerate() {
             let state = load_state(&tx, vault, &scalar(id)?)?.ok_or(Error::Schema)?;
+            if matches!(state, FileState::Deleted { .. }) {
+                tx.execute(
+                    "INSERT INTO initial_snapshot_files VALUES(?1,?2,?3,?4,?5)",
+                    params![
+                        snapshot.id.as_str(),
+                        index as i64,
+                        state.file_id().as_str(),
+                        serde_json::to_string(&state)?,
+                        Vec::<u8>::new()
+                    ],
+                )?;
+                continue;
+            }
             let FileState::Live {
                 ref sha256,
                 byte_length,
@@ -266,6 +297,16 @@ impl Store {
             return Err(Error::SnapshotExpired);
         }
         Ok(Snapshot {
+            directory_count: db.query_row(
+                "SELECT count(*) FROM snapshot_directories WHERE snapshot_id=?1",
+                [id.as_str()],
+                |r| r.get(0),
+            )?,
+            protocol_version: db.query_row(
+                "SELECT protocol_version FROM initial_snapshots WHERE id=?1",
+                [id.as_str()],
+                |r| r.get(0),
+            )?,
             id: id.clone(),
             vault_id: vault,
             cursor: Cursor {
@@ -290,6 +331,10 @@ impl Store {
             [id.as_str()],
         )?;
         tx.execute(
+            "DELETE FROM snapshot_directories WHERE snapshot_id=?1",
+            [id.as_str()],
+        )?;
+        tx.execute(
             "UPDATE initial_snapshots SET expires_at=0 WHERE id=?1",
             [id.as_str()],
         )?;
@@ -305,7 +350,7 @@ impl Store {
         let _gate = self.gate.lock().map_err(|_| Error::Task)?;
         let db = self.connection()?;
         let snapshot = self.snapshot_record(&db, actor, id)?;
-        if offset > snapshot.file_count {
+        if offset > snapshot.file_count + snapshot.directory_count {
             return invalid();
         }
         let rows=db.prepare("SELECT state_json FROM initial_snapshot_files WHERE snapshot_id=?1 AND position>=?2 ORDER BY position LIMIT 128")?.query_map(params![id.as_str(),offset],|r|r.get::<_,String>(0))?.collect::<std::result::Result<Vec<_>,_>>()?;
@@ -313,8 +358,13 @@ impl Store {
             .into_iter()
             .map(|s| serde_json::from_str(&s))
             .collect::<std::result::Result<Vec<FileState>, _>>()?;
-        let has_more = offset + (files.len() as u32) < snapshot.file_count;
+        let directories = db.prepare("SELECT path,revision,deleted FROM snapshot_directories WHERE snapshot_id=?1 ORDER BY path LIMIT ?2 OFFSET ?3")?
+            .query_map(params![id.as_str(),(128-files.len()) as u32,offset.saturating_sub(snapshot.file_count)],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?,r.get::<_,bool>(2)?)))?
+            .collect::<std::result::Result<Vec<_>,_>>()?.into_iter().map(|(path,rev,deleted)|Ok(DirectoryState{path:scalar(path)?,revision:scalar(rev.to_string())?,deleted})).collect::<Result<Vec<_>>>()?;
+        let has_more = offset + files.len() as u32 + (directories.len() as u32)
+            < snapshot.file_count + snapshot.directory_count;
         let page = SnapshotPage {
+            directories,
             snapshot,
             offset,
             files,

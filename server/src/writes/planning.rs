@@ -136,6 +136,19 @@ impl Store {
             .map_err(validate_path_error)?;
         let mut objects = Objects::new();
         let mut changes = Vec::new();
+        let count: i64 = db.query_row(
+            "SELECT count(*) FROM files WHERE vault_id=?1",
+            [operation.vault_id.as_str()],
+            |r| r.get(0),
+        )?;
+        let additions = operation
+            .changes
+            .iter()
+            .filter(|c| matches!(c, Change::Create { .. }))
+            .count();
+        if additions > 0 && count as usize + additions > 16384 {
+            return protocol(ProtocolError::QuotaExceeded {});
+        }
         for change in &operation.changes {
             let before = load_state(db, &operation.vault_id, change.file_id())?;
             if let Change::Create { path, .. } | Change::Rename { path, .. } = change {
@@ -143,6 +156,11 @@ impl Store {
                     .resolve(path.as_str(), false)
                     .map_err(validate_path_error)?
                     .exists()
+                    && !before.as_ref().is_some_and(|s| {
+                        state_hash(s).is_some()
+                            && state_path(s).to_lowercase() == path.as_str().to_lowercase()
+                            && state_path(s) != path.as_str()
+                    })
                 {
                     return conflict(change, before.as_ref());
                 }
@@ -256,85 +274,54 @@ impl Store {
             };
             changes.push(PlannedChange { before, after });
         }
-        // All destinations refer to the initial state. Occupied-path swaps are
-        // intentionally outside protocol v1, even when their source is deleted.
-        let all: Vec<(String, String)> = db
+        let directory_plan = super::directories::plan(db, &operation, &changes)?;
+        // Type transitions need a different recovery model. Reject before the
+        // durable intent, never leave a prepared file intent facing a directory.
+        for change in &changes {
+            if change.before.as_ref().is_some_and(|s| {
+                directory_plan
+                    .created
+                    .iter()
+                    .any(|d| d.to_lowercase() == state_path(s).to_lowercase())
+            }) || directory_plan.removed.iter().any(|d| {
+                d.to_lowercase() == state_path(&change.after).to_lowercase()
+                    && state_hash(&change.after).is_some()
+            }) {
+                return invalid();
+            }
+        }
+        let mut final_directories: BTreeSet<String> = db
+            .prepare("SELECT path FROM directories WHERE vault_id=?1")?
+            .query_map([operation.vault_id.as_str()], |r| r.get(0))?
+            .collect::<std::result::Result<_, _>>()?;
+        for path in &directory_plan.removed {
+            final_directories.remove(path);
+        }
+        final_directories.extend(directory_plan.created.iter().cloned());
+        let mut final_files: BTreeMap<String, String> = db
             .prepare("SELECT id,path FROM files WHERE vault_id=?1 AND deleted=0")?
             .query_map([operation.vault_id.as_str()], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })?
             .collect::<std::result::Result<_, _>>()?;
-        let mut paths: BTreeSet<String> = all
-            .into_iter()
-            .map(|(_, path)| path.to_lowercase())
-            .collect();
-        for (index, change) in changes.iter().enumerate() {
-            if matches!(
-                operation.changes[index],
-                Change::Create { .. } | Change::Rename { .. }
-            ) && !paths.insert(state_path(&change.after).to_lowercase())
-            {
-                return conflict(&operation.changes[index], change.before.as_ref());
+        for change in &changes {
+            final_files.remove(change.after.file_id().as_str());
+            if state_hash(&change.after).is_some() {
+                final_files.insert(
+                    change.after.file_id().as_str().to_owned(),
+                    state_path(&change.after).to_owned(),
+                );
             }
         }
-        let existing: Vec<String> = db
-            .prepare("SELECT path FROM directories WHERE vault_id=?1")?
-            .query_map([operation.vault_id.as_str()], |r| r.get(0))?
-            .collect::<std::result::Result<_, _>>()?;
-        let mut directories = BTreeSet::new();
-        let mut directory_case = BTreeMap::new();
-        for path in &existing {
-            directory_case.insert(path.to_lowercase(), path.clone());
-        }
-        for path in changes
-            .iter()
-            .filter(|c| state_hash(&c.after).is_some())
-            .map(|c| state_path(&c.after))
-        {
-            let mut prefix = String::new();
-            let parts: Vec<_> = path.split('/').collect();
-            for part in &parts[..parts.len() - 1] {
-                if !prefix.is_empty() {
-                    prefix.push('/');
-                }
-                prefix.push_str(part);
-                let folded = prefix.to_lowercase();
-                if paths.contains(&folded) {
-                    return invalid();
-                }
-                if directory_case.get(&folded).is_some_and(|p| p != &prefix) {
-                    return invalid();
-                }
-                directory_case.insert(folded, prefix.clone());
-                if !existing.contains(&prefix) {
-                    directories.insert(prefix.clone());
-                }
-            }
-        }
-        if directory_case.keys().any(|d| paths.contains(d)) {
-            return invalid();
-        }
-        let destinations: Vec<String> = operation
-            .changes
-            .iter()
-            .filter_map(|c| match c {
-                Change::Create { path, .. } | Change::Rename { path, .. } => {
-                    Some(path.as_str().to_owned())
-                }
-                _ => None,
-            })
-            .collect();
         vault
-            .validate_new_paths(&destinations, &scratch)
-            .map_err(|error| match error {
-                aether_core::Error::Conflict
-                | aether_core::Error::AlreadyExists
-                | aether_core::Error::InvalidPath(_) => {
-                    Error::Protocol(ProtocolError::InvalidRequest {})
-                }
-                other => Error::Core(other),
-            })?;
+            .validate_namespace(
+                &final_directories.into_iter().collect::<Vec<_>>(),
+                &final_files.into_values().collect::<Vec<_>>(),
+                &scratch,
+            )
+            .map_err(validate_path_error)?;
         let group = CommittedGroup {
+            directories: directory_plan.states,
             group_id: operation.group_id.clone(),
             device_id: operation.device_id.clone(),
             operation_id: operation.operation_id.clone(),
@@ -355,7 +342,8 @@ impl Store {
                 operation,
                 result,
                 changes,
-                directories: directories.into_iter().collect(),
+                directories: directory_plan.created,
+                removed_directories: directory_plan.removed,
             },
             objects,
         ))

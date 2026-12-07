@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub use snapshot::*;
 use std::collections::BTreeSet;
 
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 pub const MAX_JSON_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_INLINE_BYTES: u32 = 1024 * 1024;
 pub const MAX_FILE_BYTES: u32 = 64 * 1024 * 1024;
@@ -127,9 +127,33 @@ impl Change {
     }
 }
 
+/// Directories have path identity. Rename deletes old paths and creates new
+/// paths in one group; file identities remain stable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryChange {
+    pub path: RelativePath,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub expected_revision: Option<Revision>,
+    pub deleted: bool,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryState {
+    pub path: RelativePath,
+    pub revision: Revision,
+    pub deleted: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Operation {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub directories: Vec<DirectoryChange>,
     pub vault_id: VaultId,
     pub device_id: DeviceId,
     pub operation_id: OperationId,
@@ -171,6 +195,8 @@ impl FileState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CommittedGroup {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub directories: Vec<DirectoryState>,
     pub group_id: GroupId,
     pub device_id: DeviceId,
     pub operation_id: OperationId,
@@ -353,15 +379,25 @@ fn validate_content(content: &Content) -> Check {
         }
     }
 }
+fn validate_directories(directories: &[DirectoryState]) -> Check {
+    let mut paths = BTreeSet::new();
+    require(directories.len() <= 16384, "Too many directories")?;
+    for directory in directories {
+        require(paths.insert(&directory.path), "Duplicate directory path")?;
+    }
+    Ok(())
+}
 fn validate_group(group: &CommittedGroup) -> Check {
     require(
         group.cursor.sequence.number() > 0,
         "Committed sequence must be positive",
     )?;
     require(
-        !group.files.is_empty() && group.files.len() <= MAX_GROUP_CHANGES,
+        !(group.files.is_empty() && group.directories.is_empty())
+            && group.files.len() + group.directories.len() <= MAX_GROUP_CHANGES,
         "Invalid group size",
     )?;
+    validate_directories(&group.directories)?;
     let mut seen = BTreeSet::new();
     let mut paths = BTreeSet::new();
     for file in &group.files {
@@ -402,9 +438,22 @@ impl Envelope {
             }
             Message::Operation(operation) => {
                 require(
-                    !operation.changes.is_empty() && operation.changes.len() <= MAX_GROUP_CHANGES,
+                    !(operation.changes.is_empty() && operation.directories.is_empty())
+                        && operation.changes.len() + operation.directories.len()
+                            <= MAX_GROUP_CHANGES,
                     "Invalid change count",
                 )?;
+                let mut directory_paths = BTreeSet::new();
+                for directory in &operation.directories {
+                    require(
+                        directory_paths.insert(&directory.path),
+                        "Duplicate directory path",
+                    )?;
+                    require(
+                        !directory.deleted || directory.expected_revision.is_some(),
+                        "Deletion requires a directory revision",
+                    )?;
+                }
                 let mut files = BTreeSet::new();
                 let mut paths = BTreeSet::new();
                 for change in &operation.changes {

@@ -44,6 +44,7 @@ pub struct Plan {
     manifest: Manifest,
     contents: Vec<(String, String)>,
     stamps: BTreeMap<String, String>,
+    replacement_revision: Option<String>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +73,8 @@ struct Manifest {
     asset: bool,
     #[serde(default)]
     tree: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    namespace: Option<crate::namespace::Group>,
 }
 #[derive(Default, Serialize, Deserialize)]
 struct Pointer {
@@ -105,6 +108,11 @@ fn remap(path: &str, from: &str, to: &str, directory: bool) -> String {
     } else {
         path.into()
     }
+}
+fn confirmed_case_rename(v: &Vault, from: &str, to: &str) -> Result<bool> {
+    Ok(from != to
+        && from.to_lowercase() == to.to_lowercase()
+        && same_file::is_same_file(v.resolve(from, false)?, v.resolve(to, false)?)?)
 }
 
 fn inventory(v: &Vault, folder: &str) -> Result<BTreeMap<String, String>> {
@@ -283,6 +291,19 @@ fn database<'a>(notes: impl Iterator<Item = (String, &'a str)>) -> Result<Connec
     }
     Ok(db)
 }
+fn resolve_wiki(
+    db: &Connection,
+    source: &str,
+    target: &str,
+    paths: &[&str],
+) -> Result<Option<String>> {
+    let note = links::resolve(db, source, target)?;
+    if note.path.is_some() {
+        return Ok(note.path);
+    }
+    Ok(crate::attachments::resolve_known(source, target, paths).ok())
+}
+
 fn canvas_path(path: &str) -> bool {
     crate::vault::is_canvas(std::path::Path::new(path))
 }
@@ -550,8 +571,55 @@ fn relative_url(source: &str, target: &str) -> String {
 }
 
 impl Plan {
+    /// Project the existing checked rename/link plan into one portable exchange
+    /// group. IDs and server revisions are supplied by the synchronization layer.
+    pub fn exchange_group(&self, vault: &Vault) -> Result<crate::namespace::Prepared> {
+        self.validate_current(vault)?;
+        use crate::inventory::Stamp;
+        let before = vault.transfer_inventory()?;
+        let m = &self.manifest;
+        let mut after = BTreeMap::new();
+        let mut replacements = BTreeMap::new();
+        for (path, stamp) in &before {
+            if self.replacement_revision.is_some() && path == &m.to {
+                continue;
+            }
+            let target = remap(path, &m.from, &m.to, m.directory);
+            if target != *path {
+                if let Stamp::File { sha256, bytes } = stamp {
+                    replacements.insert(sha256.clone(), vault.read_bytes(path, *bytes)?);
+                }
+            }
+            after.insert(target, stamp.clone());
+        }
+        for (index, file) in m.files.iter().enumerate() {
+            if let Some((_, text)) = self.contents.get(index) {
+                let bytes = text.as_bytes().to_vec();
+                // Binary assets have no textual contents in the rename plan.
+                if revision(&bytes) == file.after {
+                    replacements.insert(file.after.clone(), bytes.clone());
+                    after.insert(
+                        file.after_path.clone(),
+                        Stamp::File {
+                            sha256: file.after.clone(),
+                            bytes: bytes.len() as u64,
+                        },
+                    );
+                }
+            }
+        }
+        crate::namespace::Group::capture(vault, before, after, &replacements)
+    }
     pub fn prepare(v: &Vault, from: &str, to: &str, expected: &str) -> Result<Self> {
-        Self::prepare_inner(v, from, to, Some(expected), false)
+        Self::prepare_inner(v, from, to, Some(expected), false, false)
+    }
+    pub(crate) fn prepare_replacing(
+        v: &Vault,
+        from: &str,
+        to: &str,
+        expected: &str,
+    ) -> Result<Self> {
+        Self::prepare_inner(v, from, to, Some(expected), false, true)
     }
     pub fn prepare_directory(v: &Vault, from: &str, name: &str) -> Result<Self> {
         if name.is_empty() || name.contains(['/', '\\']) {
@@ -563,7 +631,7 @@ impl Plan {
         } else {
             format!("{parent}/{name}")
         };
-        Self::prepare_inner(v, from, &to, None, true)
+        Self::prepare_inner(v, from, &to, None, true, false)
     }
     fn prepare_inner(
         v: &Vault,
@@ -571,6 +639,7 @@ impl Plan {
         to: &str,
         expected: Option<&str>,
         directory: bool,
+        replacement: bool,
     ) -> Result<Self> {
         if state(v, &[])?.is_some_and(|s| s.pending) {
             return Err(failure(
@@ -603,7 +672,12 @@ impl Plan {
         if from == to {
             return Err(Error::InvalidPath("Укажите новое имя.".into()));
         }
-        if target.exists() {
+        let replacement_revision = if replacement {
+            Some(crate::files::file_revision(&target)?)
+        } else {
+            None
+        };
+        if target.exists() && !replacement && !confirmed_case_rename(v, &from, &to)? {
             return Err(Error::AlreadyExists);
         }
         if !target.parent().is_some_and(|p| p.is_dir()) {
@@ -621,8 +695,24 @@ impl Plan {
         let before = database(all.iter().map(|(p, content)| (p.clone(), content.as_str())))?;
         let after = database(
             all.iter()
+                .filter(|(p, _)| !replacement || **p != to)
                 .map(|(p, content)| (remap(p, &from, &to, directory), content.as_str())),
         )?;
+        let inventory = v.transfer_paths();
+        let before_paths = inventory
+            .paths
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>();
+        let remapped_paths = before_paths
+            .iter()
+            .filter(|p| !replacement || **p != to)
+            .map(|p| remap(p, &from, &to, directory))
+            .collect::<Vec<_>>();
+        let after_paths = remapped_paths
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>();
         let mut files = Vec::new();
         let mut contents = Vec::new();
         let mut changes = Vec::new();
@@ -645,21 +735,25 @@ impl Plan {
                 .collect()
         };
         for path in order {
+            if replacement && path == &to {
+                continue;
+            }
             let content = &all[path];
             let after_path = remap(path, &from, &to, directory);
             let mut replacements = Vec::new();
             let parsed = markdown::parse(content);
             for link in parsed.links {
-                let old = links::resolve(&before, path, &link.target)?;
-                let Some(target) = old.path else {
+                let Some(target) = resolve_wiki(&before, path, &link.target, &before_paths)? else {
                     unresolved += 1;
                     continue;
                 };
                 let desired = remap(&target, &from, &to, directory);
-                if links::resolve(&after, &after_path, &link.target)?
-                    .path
-                    .as_ref()
-                    == Some(&desired)
+                let case_spelling = target != desired
+                    && target.to_lowercase() == desired.to_lowercase()
+                    && links::key(&link.target) == links::key(&target);
+                if !case_spelling
+                    && resolve_wiki(&after, &after_path, &link.target, &after_paths)?.as_ref()
+                        == Some(&desired)
                 {
                     continue;
                 }
@@ -676,14 +770,14 @@ impl Plan {
                 };
                 if !link.target.contains('/') {
                     let short = replacement.rsplit('/').next().unwrap_or(&replacement);
-                    if links::resolve(&after, &after_path, short)?.path.as_ref() == Some(&desired) {
+                    if resolve_wiki(&after, &after_path, short, &after_paths)?.as_ref()
+                        == Some(&desired)
+                    {
                         replacement = short.to_owned();
                     }
                 }
                 // Root-qualified spelling must still resolve after moving the source.
-                if links::resolve(&after, &after_path, &replacement)?
-                    .path
-                    .as_ref()
+                if resolve_wiki(&after, &after_path, &replacement, &after_paths)?.as_ref()
                     != Some(&desired)
                 {
                     return Err(Error::Transaction(format!(
@@ -779,6 +873,9 @@ impl Plan {
         }
         let boards = canvas_catalog(v)?;
         for (path, content) in &boards {
+            if replacement && path == &to {
+                continue;
+            }
             let after_path = remap(path, &from, &to, directory);
             let Some(updated) = update_board(content, &from, &to, directory)? else {
                 continue;
@@ -813,6 +910,7 @@ impl Plan {
         );
         let previous = pointer(v)?.id;
         Ok(Self {
+            replacement_revision,
             manifest: Manifest {
                 version: 1,
                 id,
@@ -826,6 +924,7 @@ impl Plan {
                 directory,
                 asset,
                 tree,
+                namespace: None,
             },
             contents,
             stamps: all
@@ -849,7 +948,7 @@ impl Plan {
             affected_open_paths: affected(m, open),
         }
     }
-    pub fn apply(mut self, v: &Vault) -> Result<Applied> {
+    fn validate_current(&self, v: &Vault) -> Result<()> {
         if state(v, &[])?.is_some_and(|s| s.pending) || pointer(v)?.id != self.manifest.previous {
             return Err(Error::Conflict);
         }
@@ -873,10 +972,34 @@ impl Plan {
         if self.manifest.directory && inventory(v, &self.manifest.from)? != self.manifest.tree {
             return Err(Error::Conflict);
         }
-        if target.exists() {
+        if let Some(expected) = &self.replacement_revision {
+            if crate::files::file_revision(&target)? != *expected {
+                return Err(Error::Conflict);
+            }
+        }
+        if target.exists()
+            && self.replacement_revision.is_none()
+            && !confirmed_case_rename(v, &self.manifest.from, &self.manifest.to)?
+        {
             return Err(Error::AlreadyExists);
         }
+        Ok(())
+    }
+    pub fn apply(mut self, v: &Vault) -> Result<Applied> {
+        if self.replacement_revision.is_some() {
+            return Err(Error::InvalidPath(
+                "Replacement requires an explicit file group".into(),
+            ));
+        }
+        self.validate_current(v)?;
         let directory = operation_dir(v, &self.manifest.id, true)?;
+        if self.manifest.from.to_lowercase() == self.manifest.to.to_lowercase() {
+            let prepared = self.exchange_group(v)?;
+            for (hash, bytes) in prepared.objects {
+                atomic_write(&directory.join(hash), &bytes, false)?;
+            }
+            self.manifest.namespace = Some(prepared.group);
+        }
         for (i, (before, after)) in self.contents.iter().enumerate() {
             if i == 0
                 && self.manifest.asset
@@ -899,7 +1022,14 @@ impl Plan {
         write_manifest(v, &self.manifest)?;
         set_pointer(v, Some(self.manifest.id.clone()))?;
         let apply = (|| {
-            if self.manifest.directory {
+            if let Some(group) = &self.manifest.namespace {
+                group.apply(
+                    v,
+                    &revision(self.manifest.id.as_bytes())[..32],
+                    &|hash| fs::read(directory.join(hash)).map_err(Error::from),
+                    &mut |_| Ok(()),
+                )?;
+            } else if self.manifest.directory {
                 move_directory(v, &self.manifest.from, &self.manifest.to)?;
             } else if self.manifest.asset {
                 let source = &self.manifest.files[0];
@@ -914,7 +1044,13 @@ impl Plan {
                         ))
                     })?;
             }
-            for (file, (_, after)) in self.manifest.files.iter().zip(&self.contents) {
+            for (file, (_, after)) in self
+                .manifest
+                .files
+                .iter()
+                .zip(&self.contents)
+                .filter(|_| self.manifest.namespace.is_none())
+            {
                 if file.before != file.after {
                     save_document(v, &file.after_path, after, &file.before).map_err(|e| {
                         Error::Transaction(format!("Обновление ссылок в {}: {e}", file.after_path))
@@ -1069,6 +1205,14 @@ fn read_manifest(v: &Vault, id: &str) -> Result<Manifest> {
         }
     }
     for (i, f) in m.files.iter().enumerate() {
+        if [&f.before, &f.after].iter().any(|hash| {
+            hash.len() != 64
+                || !hash
+                    .bytes()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        }) {
+            return Err(failure("Повреждён хеш файла журнала."));
+        }
         if i == 0 && m.asset {
             v.asset_path(&f.path)?;
             v.asset_path(&f.after_path)?;
@@ -1125,6 +1269,25 @@ pub fn assert_writable(v: &Vault, path: &str) -> Result<()> {
     Ok(())
 }
 fn restore(v: &Vault, m: &mut Manifest, undo: bool) -> Result<()> {
+    if let Some(group) = &m.namespace {
+        let inverse = crate::namespace::Group {
+            before: group.after.clone(),
+            after: group.before.clone(),
+        };
+        if undo {
+            inverse.check(v)?;
+        }
+        let directory = operation_dir(v, &m.id, false)?;
+        inverse.apply(
+            v,
+            &revision(format!("{}-undo", m.id).as_bytes())[..32],
+            &|hash| fs::read(directory.join(hash)).map_err(Error::from),
+            &mut |_| Ok(()),
+        )?;
+        m.state = if undo { "undone" } else { "rolledBack" }.into();
+        write_manifest(v, m)?;
+        return set_pointer(v, m.previous.clone());
+    }
     if m.directory {
         return restore_directory(v, m, undo);
     }
@@ -1309,6 +1472,95 @@ fn restore_directory(v: &Vault, m: &mut Manifest, undo: bool) -> Result<()> {
     write_manifest(v, m)?;
     set_pointer(v, m.previous.clone())
 }
+pub fn undo_exchange_group(v: &Vault, id: &str) -> Result<crate::namespace::Prepared> {
+    use crate::inventory::Stamp;
+    let m = read_manifest(v, id)?;
+    for file in &m.files {
+        if current(v, &file.after_path)?.as_deref() != Some(&file.after) {
+            return Err(Error::Conflict);
+        }
+    }
+    if m.directory && inventory(v, &m.to)? != after_tree(&m) {
+        return Err(Error::Conflict);
+    }
+    let before = v.transfer_inventory()?;
+    let mut after = BTreeMap::new();
+    let mut objects = BTreeMap::new();
+    for (path, stamp) in &before {
+        let target = remap(path, &m.to, &m.from, m.directory);
+        if target != *path {
+            if let Stamp::File { sha256, bytes } = stamp {
+                objects.insert(sha256.clone(), v.read_bytes(path, *bytes)?);
+            }
+        }
+        after.insert(target, stamp.clone());
+    }
+    let directory = operation_dir(v, id, false)?;
+    for (index, file) in m.files.iter().enumerate() {
+        let bytes = if let Some(group) = &m.namespace {
+            let _ = group;
+            fs::read(directory.join(&file.before))?
+        } else if index == 0 && m.asset && file.before == file.after {
+            v.read_bytes(&file.after_path, 64 * 1024 * 1024)?
+        } else {
+            fs::read(directory.join(format!("{index}-before.txt")))?
+        };
+        if revision(&bytes) != file.before {
+            return Err(Error::Conflict);
+        }
+        after.insert(
+            file.path.clone(),
+            Stamp::File {
+                sha256: file.before.clone(),
+                bytes: bytes.len() as u64,
+            },
+        );
+        objects.insert(file.before.clone(), bytes);
+    }
+    crate::namespace::Group::capture(v, before, after, &objects)
+}
+
+pub fn complete_prepared_namespace(v: &Vault) -> Result<()> {
+    let Some(state) = state(v, &[])? else {
+        return Ok(());
+    };
+    if !state.pending {
+        return Ok(());
+    }
+    let mut m = read_manifest(v, &state.id)?;
+    for file in &m.files {
+        if current(v, &file.after_path)?.as_deref() != Some(&file.after) {
+            return Err(Error::Conflict);
+        }
+    }
+    if m.directory {
+        if inventory(v, &m.to)? != after_tree(&m) {
+            return Err(Error::Conflict);
+        }
+    }
+    m.state = "committed".into();
+    write_manifest(v, &m)
+}
+fn after_tree(m: &Manifest) -> BTreeMap<String, String> {
+    m.tree
+        .iter()
+        .map(|(p, s)| {
+            let path = if p.is_empty() {
+                m.to.clone()
+            } else {
+                format!("{}/{p}", m.to)
+            };
+            let value = m
+                .files
+                .iter()
+                .find(|f| f.after_path == path)
+                .map(|f| f.after.clone())
+                .unwrap_or_else(|| s.clone());
+            (p.clone(), value)
+        })
+        .collect()
+}
+
 pub fn undo(v: &Vault, id: &str, recover: bool) -> Result<Applied> {
     let active = state(v, &[])?.ok_or_else(|| failure("Нет операции для отмены."))?;
     if active.id != id || active.pending != recover {
@@ -1347,6 +1599,29 @@ pub fn undo(v: &Vault, id: &str, recover: bool) -> Result<Applied> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn standalone_note_rename_skips_an_unrelated_junction() -> Result<()> {
+        use std::os::windows::process::CommandExt;
+        let root = tempfile::tempdir()?;
+        let outside = tempfile::tempdir()?;
+        fs::write(outside.path().join("keep.md"), "private")?;
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(root.path().join("escape"))
+            .arg(outside.path())
+            .creation_flags(0x0800_0000)
+            .output()?;
+        assert!(output.status.success());
+        let vault = Vault::open(root.path())?;
+        let note = vault.create_note("A.md", "original")?;
+        vault.create_note("Ref.md", "[[A]]")?;
+        Plan::prepare(&vault, "A.md", "B.md", &note.revision)?.apply(&vault)?;
+        assert_eq!(vault.read_note("Ref.md")?.content, "[[B]]");
+        assert_eq!(fs::read(outside.path().join("keep.md"))?, b"private");
+        Ok(())
+    }
     #[test]
     fn canvas_references_follow_note_and_asset_renames_and_undo() -> Result<()> {
         let dir = tempfile::tempdir()?;

@@ -93,6 +93,14 @@ impl Import {
     pub fn identity(&self) -> &str {
         &self.staging_identity
     }
+    pub fn directory(&self, path: &str) -> Result<()> {
+        self.owned()?;
+        let target = self.staging.resolve(path, false)?;
+        if !target.exists() {
+            self.staging.create_directory_durable(path)?;
+        }
+        self.staging.validate_directory_spelling(path)
+    }
     pub fn target(&self) -> &Path {
         &self.target
     }

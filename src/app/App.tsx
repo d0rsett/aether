@@ -18,6 +18,8 @@ import {
 import { SettingsDialog } from "../components/settings/SettingsDialog";
 import { SyncConflictDialog } from "../components/SyncConflictDialog";
 import { SyncConflictsDialog } from "../components/SyncConflictsDialog";
+import { SyncFileGroupsDialog } from "../components/SyncFileGroupsDialog";
+import { FolderMergeDialog } from "../components/FolderMergeDialog";
 import {
   preferencesKey,
   readPreferences,
@@ -384,6 +386,25 @@ export function App() {
           error={app.error}
           close={app.closeSyncConflicts}
           open={(entry) => void app.openSyncConflict(entry)}
+        />
+      )}
+      {app.fileIssues && (
+        <SyncFileGroupsDialog
+          issues={app.fileIssues}
+          busy={app.syncBusy}
+          close={app.closeFileIssues}
+          retry={(id) => void app.retryFileGroup(id)}
+          rollback={(id) => void app.rollbackFileGroup(id)}
+        />
+      )}
+      {app.folderMerge && (
+        <FolderMergeDialog
+          key={app.folderMerge.token}
+          plan={app.folderMerge}
+          busy={app.busy}
+          error={app.error}
+          close={app.closeFolderMerge}
+          apply={(choices) => void app.applyFolderMerge(choices)}
         />
       )}
       {app.syncReview && (

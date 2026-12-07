@@ -16,6 +16,57 @@ pub fn sync_directory(path: &Path) -> Result<()> {
 }
 
 impl Vault {
+    /// Validate a proposed complete portable namespace on the actual filesystem.
+    /// The caller supplies its private scratch area; originals are not changed.
+    pub fn validate_namespace(
+        &self,
+        directories: &[String],
+        files: &[String],
+        scratch: &Vault,
+    ) -> Result<()> {
+        let temporary = tempfile::Builder::new()
+            .prefix("namespace-")
+            .tempdir_in(scratch.root())?;
+        let probe = Vault::open(temporary.path())?;
+        let mut names = std::collections::BTreeSet::new();
+        let mut directories = directories.to_vec();
+        directories.sort_by_key(String::len);
+        for path in directories.iter().chain(files) {
+            self.resolve(path, false)?;
+            if path.len() > 1024
+                || path.split('/').any(|p| p.len() > 255)
+                || !names.insert(path.to_lowercase())
+            {
+                return Err(Error::InvalidPath(
+                    "Недопустимый или совпадающий путь файла.".into(),
+                ));
+            }
+        }
+        for path in &directories {
+            // create_directory allows an existing directory, so additionally
+            // require exact spelling to reject filesystem Unicode aliases.
+            probe.create_directory(path)?;
+            probe.validate_directory_spelling(path)?;
+        }
+        for path in files {
+            fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(probe.resolve(path, false)?)?;
+        }
+        temporary.close()?;
+        Ok(())
+    }
+
+    /// Non-recursive removal: unexpected children always prevent deletion.
+    pub fn remove_empty_directory_durable(&self, relative: &str) -> Result<()> {
+        let path = self.resolve(relative, false)?;
+        fs::remove_dir(&path)?;
+        if let Some(parent) = path.parent() {
+            sync_directory(parent)?;
+        }
+        Ok(())
+    }
     /// The caller retains recovery bytes before replacing an original attachment.
     pub fn write_bytes_checked(
         &self,

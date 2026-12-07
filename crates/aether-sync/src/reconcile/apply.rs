@@ -132,6 +132,14 @@ impl Store {
     /// touched. Reopening the run never replaces this provenance with newer bases.
     pub fn prepare_reconciliation(&self, binding: &Binding, id: &str) -> Result<()> {
         self.reconciliation_source(binding, id)?;
+        let structural: bool = self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM namespace_snapshot_runs WHERE run_id=?1) OR EXISTS(SELECT 1 FROM namespace_jobs WHERE binding_id=?2 AND epoch=?3 AND phase IN ('prepared','conflict','applying','rolling_back'))",
+            params![id,binding.id,binding.epoch.as_str()],
+            |r|r.get(0),
+        )?;
+        if structural {
+            return Err(Error::ReconciliationRequired);
+        }
         let material = self.reconciliation_metadata(binding, id)?;
         let tx = rusqlite::Transaction::new_unchecked(
             &self.db,
