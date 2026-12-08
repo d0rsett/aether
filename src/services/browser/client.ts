@@ -32,6 +32,15 @@ import {
 import { attachmentData, passiveType } from "./media";
 import { AttachmentImports } from "./imports";
 import { randomId, sha256 } from "./payloads";
+import { graphSnapshot, relations, searchPage } from "./knowledge";
+import type { SearchQuery } from "../contracts";
+import type { PortableVaultSettings } from "../contracts";
+import {
+  portableSettings,
+  portableSettingsPath,
+  settingsSnapshot,
+} from "./settings";
+import { inlineContent } from "./payloads";
 export { randomId, sha256, inlineContent, prepareUpload } from "./payloads";
 import type {
   AttachmentLink,
@@ -104,6 +113,7 @@ function csrfCookie(): string {
 
 /** One server origin per instance. Credentials remain cookies/in memory; no browser storage. */
 export class BrowserClient {
+  private readonly settingsWrites = new Map<string, PreparedWrite>();
   private readonly imports = new AttachmentImports(this);
   private generation = 0;
   private csrf: string | null = null;
@@ -124,6 +134,7 @@ export class BrowserClient {
     this.csrf = null;
     this.current = null;
     this.imports.clear();
+    this.settingsWrites.clear();
   }
   private requireGeneration(generation: number) {
     if (generation !== this.generation) throw new BrowserError("stale_session");
@@ -396,7 +407,7 @@ export class BrowserClient {
     if (state.kind !== "live" || state.fileId !== file)
       throw new BrowserError("invalid_response");
     if (
-      !/\.(md|markdown)$/i.test(state.path) ||
+      !/\.(md|markdown|canvas)$/i.test(state.path) ||
       state.byteLength > MAX_INLINE_BYTES
     )
       throw new BrowserError("unsupported_note");
@@ -433,24 +444,123 @@ export class BrowserClient {
     decodeIdentity(vault, "vlt");
     return `/api/vaults/${vault}`;
   }
-  async render(vault: VaultId, file: FileId, content: string) {
+  async portableSettings(vault: VaultId) {
+    return settingsSnapshot(
+      parseJson(await this.request(`${this.endpoint(vault)}/settings`)),
+    );
+  }
+  async savePortableSettings(
+    vault: VaultId,
+    settings: PortableVaultSettings,
+    expected: string | null,
+  ) {
+    const generation = this.generation;
+    const value = portableSettings(settings);
+    const key = JSON.stringify([vault, expected, value]);
+    let prepared = this.settingsWrites.get(key);
+    if (!prepared) {
+      if (this.settingsWrites.size >= 8)
+        throw new BrowserError("limit_exceeded");
+      const current = await this.portableSettings(vault);
+      if (current.revision !== expected) throw new BrowserError("conflict");
+      const content = await inlineContent(JSON.stringify(value, null, 2));
+      this.requireGeneration(generation);
+      const file = current.file;
+      if (file && file.kind !== "live")
+        throw new BrowserError("invalid_response");
+      const selected = (await this.vaults()).find((row) => row.id === vault);
+      if (!selected) throw new BrowserError("not_found");
+      this.requireGeneration(generation);
+      prepared = this.prepare(
+        selected,
+        file
+          ? {
+              kind: "update",
+              fileId: file.fileId,
+              expectedRevision: file.revision,
+              content,
+            }
+          : {
+              kind: "create",
+              fileId: randomId("fil"),
+              path: portableSettingsPath,
+              content,
+            },
+      );
+      this.requireGeneration(generation);
+      this.settingsWrites.set(key, prepared);
+    }
+    let saved: LiveFile;
+    try {
+      saved = await this.write(prepared);
+    } catch (error) {
+      if (
+        error instanceof BrowserError &&
+        [
+          "conflict",
+          "invalid_request",
+          "epoch_mismatch",
+          "operation_result_expired",
+          "operation_id_reused",
+        ].includes(error.code)
+      )
+        this.settingsWrites.delete(key);
+      throw error;
+    }
+    this.requireGeneration(generation);
+    this.settingsWrites.delete(key);
+    return saved.sha256;
+  }
+  async search(vault: VaultId, query: SearchQuery) {
+    return searchPage(
+      parseJson(
+        await this.request(`${this.endpoint(vault)}/knowledge`, {
+          kind: "search",
+          query,
+        }),
+      ),
+    );
+  }
+  async graph(vault: VaultId) {
+    return graphSnapshot(
+      parseJson(
+        await this.request(`${this.endpoint(vault)}/knowledge`, {
+          kind: "graph",
+        }),
+      ),
+    );
+  }
+  async relations(vault: VaultId, file: FileId) {
+    decodeIdentity(file, "fil");
+    return relations(
+      parseJson(
+        await this.request(`${this.endpoint(vault)}/knowledge`, {
+          kind: "inspect",
+          file_id: file,
+        }),
+      ),
+    );
+  }
+  async render(vault: VaultId, file: FileId, content: string, anchor?: string) {
     decodeIdentity(file, "fil");
     return renderDocument(
       parseJson(
         await this.request(`${this.endpoint(vault)}/render`, {
           fileId: file,
           content,
+          ...(anchor === undefined ? {} : { anchor }),
         }),
       ),
     );
   }
-  async resolve(vault: VaultId, file: FileId, target: string) {
+  async resolve(vault: VaultId, file: FileId, target: string, wiki = true) {
     decodeIdentity(file, "fil");
     return resolution(
       parseJson(
         await this.request(`${this.endpoint(vault)}/resolve`, {
           fileId: file,
           target,
+          wiki,
         }),
       ),
     );

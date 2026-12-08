@@ -81,7 +81,16 @@ fn browser_ui_worker() -> TestResult {
     let store = Arc::new(crate::storage::Store::open(&fixture.root)?);
     let actor = store.device_actor(&fixture.token)?;
     store.apply_json(&actor, &fixture.baseline())?;
-    store.apply_json(&actor,&fixture.op(2,vec![create(4,"Guide.md",b"# Guide\n\n[[A#Before]]\n\n[Other](B.md)\n\n![[image.png]]\n\n<iframe src=\"https://unavailable.example.test\"></iframe>\n")]))?;
+    store.apply_json(&actor,&fixture.op(2,vec![create(4,"Guide.md",b"# Guide\n\n[[A#Before]]\n\n[Other](B.md)\n\n![[B.md]]\n\n![[image.png]]\n\n<iframe src=\"https://unavailable.example.test\"></iframe>\n")]))?;
+    store.apply_json(&actor, &fixture.op(3, vec![create(5, "Board.canvas", br#"{"nodes":[{"id":"text","type":"text","text":"Canvas fixture","x":0,"y":0,"width":240,"height":180},{"id":"note","type":"file","file":"B.md","x":300,"y":0,"width":400,"height":300}],"edges":[],"extension":{"keep":true}}"#)]))?;
+    let external = format!(
+        "# External\n\n![External fixture]({}/external-fixture.png)\n",
+        std::env::var("AETHER_BROWSER_UI_ORIGIN")?
+    );
+    store.apply_json(
+        &actor,
+        &fixture.op(4, vec![create(6, "External.md", external.as_bytes())]),
+    )?;
     {
         let db = store.connection()?;
         let owner: String = db.query_row("SELECT id FROM owners", [], |row| row.get(0))?;

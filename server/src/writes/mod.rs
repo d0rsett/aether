@@ -2,10 +2,12 @@
 mod browsing;
 mod directories;
 mod initial;
+mod knowledge;
 mod planning;
 mod queries;
 mod recovery;
 pub use browsing::{AttachmentImport, FilePage};
+pub use knowledge::KnowledgeQuery;
 #[cfg(test)]
 mod tests;
 

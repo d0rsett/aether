@@ -1,6 +1,10 @@
+import { BrowserPreview } from "./Preview";
 import { t, useLocale, setLocale } from "../../i18n";
 import {
   useEffect,
+  useCallback,
+  lazy,
+  Suspense,
   useMemo,
   useRef,
   useState,
@@ -19,99 +23,21 @@ import { BrowserClient, type ServerNote } from "../../services/browser/client";
 import { BrandMark } from "../../components/BrandMark";
 import { Modal } from "../../components/Modal";
 import { MarkdownEditor } from "../../editor/MarkdownEditor";
-import { Nodes } from "../../reading/renderNode";
-import type { RenderDocument } from "../../services/contracts";
+
 import type { FileId } from "../../protocol/types";
-import {
-  BrowserWorkspace,
-  browserMessage,
-  type BrowserDocument,
-} from "./workspace";
+import { BrowserWorkspace, browserMessage } from "./workspace";
 import "../../styles/browser.css";
 import { RecoveryDialog } from "./RecoveryDialog";
+import { KnowledgePanel } from "./KnowledgePanel";
 
-function Preview({
-  model,
-  doc,
-  theme,
-}: {
-  model: BrowserWorkspace;
-  doc: BrowserDocument;
-  theme: string;
-}) {
-  const [document, setDocument] = useState<RenderDocument | null>(null),
-    [error, setError] = useState("");
-  const vault = model.getSnapshot().vault;
-  const files = model.getSnapshot().files;
-  const attachments = useMemo(
-    () =>
-      vault
-        ? {
-            image: (target: string, wiki: boolean) =>
-              model.client
-                .image(vault.id, doc.file.fileId, target, wiki)
-                .catch((error: unknown) => {
-                  throw new Error(browserMessage(error));
-                }),
-            media: (target: string, wiki: boolean) =>
-              model.client
-                .media(vault.id, doc.file.fileId, target, wiki)
-                .catch((error: unknown) => {
-                  throw new Error(browserMessage(error));
-                }),
-          }
-        : undefined,
-    [model, vault?.id, doc.file.fileId, files],
-  );
-  useEffect(() => {
-    let active = true;
-    setDocument(null);
-    setError("");
-    const timer = setTimeout(() => {
-      if (vault)
-        void model.client
-          .render(vault.id, doc.file.fileId, doc.text)
-          .then((value) => {
-            if (active) setDocument(value);
-          })
-          .catch((error) => {
-            if (active) setError(browserMessage(error));
-          });
-    }, 200);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [model, vault?.id, doc.file.fileId, doc.text]);
-  return (
-    <article
-      className="reading-document browser-preview"
-      aria-label={t("Предпросмотр заметки")}
-    >
-      {error ? (
-        <p role="alert">{t(error)}</p>
-      ) : document ? (
-        <>
-          <p>{document.warning}</p>
-          <Nodes
-            nodes={document.nodes}
-            context={{
-              textOnly: true,
-              attachments,
-              theme,
-              vaultId: vault?.id ?? "",
-              path: doc.file.path,
-              onWiki: (target) => void model.navigate(doc.file.fileId, target),
-              onError: (error) => model.report(error),
-            }}
-          />
-        </>
-      ) : (
-        <p>{t("Подготовка предпросмотра…")}</p>
-      )}
-    </article>
-  );
-}
+import { BrowserCanvasDocument, browserEditorKey } from "./CanvasDocument";
+import type { SharedEditors } from "../../editor/sharedViews";
+import { VaultAttachmentSettings } from "../../components/settings/VaultAttachmentSettings";
+const KnowledgeGraph = lazy(() =>
+  import("../../graph/KnowledgeGraph").then((module) => ({
+    default: module.KnowledgeGraph,
+  })),
+);
 
 export function BrowserApp({
   workspace,
@@ -141,11 +67,36 @@ export function BrowserApp({
   }, [theme]);
   const [newNote, setNewNote] = useState(false),
     [path, setPath] = useState(t("Новая заметка.md"));
+  const [canvasCreate, setCanvasCreate] = useState(false);
+  const [canvasSource, setCanvasSource] = useState(false);
+  const [sharedEditors] = useState<SharedEditors>(() => new Map());
   const [recovery, setRecovery] = useState<{
     owner: string;
     vault: string;
   } | null>(null);
   const [conflictsOpen, setConflictsOpen] = useState(false);
+  const [graphOpen, setGraphOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsServices = useMemo(() => {
+    const vault = state.vault;
+    return vault
+      ? {
+          portableSettings: (_vault: string) =>
+            model.client.portableSettings(vault.id),
+          savePortableSettings: (
+            _vault: string,
+            settings: import("../../services/contracts").PortableVaultSettings,
+            revision: string | null,
+          ) => model.client.savePortableSettings(vault.id, settings, revision),
+        }
+      : null;
+  }, [model, state.vault?.id]);
+  const [indexRevision, setIndexRevision] = useState(0);
+  useEffect(() => setIndexRevision((revision) => revision + 1), [state.files]);
+  const loadGraph = useCallback(async () => {
+    if (!state.vault) throw new Error(t("Откройте хранилище заново."));
+    return model.client.graph(state.vault.id);
+  }, [model, state.vault?.id]);
   const [comparison, setComparison] = useState<{
     id: FileId;
     note: ServerNote;
@@ -154,6 +105,7 @@ export function BrowserApp({
   const active = state.documents.find(
     (doc) => doc.file.fileId === state.active,
   );
+  const activeCanvas = !!active && /\.canvas$/i.test(active.file.path);
   useEffect(() => {
     const detach = model.attach();
     void model.discover();
@@ -188,6 +140,8 @@ export function BrowserApp({
     setNewNote(false);
     setRecovery(null);
     setConflictsOpen(false);
+    setGraphOpen(false);
+    setSettingsOpen(false);
   }, [state.identity?.ownerId, state.vault?.id, state.phase]);
   async function transition(action: () => Promise<void>) {
     setBlocked(true);
@@ -297,7 +251,7 @@ export function BrowserApp({
       </main>
     );
   const files = state.files
-    .filter((file) => /\.(md|markdown)$/i.test(file.path))
+    .filter((file) => /\.(md|markdown|canvas)$/i.test(file.path))
     .sort((a, b) => a.path.localeCompare(b.path, locale, { numeric: true }));
   return (
     <main className="browser-shell app-shell">
@@ -412,9 +366,38 @@ export function BrowserApp({
           {state.vault && (
             <>
               <div className="browser-sidebar-tools">
-                <button disabled={state.busy} onClick={() => setNewNote(true)}>
+                <button
+                  disabled={state.busy}
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  {t("Общие настройки вложений")}
+                </button>
+                <button
+                  disabled={state.busy}
+                  onClick={() => setGraphOpen(true)}
+                >
+                  {t("Граф связей")}
+                </button>
+                <button
+                  disabled={state.busy}
+                  onClick={() => {
+                    setCanvasCreate(false);
+                    setPath(t("Новая заметка.md"));
+                    setNewNote(true);
+                  }}
+                >
                   <FilePlus2 size={16} />
                   {t("Новая заметка")}{" "}
+                </button>
+                <button
+                  disabled={state.busy}
+                  onClick={() => {
+                    setCanvasCreate(true);
+                    setPath("Canvas.canvas");
+                    setNewNote(true);
+                  }}
+                >
+                  {t("Новая доска")}
                 </button>
                 <button
                   disabled={state.busy}
@@ -445,6 +428,12 @@ export function BrowserApp({
                   </button>
                 ))}
               </nav>
+              <KnowledgePanel
+                key={state.vault.id}
+                model={model}
+                state={state}
+                active={active}
+              />
               {!files.length && (
                 <p className="browser-muted">
                   {t("Markdown-заметок пока нет.")}
@@ -524,9 +513,19 @@ export function BrowserApp({
                 </button>
                 <button
                   aria-pressed={preview}
-                  onClick={() => setPreview(!preview)}
+                  onClick={() =>
+                    activeCanvas
+                      ? setCanvasSource(!canvasSource)
+                      : setPreview(!preview)
+                  }
                 >
-                  {preview ? t("Исходник") : t("Предпросмотр")}
+                  {activeCanvas
+                    ? canvasSource
+                      ? t("Доска")
+                      : t("Исходник")
+                    : preview
+                      ? t("Исходник")
+                      : t("Предпросмотр")}
                 </button>
               </div>
               <div className="browser-status" role="status">
@@ -585,9 +584,16 @@ export function BrowserApp({
                   <div
                     className="browser-editor-panel"
                     key={doc.file.fileId}
-                    hidden={doc.file.fileId !== state.active || preview}
+                    hidden={
+                      doc.file.fileId !== state.active ||
+                      (/\.canvas$/i.test(doc.file.path)
+                        ? !canvasSource
+                        : preview)
+                    }
                   >
                     <MarkdownEditor
+                      sharedEditors={sharedEditors}
+                      documentKey={browserEditorKey(state, doc)}
                       attachmentImporter={(
                         _vault,
                         _path,
@@ -614,14 +620,36 @@ export function BrowserApp({
                         void model.navigate(doc.file.fileId, target)
                       }
                       navigation={doc.navigation}
-                      visible={doc.file.fileId === state.active && !preview}
+                      visible={
+                        doc.file.fileId === state.active &&
+                        (/\.canvas$/i.test(doc.file.path)
+                          ? canvasSource
+                          : !preview)
+                      }
                       showLineNumbers
                       onError={(error) => model.report(error)}
                     />
                   </div>
                 ))}
-                {preview && (
-                  <Preview model={model} doc={active} theme={theme} />
+                {state.documents
+                  .filter((doc) => /\.canvas$/i.test(doc.file.path))
+                  .map((doc) => (
+                    <div
+                      className="browser-canvas-panel"
+                      key={doc.file.fileId}
+                      hidden={doc.file.fileId !== state.active || canvasSource}
+                    >
+                      <BrowserCanvasDocument
+                        model={model}
+                        state={state}
+                        doc={doc}
+                        theme={theme}
+                        sharedEditors={sharedEditors}
+                      />
+                    </div>
+                  ))}
+                {preview && !activeCanvas && (
+                  <BrowserPreview model={model} doc={active} theme={theme} />
                 )}
               </div>
             </>
@@ -637,7 +665,7 @@ export function BrowserApp({
               </p>
               <p className="browser-muted">
                 {t(
-                  "В этом веб-редакторе доступны Markdown-заметки. Вложения, граф и Canvas пока недоступны.",
+                  "Доступны Markdown-заметки, Canvas, поиск, обратные ссылки, граф и предпросмотр вложений.",
                 )}{" "}
               </p>
             </div>
@@ -646,7 +674,7 @@ export function BrowserApp({
       </div>
       {newNote && (
         <Modal
-          title={t("Новая заметка")}
+          title={canvasCreate ? t("Новая доска") : t("Новая заметка")}
           onClose={() => {
             if (!state.busy) setNewNote(false);
           }}
@@ -654,13 +682,13 @@ export function BrowserApp({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              void model.create(path).then(() => {
+              void model.create(path, canvasCreate).then(() => {
                 if (!model.getSnapshot().error) setNewNote(false);
               });
             }}
           >
             <label>
-              {t("Путь заметки")}{" "}
+              {canvasCreate ? t("Путь доски") : t("Путь заметки")}{" "}
               <input
                 autoFocus
                 required
@@ -779,6 +807,48 @@ export function BrowserApp({
           >
             {t("Использовать эту ревизию, сохранив мой текст")}{" "}
           </button>
+        </Modal>
+      )}
+      {graphOpen && state.vault && (
+        <Modal
+          title="Граф связей"
+          className="browser-graph-dialog"
+          onClose={() => setGraphOpen(false)}
+        >
+          <Suspense fallback={<p>{t("Загрузка…")}</p>}>
+            <KnowledgeGraph
+              key={state.vault.id}
+              vaultId={state.vault.id}
+              revision={indexRevision}
+              active={active?.file.path}
+              persist={false}
+              loadSnapshot={loadGraph}
+              onClose={() => setGraphOpen(false)}
+              onOpen={(path) => {
+                const file = state.files.find((file) => file.path === path);
+                if (file) {
+                  setGraphOpen(false);
+                  void model.open(file);
+                }
+              }}
+            />
+          </Suspense>
+        </Modal>
+      )}
+      {settingsOpen && state.vault && settingsServices && (
+        <Modal
+          title="Общие настройки вложений"
+          className="browser-settings-dialog"
+          onClose={() => setSettingsOpen(false)}
+        >
+          <VaultAttachmentSettings
+            heading={false}
+            key={state.vault.id}
+            vaultId={state.vault.id}
+            services={settingsServices}
+            message={browserMessage}
+            onSaved={() => void model.refresh()}
+          />
         </Modal>
       )}
       {conflictsOpen && (

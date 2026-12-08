@@ -50,6 +50,9 @@ export const desktopSync: SyncApi = {
   disconnect: (vaultId) => invoke("sync_disconnect", { vaultId }),
 };
 export const desktopApi: ServiceApi = {
+  portableSettings: (vaultId) => invoke("portable_settings", { vaultId }),
+  savePortableSettings: (vaultId, settings, revision) =>
+    invoke("save_portable_settings", { vaultId, settings, revision }),
   graph: (vaultId: string) =>
     invoke<{
       nodes: { path: string; title: string }[];

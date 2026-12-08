@@ -165,15 +165,24 @@ impl Index {
 
     fn upsert(db: &mut Connection, vault: &Vault, path: &str) -> Result<bool> {
         let note = vault.read_note(path)?;
+        Self::upsert_content(db, path, &note.content, &note.revision)
+    }
+
+    fn upsert_content(
+        db: &mut Connection,
+        path: &str,
+        content: &str,
+        revision: &str,
+    ) -> Result<bool> {
         let old: Option<String> = db
             .query_row("SELECT revision FROM notes WHERE path=?1", [path], |row| {
                 row.get(0)
             })
             .optional()?;
-        if old.as_deref() == Some(&note.revision) {
+        if old.as_deref() == Some(revision) {
             return Ok(false);
         }
-        let mut metadata = markdown::parse(&note.content);
+        let mut metadata = markdown::parse(content);
         let body = std::mem::take(&mut metadata.text);
         let title = if metadata.title.is_empty() {
             Path::new(path)
@@ -186,7 +195,7 @@ impl Index {
         };
         let json = serde_json::to_string(&metadata).map_err(|e| Error::Index(e.to_string()))?;
         let transaction = db.transaction()?;
-        transaction.execute("INSERT INTO notes(path,path_key,stem_key,title,body,revision,metadata,source) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(path) DO UPDATE SET title=excluded.title,body=excluded.body,revision=excluded.revision,metadata=excluded.metadata,source=excluded.source", params![path,links::key(path),links::stem(path),title,body,note.revision,json,note.content])?;
+        transaction.execute("INSERT INTO notes(path,path_key,stem_key,title,body,revision,metadata,source) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(path) DO UPDATE SET title=excluded.title,body=excluded.body,revision=excluded.revision,metadata=excluded.metadata,source=excluded.source", params![path,links::key(path),links::stem(path),title,body,revision,json,content])?;
         transaction.execute("DELETE FROM tags WHERE path=?1", [path])?;
         transaction.execute("DELETE FROM links WHERE source=?1", [path])?;
         transaction.execute("DELETE FROM aliases WHERE path=?1", [path])?;
@@ -210,6 +219,31 @@ impl Index {
         }
         transaction.commit()?;
         Ok(true)
+    }
+
+    /// Reconcile an authorized, complete snapshot supplied by a host. Callers must
+    /// serialize reconciliation and queries, and validate paths/content first.
+    /// This cache never discovers files outside that snapshot or writes notes.
+    pub fn reconcile_snapshot(&self, notes: &[(String, String)]) -> Result<()> {
+        let mut db = self.connection()?;
+        let paths: std::collections::HashSet<&str> =
+            notes.iter().map(|(path, _)| path.as_str()).collect();
+        for (path, content) in notes {
+            Self::upsert_content(&mut db, path, content, &revision(content.as_bytes()))?;
+        }
+        let previous = db
+            .prepare("SELECT path FROM notes")?
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        for path in previous {
+            if !paths.contains(path.as_str()) {
+                db.execute("DELETE FROM notes WHERE path=?1", [path])?;
+            }
+        }
+        // Also repairs an interrupted previous reconciliation.
+        Self::refresh_links(&db, None)?;
+        self.changed(Some(notes.len()), false);
+        Ok(())
     }
 
     fn refresh_links(db: &Connection, affected: Option<&str>) -> Result<()> {
@@ -567,6 +601,32 @@ pub fn cache_name(root: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn authorized_snapshot_removes_absent_notes_and_refreshes_alias_links() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let index = Index::open(&temp.path().join("snapshot.sqlite"))?;
+        index.reconcile_snapshot(&[
+            ("Source.md".into(), "[[Alias#Heading]]".into()),
+            (
+                "Target.md".into(),
+                "---\naliases: [Alias]\n---\n# Heading\nneedle".into(),
+            ),
+        ])?;
+        assert_eq!(index.inspect("Target.md")?.backlinks.len(), 1);
+        assert_eq!(index.graph()?.edges.len(), 1);
+        index.reconcile_snapshot(&[("Source.md".into(), "[[Alias#Heading]]".into())])?;
+        assert_eq!(index.graph()?.nodes.len(), 1);
+        assert!(index.graph()?.edges.is_empty());
+        assert!(index
+            .search(&SearchQuery {
+                text: "needle".into(),
+                ..Default::default()
+            })?
+            .hits
+            .is_empty());
+        assert_eq!(index.resolve("Source.md", "Alias")?.status, "missing");
+        Ok(())
+    }
     #[test]
     fn advanced_search_filters_raw_markdown_and_rebuilds_legacy_source_cache() -> Result<()> {
         let temp = tempfile::tempdir()?;

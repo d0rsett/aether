@@ -256,6 +256,10 @@ impl Store {
                 .map_err(validate_path_error)?;
             let rev = scalar(revision_number.to_string())?;
             let after = if let Some(bytes) = bytes {
+                if path.as_str() == aether_core::portable_settings::PATH {
+                    aether_core::portable_settings::decode(&vault, &bytes)
+                        .map_err(validate_path_error)?;
+                }
                 let byte_length = u32::try_from(bytes.len()).map_err(|_| Error::Schema)?;
                 let hash = remember(&mut objects, bytes)?;
                 FileState::Live {

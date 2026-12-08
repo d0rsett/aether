@@ -85,6 +85,12 @@ export const syncApi: SyncApi = services
 
 export const api: ServiceApi = services
   ? {
+      portableSettings: (...args) =>
+        services.then(({ desktopApi }) => desktopApi.portableSettings(...args)),
+      savePortableSettings: (...args) =>
+        services.then(({ desktopApi }) =>
+          desktopApi.savePortableSettings(...args),
+        ),
       graph: (...args) =>
         services.then(({ desktopApi }) => desktopApi.graph(...args)),
       propertyTypes: (...args) =>

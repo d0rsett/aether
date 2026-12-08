@@ -14,6 +14,44 @@ fn bounded_json(value: impl Serialize) -> Result<Response> {
     Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response())
 }
 
+pub(super) async fn knowledge(
+    State(state): State<ApiState>,
+    Extension(context): Extension<Context>,
+    Path(vault): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async {
+        let principal = principal(&context)?;
+        let vault = scalar(vault)?;
+        let query: crate::writes::KnowledgeQuery = decode(&body(request, 48 * 1024).await?)?;
+        bounded_json(
+            state
+                .work(move |store| store.knowledge(&principal.actor, &vault, query))
+                .await?,
+        )
+    }
+    .await;
+    result.unwrap_or_else(|error| failure(&context.id, error))
+}
+
+pub(super) async fn portable_settings(
+    State(state): State<ApiState>,
+    Extension(context): Extension<Context>,
+    Path(vault): Path<String>,
+) -> Response {
+    let result = async {
+        let principal = principal(&context)?;
+        let vault = scalar(vault)?;
+        bounded_json(
+            state
+                .work(move |store| store.portable_settings(&principal.actor, &vault))
+                .await?,
+        )
+    }
+    .await;
+    result.unwrap_or_else(|error| failure(&context.id, error))
+}
+
 pub(super) async fn note(
     State(state): State<ApiState>,
     Extension(context): Extension<Context>,
@@ -106,6 +144,11 @@ pub(super) async fn render(
 struct Link {
     file_id: FileId,
     target: String,
+    #[serde(default = "default_wiki")]
+    wiki: bool,
+}
+fn default_wiki() -> bool {
+    true
 }
 pub(super) async fn resolve(
     State(state): State<ApiState>,
@@ -120,7 +163,13 @@ pub(super) async fn resolve(
         bounded_json(
             state
                 .work(move |store| {
-                    store.resolve_note_link(&principal.actor, &vault, &input.file_id, &input.target)
+                    store.resolve_note_link(
+                        &principal.actor,
+                        &vault,
+                        &input.file_id,
+                        &input.target,
+                        input.wiki,
+                    )
                 })
                 .await?,
         )

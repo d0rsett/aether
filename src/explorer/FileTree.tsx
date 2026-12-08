@@ -19,6 +19,7 @@ import {
 } from "../services/canvasFiles";
 import { entryIconChoices, type EntryIcons } from "./entryIcons";
 interface Props {
+  listEntries?: typeof api.list;
   vaultId: string;
   path?: string;
   active: string | null;
@@ -42,6 +43,7 @@ interface Props {
   onError?: (message: string) => void;
 }
 export function FileTree({
+  listEntries = api.list,
   vaultId,
   path = "",
   active,
@@ -65,8 +67,7 @@ export function FileTree({
   const [error, setError] = useState("");
   useEffect(() => {
     let cancelled = false;
-    void api
-      .list(vaultId, path)
+    void listEntries(vaultId, path)
       .then((result) => {
         if (!cancelled) {
           setEntries(result);
@@ -79,7 +80,7 @@ export function FileTree({
     return () => {
       cancelled = true;
     };
-  }, [vaultId, path, refresh]);
+  }, [vaultId, path, refresh, listEntries]);
   if (error)
     return (
       <p className="tree-error" role="alert">
@@ -109,6 +110,7 @@ export function FileTree({
           key={entry.path}
           {...{
             entry,
+            listEntries,
             vaultId,
             active,
             refresh,

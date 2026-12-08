@@ -143,6 +143,17 @@ export interface ImportPreferences {
   folder?: string;
   format?: "wiki" | "markdown";
 }
+export interface PortableVaultSettings {
+  schemaVersion: 1;
+  attachmentFolderPath: string;
+  useMarkdownLinks: boolean;
+  newLinkFormat: "absolute" | "relative" | "shortest";
+}
+export interface PortableSettingsSnapshot {
+  settings: PortableVaultSettings;
+  revision: string | null;
+  source: "portable" | "obsidian" | "default";
+}
 export interface MediaData {
   mime: string;
   data: string;
@@ -151,6 +162,12 @@ export type MediaKind = "image" | "audio" | "video" | "pdf";
 
 /** Public application operations; transport implementations must preserve these shapes. */
 export interface ServiceApi {
+  portableSettings(vaultId: string): Promise<PortableSettingsSnapshot>;
+  savePortableSettings(
+    vaultId: string,
+    settings: PortableVaultSettings,
+    revision: string | null,
+  ): Promise<string>;
   graph(vaultId: string): Promise<GraphSnapshot>;
   propertyTypes(vaultId: string): Promise<Record<string, string>>;
   templateFolder(vaultId: string): Promise<string>;

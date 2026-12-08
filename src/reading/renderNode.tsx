@@ -121,6 +121,34 @@ export function renderNode(
 ): ReactNode {
   if (context.textOnly) {
     if (
+      context.externalMedia &&
+      safeExternal(node.target) &&
+      (node.kind === "image" || node.kind === "embed")
+    )
+      return (
+        <ExternalMedia
+          key={JSON.stringify([
+            context.vaultId,
+            context.path,
+            node.target,
+            node.kind,
+          ])}
+          target={node.target}
+          alt={text(node)}
+          kind={externalKind(node.target)}
+          context={context}
+        />
+      );
+    if (context.notes && isNoteEmbed(node))
+      return (
+        <NoteEmbed
+          target={node.target}
+          label={text(node) || node.target}
+          wiki={node.kind === "embed"}
+          context={context}
+        />
+      );
+    if (
       context.attachments &&
       !safeExternal(node.target) &&
       (node.kind === "image" || node.kind === "embed")
@@ -175,10 +203,24 @@ export function renderNode(
   const open = (target: string, wiki: boolean) => {
     if (context.textOnly) {
       if (safeExternal(target)) {
-        window.open(target, "_blank", "noopener,noreferrer");
+        if (context.openExternal)
+          void context
+            .openExternal(target)
+            .catch((error) => context.onError(errorMessage(error)));
+        else window.open(target, "_blank", "noopener,noreferrer");
         return;
       }
-      context.onWiki(target);
+      if (context.onLink) context.onLink(target, wiki);
+      else if (!wiki && context.notes)
+        void context.notes
+          .documentLink(context.vaultId, context.path, target)
+          .then(context.onWiki)
+          .catch(() =>
+            context.onError(
+              t("Не удалось открыть исходную заметку. Проверьте ссылку."),
+            ),
+          );
+      else context.onWiki(target);
       return;
     }
     if (!safeExternal(target) && attachmentTarget.test(target)) {

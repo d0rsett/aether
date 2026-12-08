@@ -28,11 +28,18 @@ export class NotePreviews {
     tabs: readonly Tab[],
     diskRevision: number,
   ) {
-    const notes = new Map(
-      tabs
-        .filter((tab) => tab.kind !== "image")
-        .map((tab) => [tab.path, tab.content]),
+    this.updateBuffers(
+      vaultId,
+      tabs.filter((tab) => tab.kind !== "image"),
+      diskRevision,
     );
+  }
+  updateBuffers(
+    vaultId: string | undefined,
+    buffers: readonly { path: string; content: string }[],
+    diskRevision: number,
+  ) {
+    const notes = new Map(buffers.map((tab) => [tab.path, tab.content]));
     const previous = this.snapshot;
     if (
       previous.vaultId === vaultId &&

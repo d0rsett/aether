@@ -7,10 +7,12 @@ export function CanvasGroupBackground({
   vaultId,
   path,
   mode,
+  loadImage,
 }: {
   vaultId: string;
   path: string;
   mode: "cover" | "ratio" | "repeat";
+  loadImage?: (target: string, wiki: boolean) => Promise<string>;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const [image, setImage] = useState("");
@@ -21,13 +23,16 @@ export function CanvasGroupBackground({
     setImage("");
     setFailed(false);
     const load = () => {
-      void api
-        .readImage(
-          vaultId,
-          "__canvas_preview__.md",
-          canvasFileTarget(path),
-          true,
-        )
+      void (
+        loadImage
+          ? loadImage(canvasFileTarget(path), true)
+          : api.readImage(
+              vaultId,
+              "__canvas_preview__.md",
+              canvasFileTarget(path),
+              true,
+            )
+      )
         .then((value) => {
           if (!cancelled) setImage(value);
         })
@@ -47,7 +52,7 @@ export function CanvasGroupBackground({
       cancelled = true;
       observer?.disconnect();
     };
-  }, [vaultId, path]);
+  }, [vaultId, path, loadImage]);
   return (
     <div
       ref={element}

@@ -7,10 +7,14 @@ export function PreferenceSelect<T extends string>({
   value,
   options,
   onChange,
+  disabled = false,
+  label,
 }: {
   value: T;
   options: readonly (readonly [T, string])[];
   onChange: (value: T) => void;
+  disabled?: boolean;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -24,6 +28,9 @@ export function PreferenceSelect<T extends string>({
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
   const selected = Math.max(
     0,
     options.findIndex(([key]) => key === value),
@@ -52,7 +59,7 @@ export function PreferenceSelect<T extends string>({
   };
   useEffect(() => {
     if (!open) return;
-    list.current?.focus();
+    list.current?.focus({ preventScroll: true });
     const outside = (event: PointerEvent) => {
       if (
         event.target instanceof Node &&
@@ -87,6 +94,8 @@ export function PreferenceSelect<T extends string>({
         ref={trigger}
         type="button"
         className="settings-select-trigger"
+        disabled={disabled}
+        aria-label={label ? t(label) : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? id : undefined}

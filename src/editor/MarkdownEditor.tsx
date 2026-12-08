@@ -63,6 +63,7 @@ import {
   type FormatCommand,
 } from "./enhancements";
 interface Props {
+  documentKey?: string;
   attachmentImporter?: ServiceApi["importAttachments"];
   typography?: Typography;
   templateCommand?: {
@@ -145,6 +146,7 @@ export function MarkdownEditor({
   attachmentImporter,
   onPropertiesSource,
   sharedEditors,
+  documentKey,
   focused = visible,
 }: Props) {
   const locale = useLocale();
@@ -193,7 +195,8 @@ export function MarkdownEditor({
   const language = useRef(new Compartment());
   const shortcutBindings = useRef(new Compartment());
   const sharedHistory = useRef(new Compartment());
-  const sharedKey = vaultId && path ? JSON.stringify([vaultId, path]) : null;
+  const sharedKey =
+    documentKey ?? (vaultId && path ? JSON.stringify([vaultId, path]) : null);
   useEffect(() => {
     if (!host.current) return;
     const view = new EditorView({

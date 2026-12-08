@@ -86,6 +86,63 @@ it("uses live buffers and updates them without reading or writing the original f
   expect(await screen.findByText("Changed draft")).toBeTruthy();
 });
 
+it("uses authorized browser services and embedded file origins with current drafts", async () => {
+  const notes = {
+    resolve: vi.fn().mockResolvedValue({
+      status: "resolved",
+      path: "Notes/Child.md",
+      candidates: [],
+      createPath: null,
+    }),
+    documentLink: vi.fn().mockResolvedValue("Notes/Sibling.md#Heading"),
+    read: vi.fn(),
+    renderFragment: vi
+      .fn()
+      .mockResolvedValue(
+        document(
+          node("link", "", "Sibling.md#Heading", [
+            node("text", "Relative child link"),
+          ]),
+        ),
+      ),
+  };
+  store.updateBuffers(
+    "v",
+    [{ path: "Notes/Child.md", content: "Browser draft" }],
+    1,
+  );
+  render(
+    <NoteEmbed
+      target="Child"
+      label="Child"
+      context={{ ...context, textOnly: true, notes }}
+    />,
+  );
+  fireEvent.click(
+    await screen.findByRole("link", { name: "Relative child link" }),
+  );
+  await vi.waitFor(() =>
+    expect(context.onNavigate).toHaveBeenCalledWith(
+      "Notes/Child.md",
+      "Notes/Sibling.md#Heading",
+    ),
+  );
+  expect(notes.documentLink).toHaveBeenCalledWith(
+    "v",
+    "Notes/Child.md",
+    "Sibling.md#Heading",
+  );
+  expect(notes.renderFragment).toHaveBeenCalledWith(
+    "v",
+    "Notes/Child.md",
+    "Browser draft",
+    "",
+  );
+  expect(notes.read).not.toHaveBeenCalled();
+  expect(api.resolve).not.toHaveBeenCalled();
+  expect(api.renderFragment).not.toHaveBeenCalled();
+});
+
 it("uses the embedded note as link origin and keeps embedded tasks read-only", async () => {
   vi.mocked(api.renderFragment).mockResolvedValue(
     document(

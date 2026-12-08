@@ -61,6 +61,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("uses a browser snapshot provider without persisting private node paths", async () => {
+  localStorage.clear();
+  const loadSnapshot = vi.fn().mockResolvedValue({
+    nodes: [{ path: "Private.md", title: "Private" }],
+    edges: [],
+  });
+  const { container, unmount } = render(
+    <KnowledgeGraph {...props} persist={false} loadSnapshot={loadSnapshot} />,
+  );
+  await waitFor(() =>
+    expect(container.querySelector('[data-node="Private.md"]')).toBeTruthy(),
+  );
+  expect(loadSnapshot).toHaveBeenCalledWith(props.vaultId);
+  expect(mocks.graph).not.toHaveBeenCalled();
+  unmount();
+  expect(localStorage.length).toBe(0);
+});
+
 it("centers the root again after leaving local mode and panning", async () => {
   const { container } = render(<KnowledgeGraph {...props} />);
   await waitFor(() =>

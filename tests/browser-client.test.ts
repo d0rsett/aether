@@ -78,6 +78,122 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("queries authenticated knowledge and rejects malformed search and graph responses", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(signedIn())
+    .mockResolvedValueOnce(
+      json({
+        hits: [{ path: "Notes/A.md", title: "A", snippet: "needle" }],
+        hasMore: false,
+      }),
+    )
+    .mockResolvedValueOnce(
+      json({
+        nodes: [{ path: "A.md", title: "A" }],
+        edges: [["A.md", "Missing.md"]],
+      }),
+    )
+    .mockResolvedValueOnce(
+      json({
+        hits: [{ path: "../private.md", title: "invalid", snippet: "" }],
+        hasMore: false,
+      }),
+    );
+  const client = new BrowserClient(origin, fetcher, () => csrf);
+  await client.login("fixture", "password");
+  const query = {
+    text: "needle",
+    path: "",
+    tag: "",
+    property: "",
+    value: "",
+    offset: 0,
+  };
+  expect((await client.search(vault.id, query)).hits[0].path).toBe(
+    "Notes/A.md",
+  );
+  expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({
+    kind: "search",
+    query,
+  });
+  expect(fetcher.mock.calls[1][1]?.headers).toMatchObject({
+    "X-CSRF-Token": csrf,
+  });
+  await expect(client.graph(vault.id)).rejects.toMatchObject({
+    code: "invalid_response",
+  });
+  await expect(client.search(vault.id, query)).rejects.toThrow();
+});
+
+it("replays a shared-settings save after a lost response without creating another operation", async () => {
+  const writes: string[] = [];
+  const settings = {
+    schemaVersion: 1,
+    attachmentFolderPath: "Shared",
+    useMarkdownLinks: true,
+    newLinkFormat: "relative",
+  } as const;
+  const transport = vi.fn<typeof fetch>(async (input, options) => {
+    const path = String(input);
+    if (path.endsWith("/login")) return signedIn();
+    if (path.endsWith("/api/vaults")) return json({ vaults: [vault] });
+    if (path.endsWith("/settings"))
+      return json({
+        source: "default",
+        revision: null,
+        file: null,
+        settings: { ...settings, attachmentFolderPath: "/" },
+      });
+    if (!path.endsWith("/operations")) throw Error("Unexpected route");
+    const body = String(options?.body);
+    writes.push(body);
+    const operation = decodeProtocol(body).message;
+    if (operation.type !== "operation") throw Error("Operation expected");
+    const change = operation.changes[0];
+    if (change.kind !== "create") throw Error("Create expected");
+    if (writes.length === 1) throw new TypeError("Lost response");
+    return json({
+      protocolVersion: 2,
+      message: {
+        type: "operation_result",
+        vaultId: vault.id,
+        deviceId: device,
+        operationId: operation.operationId,
+        outcome: {
+          status: "committed",
+          group: {
+            groupId: operation.groupId,
+            operationId: operation.operationId,
+            deviceId: device,
+            cursor: { epoch: vault.epoch, sequence: "1" },
+            files: [
+              {
+                kind: "live",
+                fileId: change.fileId,
+                path: change.path,
+                revision: "1",
+                sha256: change.content.sha256,
+                byteLength: change.content.byteLength,
+              },
+            ],
+          },
+        },
+      },
+    });
+  });
+  const client = new BrowserClient(origin, transport, () => csrf);
+  await client.login("fixture", "password");
+  await expect(
+    client.savePortableSettings(vault.id, settings, null),
+  ).rejects.toThrow("Lost response");
+  expect(await client.savePortableSettings(vault.id, settings, null)).toMatch(
+    /^[a-f0-9]{64}$/,
+  );
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toBe(writes[0]);
+});
+
 it("retries the same binary upload with CSRF and rejects mutated or oversized bytes before sending", async () => {
   const fetcher = vi
     .fn<typeof fetch>()

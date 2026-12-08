@@ -11,6 +11,7 @@ pub mod markdown;
 pub mod namespace;
 pub mod navigation;
 pub mod obsidian;
+pub mod portable_settings;
 pub mod renaming;
 pub mod rendering;
 mod search_query;

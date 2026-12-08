@@ -13,7 +13,12 @@ import {
 } from "react";
 import { Settings2, Maximize, Plus, Minus } from "lucide-react";
 import { useContextMenu } from "../components/ContextMenu";
-import { readGraphView, writeGraphView } from "../workspace/graphStorage";
+import {
+  defaultGraphView,
+  readGraphView,
+  writeGraphView,
+} from "../workspace/graphStorage";
+import type { GraphSnapshot } from "../services/contracts";
 import { api, errorMessage } from "../services/api";
 import { t, useLocale } from "../i18n";
 import {
@@ -46,6 +51,8 @@ export function KnowledgeGraph({
   onOpenBackground,
   visible: isVisible = true,
   indexRunning = false,
+  loadSnapshot = api.graph,
+  persist = true,
 }: {
   vaultId: string;
   revision: number;
@@ -55,9 +62,13 @@ export function KnowledgeGraph({
   onOpenBackground?: (path: string) => void;
   visible?: boolean;
   indexRunning?: boolean;
+  loadSnapshot?: (vaultId: string) => Promise<GraphSnapshot>;
+  persist?: boolean;
 }) {
   useLocale();
-  const [initial] = useState(() => readGraphView(vaultId));
+  const [initial] = useState(() =>
+    persist ? readGraphView(vaultId) : defaultGraphView(),
+  );
   const [persistenceError, setPersistenceError] = useState("");
   const context = useContextMenu(setPersistenceError);
   const nodesRef = useRef<GraphNode[]>([]);
@@ -134,8 +145,7 @@ export function KnowledgeGraph({
     if (indexRunning) return;
     let cancelled = false;
     setError("");
-    void api
-      .graph(vaultId)
+    void loadSnapshot(vaultId)
       .then(async (snapshot) => {
         if (cancelled) return;
         const edges = layoutEdges(snapshot.nodes, snapshot.edges);
@@ -188,7 +198,7 @@ export function KnowledgeGraph({
     return () => {
       cancelled = true;
     };
-  }, [vaultId, revision, retry, initial, indexRunning]);
+  }, [vaultId, revision, retry, initial, indexRunning, loadSnapshot]);
   const stateRef = useRef({
     query,
     local,
@@ -233,6 +243,7 @@ export function KnowledgeGraph({
     data,
   ]);
   useEffect(() => {
+    if (!persist) return;
     const save = () => {
       if (!loaded.current || !dirty.current) return;
       try {
@@ -267,7 +278,7 @@ export function KnowledgeGraph({
       document.removeEventListener("visibilitychange", leave);
       save();
     };
-  }, [vaultId]);
+  }, [vaultId, persist]);
   const visible = useMemo(
     () =>
       filterGraph(

@@ -30,14 +30,17 @@
 }
 .browser-login-card label,
 .browser-sidebar label,
-.browser-shell .modal label {
+.browser-shell
+  .modal:not(.browser-graph-dialog):not(.browser-settings-dialog)
+  label {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 .browser-login input,
 .browser-sidebar select,
-.browser-shell .modal input {
+.browser-knowledge input,
+.browser-shell .modal:not(.browser-graph-dialog) input {
   min-width: 0;
   width: 100%;
   padding: 9px 10px;
@@ -95,8 +98,33 @@
 }
 .browser-sidebar-tools {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px;
+}
+.browser-sidebar-tools button {
+  white-space: nowrap;
+}
+.browser-settings-dialog .settings-row {
+  align-items: flex-start;
+}
+.browser-settings-dialog .settings-row > span {
+  flex: 1;
+}
+.browser-shell .browser-settings-dialog .settings-row input {
+  width: 180px;
+  flex: 0 0 180px;
+}
+@media (max-width: 600px) {
+  .browser-settings-dialog .settings-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .browser-shell .browser-settings-dialog .settings-row input {
+    width: 100%;
+    flex: auto;
+  }
 }
 .browser-sidebar nav {
   display: flex;
@@ -265,4 +293,41 @@
   .browser-preview {
     padding: 16px;
   }
+}
+.browser-knowledge {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.browser-knowledge nav button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.browser-knowledge small {
+  font-size: 0.85em;
+}
+.browser-graph-dialog {
+  width: min(1200px, 95vw);
+}
+.browser-graph-dialog .modal-body {
+  display: flex;
+  height: min(750px, 80vh);
+  padding: 0;
+}
+.browser-graph-dialog .knowledge-graph {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  min-width: 0;
+}
+.browser-canvas-panel {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.browser-canvas-panel[hidden] {
+  display: none;
 }

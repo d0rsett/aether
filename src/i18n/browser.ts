@@ -1,4 +1,50 @@
 export const browserEnglish: Record<string, string> = {
+  "Проверьте настройки вложений хранилища.":
+    "Check the vault's attachment settings.",
+  "Файл нельзя открыть: нужен Markdown или Canvas в UTF-8 размером до 1 МиБ.":
+    "Cannot open the file: it must be UTF-8 Markdown or Canvas up to 1 MiB.",
+  "Проверьте путь, формат файла и параметры хранилища.":
+    "Check the path, file format and vault settings.",
+  "Не удалось сохранить доску: проверьте JSON, карточки и связи. Ваш текст остаётся в исходнике.":
+    "Could not save the board: check its JSON, cards and connections. Your text remains in Source.",
+  "Общие настройки вложений": "Shared attachment settings",
+  "Эти параметры передаются с хранилищем. Локальные настройки приложения и каталоги .obsidian и .aether не копируются.":
+    "These preferences travel with the vault. Local app settings and the .obsidian and .aether directories are not copied.",
+  "Показаны только разрешённые параметры Obsidian. Сохранение создаст отдельные общие настройки, не изменяя исходный файл.":
+    "Only allowed Obsidian preferences are shown. Saving creates separate shared settings without changing the original file.",
+  "Путь от корня хранилища. / — корень, . — папка заметки, ./Assets — подпапка заметки.":
+    "Vault-relative path. / means the vault root, . the note folder, and ./Assets a subfolder of the note.",
+  "Общая папка вложений": "Shared attachment folder",
+  "Общий формат для новых вложений.": "Shared format for new attachments.",
+  "Общий формат ссылки": "Shared link format",
+  "Путь в ссылке": "Link path",
+  "Правило построения ссылок на вложения.":
+    "How attachment links are constructed.",
+  "Общий путь в ссылке": "Shared link path",
+  Кратчайший: "Shortest",
+  Относительный: "Relative",
+  "От корня хранилища": "From vault root",
+  "Сохранить для всех устройств": "Save for all devices",
+  "Общие настройки сохранены.": "Shared settings saved.",
+  "Перечитать настройки": "Reload settings",
+  "Внешние вложения доступны только по HTTPS без имени и пароля в адресе.":
+    "External attachments require HTTPS without a username or password in the URL.",
+  "Источник не предоставил поддерживаемое внешнее вложение.":
+    "The source did not provide a supported external attachment.",
+  "Внешнее вложение превышает допустимый размер.":
+    "The external attachment exceeds the size limit.",
+  "Содержимое внешнего вложения не соответствует его формату.":
+    "The external attachment content does not match its format.",
+  "Не удалось загрузить внешний ресурс. Проверьте адрес и разрешение CORS на стороне источника.":
+    "Could not load the external resource. Check the URL and the source's CORS permissions.",
+  "Доступны Markdown-заметки, Canvas, поиск, обратные ссылки, граф и предпросмотр вложений.":
+    "Markdown notes, Canvas, search, backlinks, graph and attachment previews are available.",
+  "Доступны Markdown-заметки, поиск, обратные ссылки, граф и предпросмотр вложений. Canvas пока недоступен.":
+    "Markdown notes, search, backlinks, graph and attachment previews are available. Canvas is not available yet.",
+  "Поиск и связи": "Search and links",
+  "Поиск по хранилищу": "Search vault",
+  "Связи по сохранённым заметкам": "Links from saved notes",
+  "Обратных ссылок пока нет.": "There are no backlinks yet.",
   "Загрузка…": "Loading…",
   "Предпросмотр заметки": "Note preview",
   "Подготовка предпросмотра…": "Preparing preview…",

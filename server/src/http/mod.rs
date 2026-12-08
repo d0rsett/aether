@@ -179,6 +179,11 @@ fn build(store: Arc<Store>, origin: ApiOrigin) -> Result<Api> {
         .route("/api/vaults/{vault}/render", post(browsing::render))
         .route("/api/vaults/{vault}/resolve", post(browsing::resolve))
         .route("/api/vaults/{vault}/anchor", post(browsing::anchor))
+        .route("/api/vaults/{vault}/knowledge", post(browsing::knowledge))
+        .route(
+            "/api/vaults/{vault}/settings",
+            get(browsing::portable_settings),
+        )
         .route("/api/vaults/{vault}/attachment", post(attachments::resolve))
         .route(
             "/api/vaults/{vault}/attachment-plan",

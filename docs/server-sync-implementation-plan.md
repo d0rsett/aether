@@ -314,12 +314,14 @@ Implemented behavior, limits and recovery: [filesystem exchange](server-stage-7-
 
 ### 7.3. Complete web features
 
-- [ ] Connect search, backlinks, links, anchors, and embeds through shared core rules and authorized APIs.
-- [ ] Add graph after index/event support; indexes remain rebuildable and never replace files.
-- [ ] Add Canvas and embedded note editing using the shared editor registry and save rules.
-- [ ] Synchronize only explicitly allowed attachment settings and `.obsidian/`/`.aether/` settings, never entire metadata directories.
-- [ ] Separately choose client fetching or a server proxy for external resources; proxies require SSRF, redirect, DNS, and limit design first.
-- [ ] Share file formats/link rules across desktop/web while retaining platform-specific system actions.
+- [x] Connect search, backlinks, links, anchors, and embeds through shared core rules and authorized APIs.
+- [x] Add graph after index/event support; indexes remain rebuildable and never replace files.
+- [x] Add Canvas and embedded note editing using the shared editor registry and save rules.
+- [x] Synchronize only explicitly allowed attachment settings and `.obsidian/`/`.aether/` settings, never entire metadata directories.
+- [x] Separately choose client fetching or a server proxy for external resources; proxies require SSRF, redirect, DNS, and limit design first.
+- [x] Share file formats/link rules across desktop/web while retaining platform-specific system actions.
+
+Behavior, portable-setting allowlist, bounds and external-resource policy: [browser workspace](browser-editor.md).
 
 ### 7.4. Verification and exit
 

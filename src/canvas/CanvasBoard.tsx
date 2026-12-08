@@ -888,6 +888,7 @@ export function CanvasBoard({
           onClose={() => setChooseFile(null)}
         >
           <FileTree
+            listEntries={files.listEntries}
             vaultId={files.context.vaultId}
             refresh={refresh}
             active={null}

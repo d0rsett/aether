@@ -203,6 +203,7 @@ export function CanvasCard({
                 ? card.backgroundStyle
                 : "cover"
             }
+            loadImage={files.context.attachments?.image}
           />
         )}
       {editing === card.id &&
@@ -235,9 +236,9 @@ export function CanvasCard({
             <button
               type="button"
               onClick={() =>
-                void api
-                  .openExternal(url)
-                  .catch((error) => files?.context.onError(errorMessage(error)))
+                void (files?.openExternal ?? api.openExternal)(url).catch(
+                  (error) => files?.context.onError(errorMessage(error)),
+                )
               }
             >
               {t("Открыть в браузере")}

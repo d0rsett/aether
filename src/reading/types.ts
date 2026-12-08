@@ -1,7 +1,20 @@
 import { type RenderNode } from "../services/api";
 import type { NotePreviews } from "../services/notePreviews";
+import type { ServiceApi } from "../services/contracts";
 
 export interface RenderContext {
+  externalMedia?: (
+    target: string,
+    kind: "image" | "audio" | "video" | "pdf",
+    signal: AbortSignal,
+  ) => Promise<{ mime: string; data: string }>;
+  openExternal?: ServiceApi["openExternal"];
+  notes?: Pick<
+    ServiceApi,
+    "resolve" | "documentLink" | "read" | "renderFragment"
+  >;
+  attachmentsFor?: (path: string) => RenderContext["attachments"];
+  onLink?: (target: string, wiki: boolean) => void;
   attachments?: {
     image: (target: string, wiki: boolean) => Promise<string>;
     media: (

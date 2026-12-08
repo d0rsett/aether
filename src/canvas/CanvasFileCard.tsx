@@ -5,6 +5,7 @@ import { LocalMedia } from "../reading/LocalMedia";
 import { NoteEmbed } from "../reading/NoteEmbed";
 import { LocalImage } from "../reading/LocalImage";
 import type { RenderContext } from "../reading/types";
+import type { ServiceApi } from "../services/contracts";
 import {
   canvasFilePath,
   canvasFileTarget,
@@ -14,6 +15,8 @@ import {
 import { imageExtension } from "../services/images";
 
 export interface CanvasFiles {
+  listEntries?: ServiceApi["list"];
+  openExternal?: ServiceApi["openExternal"];
   context: RenderContext;
   open: (path: string, subpath?: string) => void;
   saveNote?: (path: string) => void;

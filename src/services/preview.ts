@@ -4,6 +4,8 @@ const unavailable = () => Promise.reject({ code: "UnsupportedEnvironment" });
 
 // Preview never pretends that a file was read or saved successfully.
 export const previewApi: ServiceApi = {
+  portableSettings: unavailable,
+  savePortableSettings: unavailable,
   graph: unavailable,
   propertyTypes: unavailable,
   templateFolder: unavailable,

@@ -1,5 +1,6 @@
 import type { SettingsProps as Props } from "./types";
 import { Row, PreferenceSelect } from "./SettingsControls";
+import { VaultAttachmentSettings } from "./VaultAttachmentSettings";
 export function AttachmentsSettings(props: Props) {
   const preferences = props.preferences;
   if (!preferences) return null;
@@ -65,6 +66,9 @@ export function AttachmentsSettings(props: Props) {
           }
         />
       </Row>
+      {props.vaultId && (
+        <VaultAttachmentSettings key={props.vaultId} vaultId={props.vaultId} />
+      )}
     </>
   );
 }

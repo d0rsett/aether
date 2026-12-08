@@ -26,6 +26,10 @@ The independent root Cargo workspace contains `crates/aether-protocol`, `crates/
 
 ## Frontend modules
 
+The authenticated browser reuses `KnowledgeGraph`, `CanvasBoard`, `NoteEmbed` and the shared CodeMirror editor registry through narrow data and media callbacks. Its adapters resolve stable server file IDs, use current open buffers for transclusions, and discard late results on context changes. Graph view state stays in page memory. Browser external-media loading is an explicit, bounded HTTPS CORS request without credentials, redirects or a server proxy; native external-media validation remains separate.
+
+`aether-core::portable_settings` validates the versioned allowlist in the ordinary root file `aether.settings.json`. The shared settings form reads the same snapshot on desktop and web. Desktop saves use the existing recoverable filesystem mutation path; browser saves use immutable file operations with expected revisions. Obsidian attachment preferences can be projected explicitly into this file without rewriting `.obsidian/app.json`. Internal metadata directories remain excluded from transfers.
+
 `App` assembles the window and connects controllers. `WorkspaceLayout` owns root layout attributes; `WorkspaceMain` assembles tabs, graph and document areas. `DocumentPanels` retains vault/path/slot keys and stable editor mounts. Appearance, keyboard handling, command catalogs, pane layout and document commands have separate hooks.
 
 `useWorkspace` owns the shared reducer and operation gate. Vault restoration/switching, navigation, file commands, rename commands and recovery persistence are separated by responsibility, using the current snapshot for asynchronous work. Canvas separates portable data validation, geometry, gestures, clipboard, cards, connections and controls. Graph rendering and controls live beside the existing layout/simulation modules. Settings sections reuse the same dialog and select controls. Property drafts remain shared across their row/list/type editors. Reading lifecycle is separate from render nodes and local images; editor configuration and context menus are separate from CodeMirror lifecycle.

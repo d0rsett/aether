@@ -575,6 +575,47 @@ async fn read_note(state: State<'_, AppState>, vault_id: String, path: String) -
 }
 
 #[tauri::command]
+async fn portable_settings(
+    state: State<'_, AppState>,
+    vault_id: String,
+) -> Result<aether_core::portable_settings::Snapshot> {
+    with_vault(
+        state.inner().clone(),
+        vault_id,
+        aether_core::portable_settings::load,
+    )
+    .await
+}
+#[tauri::command]
+async fn save_portable_settings(
+    state: State<'_, AppState>,
+    vault_id: String,
+    settings: aether_core::portable_settings::PortableSettings,
+    revision: Option<String>,
+) -> Result<String> {
+    let checked = settings.clone();
+    with_vault(state.inner().clone(), vault_id.clone(), move |vault| {
+        aether_core::portable_settings::validate(vault, &checked)
+    })
+    .await?;
+    let content =
+        serde_json::to_vec_pretty(&settings).map_err(|error| Error::Io(error.to_string()))?;
+    with_file_edit(
+        state.inner().clone(),
+        vault_id,
+        aether_core::portable_settings::PATH.into(),
+        Some(content),
+        false,
+        false,
+        move |vault| {
+            renaming::assert_writable(vault, aether_core::portable_settings::PATH)?;
+            aether_core::portable_settings::save(vault, &settings, revision.as_deref())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
 async fn save_note(
     state: State<'_, AppState>,
     vault_id: String,
@@ -1345,6 +1386,8 @@ pub fn run() {
             create_canvas,
             save_canvas,
             read_note,
+            portable_settings,
+            save_portable_settings,
             save_note,
             create_note,
             create_directory,

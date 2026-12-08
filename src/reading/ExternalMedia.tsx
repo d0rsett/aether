@@ -64,11 +64,15 @@ export function ExternalMedia({
       : "";
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     setResult(null);
     setError("");
     if (requested)
-      void api
-        .readExternalMedia(context.vaultId, target, kind)
+      void (
+        context.externalMedia
+          ? context.externalMedia(target, kind, controller.signal)
+          : api.readExternalMedia(context.vaultId, target, kind)
+      )
         .then((value) => {
           if (!cancelled) setResult(value);
         })
@@ -77,8 +81,16 @@ export function ExternalMedia({
         });
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [requested, attempt, context.vaultId, target, kind]);
+  }, [
+    requested,
+    attempt,
+    context.vaultId,
+    target,
+    kind,
+    context.externalMedia,
+  ]);
   return (
     <span className={`external-embed external-${kind}`}>
       <span className="external-embed-header">
@@ -112,7 +124,7 @@ export function ExternalMedia({
         <button
           type="button"
           className="external-load"
-          disabled={!capabilities.externalMedia}
+          disabled={!capabilities.externalMedia && !context.externalMedia}
           onClick={() => setRequested(true)}
         >
           {t(" Загрузить")}{" "}
@@ -214,11 +226,11 @@ export function ExternalPage({
       <button
         type="button"
         className="external-load"
-        disabled={!capabilities.externalOpening}
+        disabled={!capabilities.externalOpening && !context.openExternal}
         onClick={() => {
-          void api
-            .openExternal(target)
-            .catch((reason) => context.onError(errorMessage(reason)));
+          void (context.openExternal ?? api.openExternal)(target).catch(
+            (reason) => context.onError(errorMessage(reason)),
+          );
         }}
       >
         {t(" Открыть в браузере ")}

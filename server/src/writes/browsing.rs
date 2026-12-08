@@ -46,12 +46,19 @@ fn current_cursor(db: &Connection, vault: &VaultId) -> Result<Cursor> {
 }
 
 fn markdown_state(db: &Connection, vault: &VaultId, file: &FileId) -> Result<FileState> {
+    let state = document_state(db, vault, file)?;
+    if state_path(&state).to_lowercase().ends_with(".canvas") {
+        return invalid();
+    }
+    Ok(state)
+}
+fn document_state(db: &Connection, vault: &VaultId, file: &FileId) -> Result<FileState> {
     let state = load_state(db, vault, file)?.ok_or(Error::Protocol(ProtocolError::NotFound {}))?;
     if !matches!(state, FileState::Live { .. }) {
         return protocol(ProtocolError::NotFound {});
     }
     let path = state_path(&state).to_lowercase();
-    if !path.ends_with(".md") && !path.ends_with(".markdown") {
+    if !path.ends_with(".md") && !path.ends_with(".markdown") && !path.ends_with(".canvas") {
         return invalid();
     }
     Ok(state)
@@ -66,7 +73,7 @@ impl Store {
     ) -> Result<aether_core::attachment_import::Imported> {
         let _gate = self.read_gate(actor, vault)?;
         let db = self.connection()?;
-        let source = markdown_state(&db, vault, &input.file_id)?;
+        let source = document_state(&db, vault, &input.file_id)?;
         if !matches!(input.content, Content::Upload { .. }) {
             return invalid();
         }
@@ -93,13 +100,13 @@ impl Store {
     ) -> Result<FileState> {
         let _gate = self.read_gate(actor, vault)?;
         let db = self.connection()?;
-        let source = markdown_state(&db, vault, source)?;
+        let source = document_state(&db, vault, source)?;
         if target.len() > 4096 {
             return invalid();
         }
         let path = aether_core::attachments::resolve(
             &self.vault(vault)?,
-            state_path(&source),
+            &attachment_origin(&source),
             target,
             wiki,
         )
@@ -123,7 +130,7 @@ impl Store {
     ) -> Result<BrowserNote> {
         let note = self.read_file_limited(actor, vault, file, u64::from(MAX_INLINE_BYTES))?;
         let path = state_path(&note.state).to_lowercase();
-        if !path.ends_with(".md") && !path.ends_with(".markdown") {
+        if !path.ends_with(".md") && !path.ends_with(".markdown") && !path.ends_with(".canvas") {
             return invalid();
         }
         Ok(BrowserNote {
@@ -223,6 +230,7 @@ impl Store {
         vault: &VaultId,
         file: &FileId,
         target: &str,
+        wiki: bool,
     ) -> Result<links::Resolution> {
         let _gate = self.read_gate(actor, vault)?;
         let db = self.connection()?;
@@ -230,6 +238,24 @@ impl Store {
         if target.len() > 4096 {
             return invalid();
         }
+        let normalized;
+        let target = if wiki {
+            target
+        } else {
+            let (path, anchor) = target.split_once('#').unwrap_or((target, ""));
+            let path = if path.is_empty() {
+                state_path(&source).to_owned()
+            } else {
+                aether_core::attachments::relative_target(state_path(&source), path)?
+            };
+            self.vault(vault)?.note_path(&path)?;
+            normalized = if anchor.is_empty() {
+                path
+            } else {
+                format!("{path}#{anchor}")
+            };
+            &normalized
+        };
         // A bounded disposable catalog reuses core's complete resolution rules,
         // including aliases and ambiguities; no second resolver is maintained.
         let notes=db.prepare("SELECT path,sha256,byte_length FROM files WHERE vault_id=?1 AND deleted=0 AND (lower(path) LIKE '%.md' OR lower(path) LIKE '%.markdown') ORDER BY id LIMIT ?2")?
@@ -267,5 +293,14 @@ fn navigation_error(error: aether_core::Error) -> Error {
     match error {
         aether_core::Error::Navigation(_) => Error::Protocol(ProtocolError::NotFound {}),
         other => Error::Core(other),
+    }
+}
+
+fn attachment_origin(state: &FileState) -> String {
+    let path = state_path(state);
+    if path.to_lowercase().ends_with(".canvas") {
+        format!("{path}.md")
+    } else {
+        path.to_owned()
     }
 }

@@ -17,8 +17,11 @@ import { resolve, join, extname, sep } from "node:path";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { attachmentAcceptance } from "./browser-attachments.mjs";
+import { canvasAcceptance } from "./browser-canvas.mjs";
+import { sharedSettingsAcceptance } from "./browser-shared-settings.mjs";
 
 const root = resolve(import.meta.dirname, "..");
+await mkdir(join(root, ".build-cache"), { recursive: true });
 const results = await mkdtemp(join(root, ".build-cache/browser-ui-"));
 const control = join(results, "control");
 await mkdir(control);
@@ -118,9 +121,26 @@ const mime = {
   ".woff2": "font/woff2",
 };
 const dist = resolve(root, "dist");
+let externalRequests = 0;
 const proxy = createServer(
   { key: await readFile(key), cert: await readFile(cert) },
   async (req, res) => {
+    if (req.url === "/external-fixture.png") {
+      externalRequests++;
+      if (req.headers.cookie || req.headers.referer) {
+        res.writeHead(400);
+        res.end("Unexpected credentials or referrer");
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "image/png" });
+      res.end(
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      );
+      return;
+    }
     if (req.url?.startsWith("/api/")) {
       if (!backend) {
         res.writeHead(503);
@@ -281,6 +301,60 @@ try {
   await login(page);
   await openA(page);
   await expect(editor(page)).toContainText("Before");
+  await expect(
+    page.getByRole("navigation", { name: "Обратные ссылки", exact: true }),
+  ).toContainText("Guide.md");
+  const search = page.getByRole("searchbox", { name: "Поиск по хранилищу" });
+  await search.fill("Guide");
+  await expect(
+    page.getByRole("navigation", { name: "Результаты поиска" }),
+  ).toContainText("Guide.md");
+  await search.fill("");
+  await append(page, "\nUnsaved while graph is open");
+  await page.getByRole("button", { name: "Граф связей", exact: true }).click();
+  const graphDialog = page.getByRole("dialog", {
+    name: "Граф связей",
+    exact: true,
+  });
+  await expect(graphDialog.locator('[data-node="A.md"]')).toBeVisible();
+  await expect(graphDialog.locator('[data-node="Guide.md"]')).toBeVisible();
+  await page.screenshot({ path: join(results, "knowledge-graph.png") });
+  await graphDialog
+    .getByRole("button", { name: "Закрыть диалог", exact: true })
+    .click();
+  await expect(editor(page)).toContainText("Unsaved while graph is open");
+  await editor(page).click();
+  await page.keyboard.press("Control+z");
+  await expect(editor(page)).not.toContainText("Unsaved while graph is open");
+  await canvasAcceptance({ page, results });
+  await sharedSettingsAcceptance({ page, results });
+  await page
+    .getByRole("navigation", { name: "Список заметок", exact: true })
+    .getByRole("button", { name: "External.md", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Предпросмотр", exact: true }).click();
+  const externalLoad = page.getByRole("button", {
+    name: "Загрузить изображение",
+    exact: true,
+  });
+  await expect(externalLoad).toBeVisible();
+  expect(externalRequests).toBe(0);
+  await externalLoad.click();
+  await expect(
+    page.getByRole("img", { name: "External fixture", exact: true }),
+  ).toBeVisible();
+  expect(externalRequests).toBe(1);
+  await page
+    .getByRole("button", { name: "Скрыть внешнее вложение", exact: true })
+    .click();
+  await expect(
+    page.getByRole("img", { name: "External fixture", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Исходник", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Список заметок", exact: true })
+    .getByRole("button", { name: "A.md", exact: true })
+    .click();
   const ownerA = (
     await (await page.request.get(`${origin}/api/auth/session`)).json()
   ).ownerId;
@@ -432,6 +506,9 @@ try {
     .getByRole("button", { name: "Guide.md", exact: true })
     .click();
   await page.getByRole("button", { name: "Предпросмотр", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Встроенная заметка: B.md", exact: true }),
+  ).toContainText("keep-b");
   await expect(
     page.getByRole("article", { name: "Предпросмотр заметки" }),
   ).toContainText("Заметка или цель ссылки не найдена.");
@@ -904,6 +981,10 @@ try {
       {
         passed: true,
         scenarios: [
+          "authorized search, backlinks and graph with unsaved editor preservation",
+          "Canvas creation, explicit save, extension preservation and shared note undo/redo",
+          "portable attachment settings save and reopen",
+          "explicit external HTTPS image fetch without cookies or referrer",
           "attachment lost-reply replay, mapped insertion, undo, explicit save and authenticated preview",
           "login rejection",
           "save",
@@ -927,7 +1008,15 @@ try {
           "orphan recovery after server deletion",
           "storage setup failure revokes session and retries without reload",
         ],
-        screenshots: ["desktop.png", "english.png", "light.png", "narrow.png"],
+        screenshots: [
+          "desktop.png",
+          "english.png",
+          "light.png",
+          "narrow.png",
+          "knowledge-graph.png",
+          "canvas.png",
+          "shared-settings.png",
+        ],
       },
       null,
       2,

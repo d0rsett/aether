@@ -1,4 +1,5 @@
 import { decodeProtocol } from "../../protocol/codec";
+import { parseCanvas } from "../../canvas/model";
 import type { Cursor, FileId, OwnerId } from "../../protocol/types";
 import {
   BrowserClient,
@@ -80,8 +81,10 @@ export function browserMessage(error: unknown): string {
       "Этот запрос отправлялся в прежней сессии. Сравните текст с сервером перед новым сохранением.",
     catalog_changed: "Список заметок изменился. Обновите список.",
     unsupported_note:
-      "Эту заметку нельзя открыть в браузерном редакторе: нужен Markdown в UTF-8 размером до 1 MiB.",
-    invalid_request: "Проверьте относительный путь и формат Markdown-заметки.",
+      "Файл нельзя открыть: нужен Markdown или Canvas в UTF-8 размером до 1 МиБ.",
+    invalid_request: "Проверьте путь, формат файла и параметры хранилища.",
+    invalid_canvas:
+      "Не удалось сохранить доску: проверьте JSON, карточки и связи. Ваш текст остаётся в исходнике.",
     note_too_large: "Заметка превышает предел браузерного сохранения: 1 MiB.",
     limit_exceeded: "Превышен допустимый размер заметки или предпросмотра.",
     quota_exceeded: "Сервер достиг ограничения. Текст остаётся в редакторе.",
@@ -563,8 +566,8 @@ export class BrowserWorkspace {
       });
     });
   }
-  private async openNote(file: LiveFile, generation: number) {
-    if (this.state.active !== file.fileId)
+  private async openNote(file: LiveFile, generation: number, activate = true) {
+    if (activate && this.state.active !== file.fileId)
       this.client.cancelAttachmentImports();
     const vault = this.state.vault,
       store = this.drafts;
@@ -573,7 +576,7 @@ export class BrowserWorkspace {
       (d) => d.file.fileId === file.fileId,
     );
     if (existing) {
-      this.set({ active: file.fileId });
+      if (activate) this.set({ active: file.fileId });
       return;
     }
     const note = await this.client.read(vault.id, file.fileId);
@@ -599,7 +602,7 @@ export class BrowserWorkspace {
     };
     this.set({
       documents: [...this.state.documents, doc],
-      active: file.fileId,
+      active: activate ? file.fileId : this.state.active,
       unreadable: copies.unreadable.length,
     });
   }
@@ -612,6 +615,26 @@ export class BrowserWorkspace {
       return;
     }
     await this.run((generation) => this.openNote(file, generation));
+  }
+  async editEmbedded(path: string): Promise<boolean> {
+    const vault = this.state.vault;
+    const file = this.state.files.find(
+      (file) => file.path === path && /\.(md|markdown)$/i.test(path),
+    );
+    if (!vault || !file || this.state.busy) return false;
+    await this.run((generation) => this.openNote(file, generation, false));
+    const doc = this.state.documents.find(
+      (doc) => doc.file.fileId === file.fileId,
+    );
+    if (this.state.vault === vault && doc?.copies.length) {
+      this.set({ active: file.fileId });
+      return false;
+    }
+    return (
+      this.state.vault === vault &&
+      !this.state.error &&
+      this.state.documents.some((doc) => doc.file.fileId === file.fileId)
+    );
   }
   async recover(id: FileId, copy: StoredBrowserDraft) {
     await this.run(async (generation) => {
@@ -683,6 +706,12 @@ export class BrowserWorkspace {
         store = this.drafts;
       if (!vault || !store) return;
       const text = initial.text;
+      if (
+        !initial.pending &&
+        /\.canvas$/i.test(initial.file.path) &&
+        !parseCanvas(text)
+      )
+        throw new BrowserError("invalid_canvas");
       const pending =
         initial.pending ??
         this.client.prepare(
@@ -756,11 +785,13 @@ export class BrowserWorkspace {
       }));
     });
   }
-  async create(path: string) {
+  async create(path: string, canvas = false) {
     await this.run(async (generation) => {
       const vault = this.state.vault;
       if (!vault) return;
-      if (!/\.(md|markdown)$/i.test(path)) path += ".md";
+      if (canvas) {
+        if (!/\.canvas$/i.test(path)) path += ".canvas";
+      } else if (!/\.(md|markdown)$/i.test(path)) path += ".md";
       const key = JSON.stringify([
         this.state.identity?.deviceId,
         vault.id,
@@ -783,7 +814,7 @@ export class BrowserWorkspace {
           kind: "create",
           fileId: randomId("fil"),
           path,
-          content: await inlineContent(""),
+          content: await inlineContent(canvas ? '{"nodes":[],"edges":[]}' : ""),
         });
       this.creates.set(key, prepared);
       this.check(generation);
@@ -837,11 +868,16 @@ export class BrowserWorkspace {
       throw new BrowserError("stale_session");
     return result;
   }
-  async navigate(source: FileId, target: string) {
+  async navigate(source: FileId, target: string, wiki = true) {
     await this.run(async (generation) => {
       const vault = this.state.vault;
       if (!vault) return;
-      const resolved = await this.client.resolve(vault.id, source, target);
+      const resolved = await this.client.resolve(
+        vault.id,
+        source,
+        target,
+        wiki,
+      );
       this.check(generation);
       if (resolved.status !== "resolved" || !resolved.path)
         throw new BrowserError(

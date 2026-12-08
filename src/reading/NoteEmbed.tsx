@@ -20,6 +20,7 @@ export function NoteEmbed({
   exactFile?: { path: string; open: () => void };
 }) {
   useLocale();
+  const notes = context.notes ?? api;
   const [fallback] = useState(() => new NotePreviews());
   const store = context.previews ?? fallback;
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -72,8 +73,8 @@ export function NoteEmbed({
     void (async () => {
       const destination = wiki
         ? target
-        : await api.documentLink(context.vaultId, context.path, target);
-      return api.resolve(context.vaultId, context.path, destination);
+        : await notes.documentLink(context.vaultId, context.path, target);
+      return notes.resolve(context.vaultId, context.path, destination);
     })()
       .then((value) => {
         if (disposed) return;
@@ -101,7 +102,7 @@ export function NoteEmbed({
       disposed = true;
       release();
     };
-  }, [requestKey, store, tooDeep]);
+  }, [requestKey, store, tooDeep, notes]);
   const path = resolution?.key === requestKey ? resolution.path : undefined;
   const buffer =
     snapshot.vaultId === context.vaultId && path
@@ -117,9 +118,9 @@ export function NoteEmbed({
     const timer = window.setTimeout(() => {
       void (async () => {
         const content =
-          buffer ?? (await api.read(context.vaultId, path)).content;
+          buffer ?? (await notes.read(context.vaultId, path)).content;
         if (disposed) return;
-        const value = await api.renderFragment(
+        const value = await notes.renderFragment(
           context.vaultId,
           path,
           content,
@@ -143,7 +144,7 @@ export function NoteEmbed({
       disposed = true;
       window.clearTimeout(timer);
     };
-  }, [path, anchor, buffer, cyclic, requestKey, context.vaultId]);
+  }, [path, anchor, buffer, cyclic, requestKey, context.vaultId, notes]);
   const current =
     document?.key === requestKey &&
     document.path === path &&
@@ -157,7 +158,7 @@ export function NoteEmbed({
     if (exactFile) exactFile.open();
     else if (wiki) context.onWiki(target);
     else
-      void api
+      void notes
         .documentLink(context.vaultId, context.path, target)
         .then(context.onWiki)
         .catch(() =>
@@ -222,6 +223,9 @@ export function NoteEmbed({
                   ...context,
                   previews: store,
                   path,
+                  attachments:
+                    context.attachmentsFor?.(path) ?? context.attachments,
+                  onLink: undefined,
                   onTask: undefined,
                   onFootnote: undefined,
                   table: undefined,
@@ -231,7 +235,7 @@ export function NoteEmbed({
                     if (context.onNavigate)
                       context.onNavigate(path, destination);
                     else
-                      void api
+                      void notes
                         .resolve(context.vaultId, path, destination)
                         .then((value) => {
                           if (value.path)

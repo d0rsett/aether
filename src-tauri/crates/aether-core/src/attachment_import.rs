@@ -51,6 +51,11 @@ fn configured(vault: &Vault, preferences: &ImportPreferences) -> Result<serde_js
 }
 
 fn settings(vault: &Vault) -> Result<serde_json::Value> {
+    let portable = vault.resolve(crate::portable_settings::PATH, false)?;
+    if portable.try_exists()? {
+        return serde_json::to_value(crate::portable_settings::load(vault)?.settings)
+            .map_err(|_| Error::Io("Не удалось прочитать настройки вложений.".into()));
+    }
     let path = vault.resolve(".obsidian/app.json", false)?;
     let file = match fs::File::open(path) {
         Ok(file) => file,
@@ -70,7 +75,7 @@ fn settings(vault: &Vault) -> Result<serde_json::Value> {
         .map_err(|error| Error::Io(format!("Не удалось прочитать .obsidian/app.json: {error}")))
 }
 
-fn folder(source: &str, config: &serde_json::Value) -> Result<String> {
+pub(crate) fn folder(source: &str, config: &serde_json::Value) -> Result<String> {
     let configured = config
         .get("attachmentFolderPath")
         .and_then(|value| value.as_str())
@@ -224,7 +229,12 @@ pub fn plan_import(
     root_images: bool,
     preferences: &ImportPreferences,
 ) -> Result<Imported> {
-    if !vault.note_path(source)?.is_file() {
+    let origin = if crate::vault::is_canvas(std::path::Path::new(source)) {
+        vault.resolve(source, false)?
+    } else {
+        vault.note_path(source)?
+    };
+    if !origin.is_file() {
         return Err(Error::InvalidPath(
             "Заметка для вставки вложений не найдена.".into(),
         ));

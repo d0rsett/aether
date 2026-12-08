@@ -34,12 +34,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
 });
-async function fixture() {
+async function fixture(path = "A.md") {
   const content = await inlineContent("server\n");
   let state: LiveFile = {
     kind: "live",
     fileId: file,
-    path: "A.md",
+    path,
     revision: "1",
     sha256: content.sha256,
     byteLength: content.byteLength,
@@ -155,6 +155,20 @@ it("keeps typing after the sent save snapshot dirty and persists the newer text"
         row.draft.text === doc.text && row.draft.savedText === doc.savedText,
     ),
   ).toBe(true);
+});
+
+it("keeps invalid Canvas source local and saves valid portable JSON without dropping extension fields", async () => {
+  const { model, writes } = await fixture("Board.canvas");
+  model.change(file, "[]");
+  await model.save(file);
+  expect(writes).toHaveLength(0);
+  expect(model.getSnapshot().documents[0].text).toBe("[]");
+  expect(model.getSnapshot().error).toContain("доску");
+  const content = '{"nodes":[],"edges":[],"extension":{"keep":true}}';
+  model.change(file, content);
+  await model.save(file);
+  expect(writes).toHaveLength(1);
+  expect(model.getSnapshot().documents[0].savedText).toBe(content);
 });
 
 it("retains the unsaved current buffer separately before restoring an older draft", async () => {
