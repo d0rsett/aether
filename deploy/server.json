@@ -1,0 +1,6 @@
+{
+  "dataDir": "/data",
+  "bind": "127.0.0.1:4521",
+  "scanIntervalSeconds": 5,
+  "contentQuotaBytes": 10737418240
+}

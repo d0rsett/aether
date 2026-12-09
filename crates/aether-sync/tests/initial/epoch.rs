@@ -173,8 +173,8 @@ fn prepared_old_incoming_is_retained_without_publication_when_an_older_backup_re
 fn restored_older_backup_keeps_newer_local_history_and_unknown_request_until_explicit_choice() {
     let tmp = tempfile::tempdir().unwrap();
     let (vault, remote, mut store) = uploaded(tmp.path());
+    remote.server.backup(&tmp.path().join("backup")).unwrap();
     drop(remote.server);
-    copy_tree(&tmp.path().join("server"), &tmp.path().join("backup"));
     let remote = Local {
         server: Server::open(&tmp.path().join("server")).unwrap(),
         ..remote
@@ -218,12 +218,12 @@ fn restored_older_backup_keeps_newer_local_history_and_unknown_request_until_exp
         tmp.path().join("newer-server-retained"),
     )
     .unwrap();
-    copy_tree(&tmp.path().join("backup"), &tmp.path().join("server"));
+    aether_server::backup::restore(&tmp.path().join("backup"), &tmp.path().join("server"), true)
+        .unwrap();
     let remote = Local {
         server: Server::open(&tmp.path().join("server")).unwrap(),
         ..remote
     };
-    let remote = change_epoch(remote, tmp.path());
     let (id, target) = adopt(&vault, &remote, &mut store);
     assert_ne!(target.epoch, remote.binding.epoch);
     assert_eq!(

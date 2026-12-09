@@ -1,6 +1,109 @@
 use super::*;
 
 #[test]
+fn periodic_cleanup_keeps_active_snapshots_history_and_operation_identities() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let (store, actor) = setup(temp.path())?;
+    let op = operation(1, vec![create(1, "Note.md", b"pinned")]);
+    let receipt = store.apply(&actor, op.clone())?;
+    let active = scalar("snp_00000000000000000000000000000001")?;
+    let expired = scalar("snp_00000000000000000000000000000002")?;
+    store.snapshot(&actor, &vault(), &active)?;
+    store.snapshot(&actor, &vault(), &expired)?;
+    store.connection()?.execute(
+        "UPDATE initial_snapshots SET expires_at=0 WHERE id=?1",
+        [expired.as_str()],
+    )?;
+    store.maintain_temporary_content()?;
+    assert_eq!(
+        store.snapshot_content(&actor, &active, &file(1))?,
+        b"pinned"
+    );
+    let count: i64 = store.connection()?.query_row(
+        "SELECT count(*) FROM initial_snapshot_files",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(count, 1);
+    assert_eq!(store.apply(&actor, op)?, receipt);
+    assert!(store.check_integrity(false)?.consistent);
+    Ok(())
+}
+
+#[test]
+fn retained_content_quota_preserves_receipts_and_rejects_new_publication() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let (mut store, actor) = setup(temp.path())?;
+    let original = operation(1, vec![create(1, "Note.md", b"abc")]);
+    let receipt = store.apply(&actor, original.clone())?;
+    committed(&receipt);
+    let session = store.login("fixture", "synthetic-owner-password")?;
+    let (owner, _) = store.session_actor(&session.token, None, false)?;
+    let usage = store.operations_status(&owner)?;
+    store.content_quota_bytes = usage.live_file_bytes + usage.history_bytes;
+    {
+        let db = store.connection()?;
+        store.check_content_quota(&db, 0)?;
+        assert!(matches!(
+            store.check_content_quota(&db, 1),
+            Err(Error::Protocol(ProtocolError::QuotaExceeded {}))
+        ));
+    }
+    store.content_quota_bytes = 0;
+    assert_eq!(store.apply(&actor, original)?, receipt);
+    let denied = store.apply(&actor, operation(2, vec![create(2, "Denied.md", b"new")]));
+    assert!(matches!(
+        denied,
+        Err(Error::Protocol(ProtocolError::QuotaExceeded {}))
+    ));
+    assert_eq!(store.read_file(&actor, &vault(), &file(1))?.bytes, b"abc");
+    assert!(!store.layout.files.join(VAULT).join("Denied.md").exists());
+    let upload = scalar("upl_00000000000000000000000000000001")?;
+    assert!(matches!(
+        store.initial_blob(
+            &actor,
+            &vault(),
+            &upload,
+            &scalar(revision(b"new"))?,
+            b"new"
+        ),
+        Err(Error::Protocol(ProtocolError::QuotaExceeded {}))
+    ));
+    let snapshot = scalar("snp_00000000000000000000000000000001")?;
+    assert!(matches!(
+        store.snapshot(&actor, &vault(), &snapshot),
+        Err(Error::Protocol(ProtocolError::QuotaExceeded {}))
+    ));
+    assert!(store.check_integrity(false)?.consistent);
+    Ok(())
+}
+
+#[test]
+fn operational_diagnostics_report_pending_age_and_retained_storage() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let (store, actor) = setup(temp.path())?;
+    committed(&store.apply(&actor, operation(1, vec![create(1, "Private.md", b"abc")]))?);
+    let session = store.login("fixture", "synthetic-owner-password")?;
+    let (owner, _) = store.session_actor(&session.token, None, false)?;
+    assert!(matches!(
+        store.operations_status(&actor),
+        Err(Error::Protocol(ProtocolError::Forbidden {}))
+    ));
+    let before = store.operations_status(&owner)?;
+    assert_eq!(before.live_file_bytes, 3);
+    assert_eq!(before.pending_operations, 0);
+    store.connection()?.execute(
+        "UPDATE operation_receipts SET state='prepared',created_at=?1",
+        [now()? - 120],
+    )?;
+    let after = store.operations_status(&owner)?;
+    assert_eq!(after.pending_operations, 1);
+    assert!(after.oldest_pending_seconds >= 120);
+    assert!(after.metadata_disk_bytes > 0);
+    Ok(())
+}
+
+#[test]
 fn temporary_uploads_bound_empty_objects_and_only_reclaim_expired_staging() -> TestResult {
     let temp = tempfile::tempdir()?;
     let (store, actor) = setup(temp.path())?;

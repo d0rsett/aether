@@ -18,7 +18,8 @@ pub fn revision(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-pub(crate) fn file_revision(path: &Path) -> Result<String> {
+/// Stream a revision for a path already validated by the owning vault/administrator.
+pub fn file_revision(path: &Path) -> Result<String> {
     let mut file = fs::File::open(path)?;
     let mut hash = Sha256::new();
     let mut buffer = [0; 65536];

@@ -2,16 +2,16 @@
 
 [Русский](browser-editor.ru.md) · [Server administration](server.md) · [Navigation API](server-browsing.md)
 
-The opt-in browser workspace opens at `https://your-server/?server=1`. It provides owner sign-in/out, registered-vault selection, a Markdown note list, source editing, explicit create/save, preview, and note-link/anchor navigation. The ordinary desktop workspace and browser interface preview keep their existing entry points.
+The standalone browser workspace opens at `https://your-server/`. It provides owner sign-in/out, vault creation/selection, files and folders, Markdown and Canvas editing, explicit save, preview, and note-link/anchor navigation. The ordinary desktop workspace and browser interface preview keep their existing entry points; the development preview can opt in with `?server=1`.
 
 ## Serving the interface
 
-1. Run `npm run build` for `dist/` and `npm run build:server` for the independent server executable.
+1. Run `npm run build:browser` for `dist/browser/` and `npm run build:server` for the independent server executable.
 2. Configure the server's `publicOrigin` with the exact HTTPS origin the browser uses. Keep its backend bound to loopback.
-3. Serve only the frontend `dist/` directory at that HTTPS origin, and forward `/api/` to the backend without changing the configured Host/Origin contract. TLS termination and hosting are selected by the operator; no provider is required. Never serve the managed server data directory as static files.
-4. Open `/?server=1`, enter the locally initialized owner's username/password, and select an available registered vault.
+3. Serve only the frontend `dist/browser/` directory at that HTTPS origin, and forward `/api/` to the backend without changing the configured Host/Origin contract. TLS termination and hosting are selected by the operator; no provider is required. Never serve the managed server data directory as static files.
+4. Open `/`, enter the locally initialized owner's username/password, and select or explicitly create a vault.
 
-The server does not serve the frontend itself. An initialized empty server lists no vaults; vault provisioning/import is a later workflow. The [access reference](server-access.md) describes cookie protection, session expiry, the login budget and active-session limits. A plain HTTP development preview is not an authenticated deployment.
+The server does not serve the frontend itself. An initialized empty server lists no vaults; create one in the browser or upload a local vault from desktop. [Installation and operations](server-deployment.md) provides the HTTPS Compose setup. The [access reference](server-access.md) describes cookie protection, session expiry, the login budget and active-session limits. A plain HTTP development preview is not an authenticated deployment.
 
 ## Writing and navigation
 

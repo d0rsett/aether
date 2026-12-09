@@ -94,7 +94,7 @@ fn check_capacity(db: &Connection, owner: &str) -> Result<()> {
     }
     Ok(())
 }
-fn owner_actor(db: &Connection, actor: &Actor) -> Result<()> {
+pub(crate) fn owner_actor(db: &Connection, actor: &Actor) -> Result<()> {
     active_actor(db, actor)?;
     let browser:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM browser_sessions WHERE device_id=?1 AND owner_id=?2 AND revoked_at IS NULL)",params![actor.device,actor.owner],|r|r.get(0))?;
     if !browser {

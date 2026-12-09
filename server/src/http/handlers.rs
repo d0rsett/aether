@@ -3,6 +3,30 @@ use aether_protocol::{Envelope, Message, MAX_JSON_BYTES, PROTOCOL_VERSION};
 use axum::{body::to_bytes, extract::Path, Extension};
 use serde::Deserialize;
 
+pub(super) async fn operations_status(
+    State(state): State<ApiState>,
+    Extension(context): Extension<Context>,
+) -> Response {
+    let result = async {
+        let principal = principal(&context)?;
+        if principal.session.is_none() {
+            return Err(Error::Protocol(ProtocolError::Forbidden {}));
+        }
+        let (admitted_storage_jobs, oldest_storage_job_age_ms) = state.workload()?;
+        let status = state
+            .work(move |store| store.operations_status(&principal.actor))
+            .await?;
+        Ok(Json(json!({
+            "storage": status,
+            "admittedStorageJobs": admitted_storage_jobs,
+            "oldestStorageJobAgeMs": oldest_storage_job_age_ms
+        }))
+        .into_response())
+    }
+    .await;
+    result.unwrap_or_else(|error| failure(&context.id, error))
+}
+
 pub(super) fn principal(context: &Context) -> Result<Arc<Principal>> {
     context
         .principal

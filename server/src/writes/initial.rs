@@ -130,6 +130,7 @@ impl Store {
         if count >= MAX_SNAPSHOT_FILES || used as u64 + bytes.len() as u64 > MAX_SNAPSHOT_BYTES {
             return protocol(ProtocolError::QuotaExceeded {});
         }
+        self.check_content_quota(&db, bytes.len() as u64)?;
         db.execute(
             "INSERT INTO initial_blobs VALUES(?1,?2,?3,?4,?5,?6,?7)",
             params![
@@ -187,6 +188,12 @@ impl Store {
         if directories.len() > 16384 {
             return protocol(ProtocolError::QuotaExceeded {});
         }
+        let retained: u64 = db.query_row(
+            "SELECT coalesce(sum(byte_length),0) FROM files WHERE vault_id=?1 AND deleted=0",
+            [vault.as_str()],
+            |row| crate::storage::db_bytes(row, 0),
+        )?;
+        self.check_content_quota(&db, retained)?;
         let snapshot = Snapshot {
             protocol_version: PROTOCOL_VERSION,
             directory_count: directories.len() as u32,

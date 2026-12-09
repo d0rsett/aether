@@ -61,6 +61,15 @@ if (
   lockedVersion("Cargo.lock", "aether-server") !== serverVersion
 )
   problems.push("aether-server: manifest and root Cargo.lock versions differ");
+const syncVersion = manifestVersion("crates/aether-sync/Cargo.toml");
+if (!syncVersion || lockedVersion("Cargo.lock", "aether-sync") !== syncVersion)
+  problems.push("aether-sync: manifest and root Cargo.lock versions differ");
+for (const [name, version] of [
+  ["aether-protocol", protocolVersion],
+  ["aether-sync", syncVersion],
+])
+  if (!version || lockedVersion("src-tauri/Cargo.lock", name) !== version)
+    problems.push(`${name}: manifest and host Cargo.lock versions differ`);
 for (const [file, version] of versions)
   if (version !== packageVersion)
     problems.push(

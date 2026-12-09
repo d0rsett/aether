@@ -82,7 +82,10 @@ pub async fn serve_with_origin(
                 _ = stopped.changed() => break,
                 _ = tick.tick() => {
                     let store=store.clone();
-                    let checked = tokio::task::spawn_blocking(move||store.check_integrity(false)).await;
+                    let checked = tokio::task::spawn_blocking(move|| {
+                        store.maintain_temporary_content()?;
+                        store.check_integrity(false)
+                    }).await;
                     let next = match checked { Ok(Ok(report)) => u8::from(report.blocked), _ => 2 };
                     let previous = status.swap(next,Ordering::AcqRel);
                     if next != previous { diagnostic.event("system".into(),if next==0 {200}else{503},"storage_readiness_changed"); }

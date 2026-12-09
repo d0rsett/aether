@@ -5,6 +5,28 @@ fn store(path: &std::path::Path) -> Result<Store> {
     store.initialize_owner("fixture", "synthetic-owner-password")?;
     Ok(store)
 }
+
+#[test]
+fn local_password_recovery_keeps_owner_and_revokes_all_existing_access() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let store = store(temp.path())?;
+    let session = store.login("fixture", "synthetic-owner-password")?;
+    let (actor, _) = store.session_actor(&session.token, None, false)?;
+    let device = store.issue_device(&actor, "Fixture desktop")?;
+    assert!(matches!(
+        store.reset_owner_password("short"),
+        Err(Error::PasswordPolicy)
+    ));
+    assert!(store.device_actor(&device.token).is_ok());
+    store.reset_owner_password("replacement-owner-password")?;
+    assert!(store.device_actor(&device.token).is_err());
+    assert!(store.session_actor(&session.token, None, false).is_err());
+    assert!(store.login("fixture", "synthetic-owner-password").is_err());
+    let replacement = store.login("fixture", "replacement-owner-password")?;
+    assert_eq!(replacement.identity.owner_id, session.identity.owner_id);
+    assert!(store.check_integrity(false)?.consistent);
+    Ok(())
+}
 #[test]
 fn credentials_are_hashes_sessions_require_csrf_and_logout_revokes_their_actor() -> TestResult {
     let temp = tempfile::tempdir()?;

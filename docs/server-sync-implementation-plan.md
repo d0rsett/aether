@@ -2,7 +2,7 @@
 
 [Русский](server-sync-implementation-plan.ru.md) · [Original concept](server-sync-plan.md) · [Architecture](architecture.md)
 
-Status: implementation plan. Checkboxes track task completion: stages 1–7 are complete within their documented verification limits; stage 8 remains future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
+Status: implementation plan. Checkboxes track task completion: stages 1–7 and sections 8.1–8.2 are complete within their documented verification limits; section 8.3 remains future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
 
 ## 1. Intended outcome
 
@@ -338,35 +338,43 @@ Exit: supported file types and operations converge, with explicit limitations.
 
 ### 8.1. Installation and operational security
 
-- [ ] Provide independent server/web builds, a non-root container, persistent volumes, and Compose.
-- [ ] Document HTTPS reverse proxy, origins, upload limits, subscription timeouts, and secrets outside repository/images.
-- [ ] Document owner bootstrap, device registration/revocation, access recovery, and server-address changes.
-- [ ] State supported filesystem/SQLite placement; do not promise network-volume safety without verification.
-- [ ] Add health/readiness, disk usage, queue age, unfinished-operation diagnostics, and controlled logs without note contents.
-- [ ] Set quotas and retention for history, operation IDs, tombstones, and uploads, respecting active snapshots/conflicts.
+- [x] Provide independent server/web builds, a non-root container, persistent volumes, and Compose.
+- [x] Document HTTPS reverse proxy, origins, upload limits, subscription timeouts, and secrets outside repository/images.
+- [x] Document owner bootstrap, device registration/revocation, access recovery, and server-address changes.
+- [x] State supported filesystem/SQLite placement; do not promise network-volume safety without verification.
+- [x] Add health/readiness, disk usage, queue age, unfinished-operation diagnostics, and controlled logs without note contents.
+- [x] Set quotas and retention for history, operation IDs, tombstones, and uploads, respecting active snapshots/conflicts.
+
+Setup, recovery, retention and actual verification boundaries: [installation and operations](server-deployment.md). Server pending age covers prepared durable operations; client offline queue age remains client-local.
 
 ### 8.2. Backups and upgrades
 
-- [ ] Implement consistent file/SQLite/history backup using suspended writes or a coordinated snapshot, with manifest and integrity checks.
-- [ ] Do not copy a live SQLite database as one file while ignoring WAL and related state.
-- [ ] Document restoration into a clean directory and validate integrity/permissions before serving.
-- [ ] Change journal epoch on restore; reconcile older clients without discarding newer or pending local content.
-- [ ] Document migrations, pre-upgrade backup, and previous-version recovery; binary rollback does not undo a schema migration.
-- [ ] Define desktop/server/protocol compatibility and actionable rejection of incompatible clients.
-- [ ] Verify access to exported ordinary files without Aether; metadata must not be the sole copy of note text.
+- [x] Implement consistent file/SQLite/history backup using suspended writes or a coordinated snapshot, with manifest and integrity checks.
+- [x] Do not copy a live SQLite database as one file while ignoring WAL and related state.
+- [x] Document restoration into a clean directory and validate integrity/permissions before serving.
+- [x] Change journal epoch on restore; reconcile older clients without discarding newer or pending local content.
+- [x] Document migrations, pre-upgrade backup, and previous-version recovery; binary rollback does not undo a schema migration.
+- [x] Define desktop/server/protocol compatibility and actionable rejection of incompatible clients.
+- [x] Verify access to exported ordinary files without Aether; metadata must not be the sole copy of note text.
+
+Commands, credential review, client reconciliation, compatibility and platform limits: [backup and upgrades](server-backup.md). Windows and Linux backup/restore are exercised; the new macOS workflow remains unverified.
 
 ### 8.3. CI and release candidate
 
-- [ ] Add protocol, sync, server, migration, and crash-recovery checks while preserving desktop checks.
-- [ ] Build browser separately from Tauri; run integration checks against a real server with temporary directories.
-- [ ] Record actual acceptance results and CI references; do not mark unexecuted scenarios complete.
-- [ ] Maintain matching English/Russian installation, connection, conflict, backup, and upgrade instructions.
-- [ ] Keep application/core versions synchronized; define separate new-package and protocol version policies.
-- [ ] Release only with separate authorization, from `main`, under `docs/git-workflow.md`; never release from this development branch.
+- [x] Add protocol, sync, server, migration, and crash-recovery checks while preserving desktop checks.
+- [x] Build browser separately from Tauri; run integration checks against a real server with temporary directories.
+- [x] Record actual acceptance results and CI references; do not mark unexecuted scenarios complete.
+- [x] Maintain matching English/Russian installation, connection, conflict, backup, and upgrade instructions.
+- [x] Keep application/core versions synchronized; define separate new-package and protocol version policies.
+- [x] Release only with separate authorization, from `main`, under `docs/git-workflow.md`; never release from this development branch.
+
+Local implementation and verification: [acceptance matrix and CI gates](server-release-readiness.md). The updated workflow has not run on GitHub yet. These checkboxes record implemented checks/documentation, not acceptance of milestone III or publication; current macOS backup/restore and Linux browser CI remain pending an authorized push and successful run.
 
 Exit: clean installation, upgrade, and recovery are verified; old clients reconnect without losing local changes. This is milestone III.
 
 ## 12. Acceptance matrix
+
+Actual results, platform limitations and pending CI: [current acceptance matrix](server-release-readiness.md#acceptance-matrix). The table below defines required outcomes rather than claiming they have all passed on every platform.
 
 | Scenario                                   | Required outcome                               | First checked |
 | ------------------------------------------ | ---------------------------------------------- | ------------- |

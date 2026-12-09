@@ -20,8 +20,11 @@ pdfAssets.push({
   source: readFileSync(resolve("node_modules/pdfjs-dist/LICENSE")),
 });
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   define: {
+    "import.meta.env.AETHER_BROWSER": JSON.stringify(
+      mode === "browser" ? "1" : "0",
+    ),
     "import.meta.env.AETHER_MACOS":
       (process.env.TAURI_ENV_PLATFORM ?? process.platform) === "darwin",
   },
@@ -55,4 +58,4 @@ export default defineConfig({
     maxWorkers: process.env.CI ? 2 : undefined,
     testTimeout: 15000,
   },
-});
+}));

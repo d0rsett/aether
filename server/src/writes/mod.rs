@@ -223,6 +223,16 @@ impl Store {
             }
             Err(error) => return Err(error),
         };
+        // Reserve conservatively for both current and historical publication.
+        // Existing receipts remain readable even when new writes are at quota.
+        self.check_content_quota(
+            &db,
+            objects
+                .values()
+                .map(|bytes| bytes.len() as u64)
+                .sum::<u64>()
+                * 2,
+        )?;
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         insert_receipt(&tx, &operation, &digest, "prepared", None)?;
         tx.execute(

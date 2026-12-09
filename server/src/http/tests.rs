@@ -181,6 +181,90 @@ fn operation(device: &str, n: u32, revision: Option<u32>, bytes: &[u8]) -> Strin
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn operations_status_requires_live_owner_session_and_contains_only_aggregates() -> TestResult
+{
+    let temp = tempfile::tempdir()?;
+    let store = setup(temp.path())?;
+    let (address, stop, running) = start(store).await;
+    assert_eq!(
+        request(address, "GET", "/api/operations-status", "", "")
+            .await
+            .status,
+        401
+    );
+    let (cookie, csrf, device) = login(address).await;
+    let headers = format!(
+        "Origin: https://aether.example.test\r\nCookie: {cookie}\r\nX-CSRF-Token: {csrf}\r\n"
+    );
+    let private = b"PRIVATE-NOTE-CONTENT";
+    let issued = request(
+        address,
+        "POST",
+        "/api/devices",
+        &headers,
+        r#"{"label":"Fixture desktop"}"#,
+    )
+    .await;
+    assert_eq!(issued.status, 201);
+    let issued = issued.json();
+    let token = issued["token"].as_str().ok_or("missing token")?;
+    assert_eq!(
+        request(
+            address,
+            "GET",
+            "/api/operations-status",
+            &format!("Authorization: Bearer {token}\r\n"),
+            ""
+        )
+        .await
+        .status,
+        404
+    );
+    assert_eq!(
+        request(
+            address,
+            "POST",
+            "/api/operations",
+            &headers,
+            &operation(&device, 1, None, private)
+        )
+        .await
+        .status,
+        200
+    );
+    let reply = request(address, "GET", "/api/operations-status", &headers, "").await;
+    assert_eq!(reply.status, 200);
+    let response = reply.json();
+    assert!(response["admittedStorageJobs"].is_u64());
+    assert!(response["oldestStorageJobAgeMs"].is_u64());
+    let status = &response["storage"];
+    assert_eq!(status["liveFileBytes"], private.len());
+    assert_eq!(status["pendingOperations"], 0);
+    assert_eq!(status["oldestPendingSeconds"], 0);
+    assert!(status["metadataDiskBytes"].as_u64().unwrap_or(0) > 0);
+    assert_eq!(status.as_object().expect("aggregates").len(), 9);
+    let text = String::from_utf8(reply.body)?;
+    for secret in ["PRIVATE-NOTE-CONTENT", "Note.md", VAULT, &device, "fixture"] {
+        assert!(!text.contains(secret));
+    }
+    assert_eq!(
+        request(address, "POST", "/api/auth/logout", &headers, "{}")
+            .await
+            .status,
+        204
+    );
+    assert_eq!(
+        request(address, "GET", "/api/operations-status", &headers, "")
+            .await
+            .status,
+        401
+    );
+    let _ = stop.send(());
+    running.await??;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cookie_login_writes_retries_reads_history_and_logout_use_real_http() -> TestResult {
     let temp = tempfile::tempdir()?;
     let store = setup(temp.path())?;
@@ -494,15 +578,21 @@ async fn cancelled_waiters_keep_real_workers_bounded_and_shutdown_waits_for_them
         task.abort();
     }
     assert_eq!(api.state.blocking.available_permits(), 0);
+    let (jobs, age_before) = api.state.workload()?;
+    assert_eq!(jobs, 8);
     api.stop();
     assert!(tokio::time::timeout(Duration::from_millis(20), api.drain())
         .await
         .is_err());
+    let (jobs, age_after) = api.state.workload()?;
+    assert_eq!(jobs, 8);
+    assert!(age_after > age_before);
     for release in releases {
         release.send(())?;
     }
     tokio::time::timeout(Duration::from_secs(5), api.drain()).await??;
     assert_eq!(api.state.blocking.available_permits(), 8);
+    assert_eq!(api.state.workload()?, (0, 0));
     assert!(api.state.work(|_| Ok(())).await.is_err());
     Ok(())
 }

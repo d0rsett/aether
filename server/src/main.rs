@@ -20,7 +20,28 @@ async fn run() -> Result<()> {
         println!("{USAGE}");
         return Ok(());
     }
-    let store = Arc::new(Store::open(&options.config.data_dir)?);
+    if matches!(options.command, Command::VerifyBackup | Command::Restore) {
+        let backup = options
+            .backup_dir
+            .as_deref()
+            .ok_or_else(|| Error::Configuration("Missing --backup-dir".into()))?;
+        if options.command == Command::Restore {
+            aether_server::backup::restore(
+                backup,
+                &options.config.data_dir,
+                options.preserve_device_access,
+            )?;
+            println!("Verified storage restored with new journal epochs. Browser sessions are revoked. Review device access before serving.");
+        } else {
+            aether_server::backup::verify(backup)?;
+            println!("Backup manifest, hashes and SQLite integrity verified.");
+        }
+        return Ok(());
+    }
+    let store = Arc::new(Store::open_with_quota(
+        &options.config.data_dir,
+        options.config.content_quota_bytes,
+    )?);
     match options.command {
         Command::Init => {
             if store.has_owner()? {
@@ -69,6 +90,35 @@ async fn run() -> Result<()> {
             )
             .await?;
         }
+        Command::ResetPassword => {
+            store.require_owner()?;
+            let password = auth::read_password(options.password_stdin)?;
+            store.reset_owner_password(&password)?;
+            println!("Owner password replaced. All sessions and device credentials are revoked; reconnect each device explicitly.");
+        }
+        Command::Backup => {
+            store.backup(
+                options
+                    .destination
+                    .as_deref()
+                    .ok_or_else(|| Error::Configuration("Missing --destination".into()))?,
+            )?;
+            println!("Consistent backup published and verified.");
+        }
+        Command::Export => {
+            store.export_vault(
+                options
+                    .vault_id
+                    .as_ref()
+                    .ok_or_else(|| Error::Configuration("Missing --vault-id".into()))?,
+                options
+                    .destination
+                    .as_deref()
+                    .ok_or_else(|| Error::Configuration("Missing --destination".into()))?,
+            )?;
+            println!("Portable vault files exported and verified.");
+        }
+        Command::VerifyBackup | Command::Restore => return Err(Error::Task),
         Command::Help => {}
     }
     Ok(())

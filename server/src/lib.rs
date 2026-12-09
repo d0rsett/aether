@@ -2,10 +2,12 @@
 mod acceptance;
 pub mod access;
 pub mod auth;
+pub mod backup;
 pub mod config;
 pub mod http;
 pub mod layout;
 pub mod migrations;
+pub mod operations;
 pub mod runtime;
 pub mod storage;
 mod transport;

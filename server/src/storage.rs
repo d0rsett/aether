@@ -15,6 +15,7 @@ use std::{
 };
 
 pub struct Store {
+    pub(crate) content_quota_bytes: u64,
     pub layout: Layout,
     db: Mutex<Connection>,
     pub(crate) gate: Mutex<()>,
@@ -47,10 +48,20 @@ pub(crate) fn now() -> Result<i64> {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
+        Self::open_with_quota(path, crate::operations::DEFAULT_CONTENT_QUOTA_BYTES)
+    }
+
+    pub fn open_with_quota(path: &Path, content_quota_bytes: u64) -> Result<Self> {
+        if !(1..=1024 * 1024 * 1024 * 1024).contains(&content_quota_bytes) {
+            return Err(Error::Configuration(
+                "Content quota must be 1 byte..1 TiB".into(),
+            ));
+        }
         let (layout, lock) = Layout::open(path)?;
         let mut db = Connection::open(layout.metadata.join("server.sqlite"))?;
         migrations::migrate(&mut db)?;
         let store = Self {
+            content_quota_bytes,
             layout,
             db: Mutex::new(db),
             gate: Mutex::new(()),
@@ -277,7 +288,7 @@ fn compare(
     }
 }
 
-fn db_bytes(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
+pub(crate) fn db_bytes(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
     let value: i64 = row.get(index)?;
     u64::try_from(value).map_err(|error| {
         rusqlite::Error::FromSqlConversionFailure(

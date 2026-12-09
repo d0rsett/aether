@@ -1,0 +1,62 @@
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/server.Dockerfile
+    command:
+      [
+        "serve",
+        "--config",
+        "/etc/aether/server.json",
+        "--public-origin",
+        "${AETHER_ORIGIN:?Set AETHER_ORIGIN to your HTTPS origin}",
+      ]
+    volumes:
+      - data:/data
+      - ${AETHER_SERVER_CONFIG:-./server.json}:/etc/aether/server.json:ro
+    ports:
+      - "${AETHER_HTTPS_BIND:-0.0.0.0}:${AETHER_HTTPS_PORT:-443}:8443"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 1g
+    stop_grace_period: 2m
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    # Share only the network namespace. The API remains loopback-only.
+    network_mode: service:server
+    depends_on: [server]
+    secrets: [tls_certificate, tls_key]
+    volumes:
+      - ${AETHER_PROXY_CONFIG:-./nginx.conf}:/etc/nginx/nginx.conf:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 256m
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  data:
+secrets:
+  tls_certificate:
+    file: ${AETHER_TLS_CERTIFICATE:?Set AETHER_TLS_CERTIFICATE to an external PEM certificate}
+  tls_key:
+    file: ${AETHER_TLS_KEY:?Set AETHER_TLS_KEY to an external PEM private key}

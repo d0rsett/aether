@@ -44,6 +44,7 @@ pub(crate) struct ApiState {
     window: Arc<Mutex<HashMap<String, (Instant, u32)>>>,
     stopping: Arc<AtomicBool>,
     audit: audit::Audit,
+    jobs: Arc<Mutex<Vec<Instant>>>,
 }
 pub struct Api {
     pub router: Router,
@@ -83,6 +84,15 @@ pub(crate) struct Context {
 }
 
 impl ApiState {
+    fn workload(&self) -> Result<(usize, u64)> {
+        let jobs = self.jobs.lock().map_err(|_| Error::Task)?;
+        let age = jobs
+            .iter()
+            .map(|started| started.elapsed().as_millis())
+            .max()
+            .unwrap_or(0);
+        Ok((jobs.len(), u64::try_from(age).unwrap_or(u64::MAX)))
+    }
     async fn work<T: Send + 'static>(
         &self,
         task: impl FnOnce(Arc<Store>) -> Result<T> + Send + 'static,
@@ -99,10 +109,17 @@ impl ApiState {
         })?;
         let store = self.store.clone();
         let stopping = self.stopping.clone();
+        let started = Instant::now();
+        self.jobs.lock().map_err(|_| Error::Task)?.push(started);
+        let job = StorageJob {
+            jobs: self.jobs.clone(),
+            started,
+        };
         // A timed-out request does not cancel admitted filesystem writes. Keep
         // the blocking permit in the worker until the real use case completes.
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
+            let _job = job;
             if stopping.load(Ordering::Acquire) {
                 return Err(Error::Protocol(ProtocolError::TemporarilyUnavailable {
                     retry_after_ms: None,
@@ -134,6 +151,21 @@ impl ApiState {
     }
 }
 
+/// A timed-out HTTP waiter must not remove work that still owns a worker slot.
+struct StorageJob {
+    jobs: Arc<Mutex<Vec<Instant>>>,
+    started: Instant,
+}
+impl Drop for StorageJob {
+    fn drop(&mut self) {
+        if let Ok(mut jobs) = self.jobs.lock() {
+            if let Some(position) = jobs.iter().position(|started| *started == self.started) {
+                jobs.swap_remove(position);
+            }
+        }
+    }
+}
+
 fn build(store: Arc<Store>, origin: ApiOrigin) -> Result<Api> {
     let state = ApiState {
         store,
@@ -145,8 +177,10 @@ fn build(store: Arc<Store>, origin: ApiOrigin) -> Result<Api> {
         window: Arc::new(Mutex::new(HashMap::new())),
         stopping: Arc::new(AtomicBool::new(false)),
         audit: audit::Audit::new()?,
+        jobs: Arc::new(Mutex::new(Vec::new())),
     };
     let router = Router::new()
+        .route("/api/operations-status", get(handlers::operations_status))
         .route("/api/auth/login", post(handlers::login))
         .route("/api/auth/session", get(handlers::identity))
         .route("/api/auth/logout", post(handlers::logout))

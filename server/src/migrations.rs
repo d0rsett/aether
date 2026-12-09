@@ -37,20 +37,7 @@ pub fn migrate(db: &mut Connection) -> Result<()> {
             "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, checksum TEXT NOT NULL)",
         )?;
     }
-    let recorded: Vec<(i64, String)> = db
-        .prepare("SELECT version,checksum FROM schema_migrations ORDER BY version")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<std::result::Result<_, _>>()?;
-    if i64::try_from(recorded.len()).map_err(|_| Error::Schema)? != version {
-        return Err(Error::Schema);
-    }
-    for (index, (version, checksum)) in recorded.iter().enumerate() {
-        if *version != i64::try_from(index + 1).map_err(|_| Error::Schema)?
-            || *checksum != aether_core::files::revision(MIGRATIONS[index].as_bytes())
-        {
-            return Err(Error::Schema);
-        }
-    }
+    verify_recorded(db)?;
     for (index, sql) in MIGRATIONS
         .iter()
         .enumerate()
@@ -82,6 +69,29 @@ pub fn migrate(db: &mut Connection) -> Result<()> {
         })?;
     if violations != 0 {
         return Err(Error::Schema);
+    }
+    Ok(())
+}
+
+/// Read-only verification shared by startup and backup validation.
+pub(crate) fn verify_recorded(db: &Connection) -> Result<()> {
+    let version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version < 0 || version > SCHEMA_VERSION as i64 {
+        return Err(Error::Schema);
+    }
+    let recorded: Vec<(i64, String)> = db
+        .prepare("SELECT version,checksum FROM schema_migrations ORDER BY version")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<std::result::Result<_, _>>()?;
+    if recorded.len() as i64 != version {
+        return Err(Error::Schema);
+    }
+    for (index, (version, checksum)) in recorded.iter().enumerate() {
+        if *version != (index + 1) as i64
+            || *checksum != aether_core::files::revision(MIGRATIONS[index].as_bytes())
+        {
+            return Err(Error::Schema);
+        }
     }
     Ok(())
 }

@@ -133,6 +133,130 @@ fn writer_lock_works_across_processes_and_is_released_after_close() -> TestResul
 }
 
 #[test]
+fn offline_backup_cli_verifies_restores_and_exports_without_replacing_existing_data() -> TestResult
+{
+    let temp = tempfile::tempdir()?;
+    let source = temp.path().join("source");
+    seed_file(&source)?;
+    let backup = temp.path().join("backup");
+    let restored = temp.path().join("restored");
+    let exported = temp.path().join("exported");
+    let store = Store::open(&source)?;
+    let refused = cli(&[
+        "backup".as_ref(),
+        "--data-dir".as_ref(),
+        source.as_os_str(),
+        "--destination".as_ref(),
+        backup.as_os_str(),
+    ])
+    .output()?;
+    assert!(!refused.status.success());
+    assert!(!backup.exists());
+    drop(store);
+    for args in [
+        vec![
+            "backup".as_ref(),
+            "--data-dir".as_ref(),
+            source.as_os_str(),
+            "--destination".as_ref(),
+            backup.as_os_str(),
+        ],
+        vec![
+            "verify-backup".as_ref(),
+            "--backup-dir".as_ref(),
+            backup.as_os_str(),
+        ],
+        vec![
+            "restore".as_ref(),
+            "--backup-dir".as_ref(),
+            backup.as_os_str(),
+            "--data-dir".as_ref(),
+            restored.as_os_str(),
+        ],
+        vec![
+            "check".as_ref(),
+            "--data-dir".as_ref(),
+            restored.as_os_str(),
+        ],
+        vec![
+            "export".as_ref(),
+            "--data-dir".as_ref(),
+            restored.as_os_str(),
+            "--vault-id".as_ref(),
+            VAULT.as_ref(),
+            "--destination".as_ref(),
+            exported.as_os_str(),
+        ],
+    ] {
+        let result = cli(&args).output()?;
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+    assert_eq!(std::fs::read(exported.join("Note.md"))?, b"original\r\n");
+    assert!(exported.join("Empty").is_dir());
+    assert!(!exported.join("metadata").exists());
+    let refused = cli(&[
+        "restore".as_ref(),
+        "--backup-dir".as_ref(),
+        backup.as_os_str(),
+        "--data-dir".as_ref(),
+        restored.as_os_str(),
+    ])
+    .output()?;
+    assert!(!refused.status.success());
+    assert_eq!(std::fs::read(exported.join("Note.md"))?, b"original\r\n");
+    Ok(())
+}
+
+#[test]
+fn cli_password_recovery_preserves_files_and_requires_the_directory_lock() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().join("data");
+    seed_file(&root)?;
+    let store = Store::open(&root)?;
+    let locked = cli(&[
+        "reset-password".as_ref(),
+        "--data-dir".as_ref(),
+        root.as_os_str(),
+        "--password-stdin".as_ref(),
+    ])
+    .output()?;
+    assert!(!locked.status.success());
+    drop(store);
+    let mut child = cli(&[
+        "reset-password".as_ref(),
+        "--data-dir".as_ref(),
+        root.as_os_str(),
+        "--password-stdin".as_ref(),
+    ])
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .spawn()?;
+    let replacement = "replacement-synthetic-password";
+    writeln!(child.stdin.take().ok_or("missing stdin")?, "{replacement}")?;
+    let output = child.wait_with_output()?;
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!String::from_utf8_lossy(&output.stdout).contains(replacement));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains(replacement));
+    let store = Store::open(&root)?;
+    assert!(store.login("owner", replacement).is_ok());
+    assert_eq!(
+        std::fs::read(store.layout.files.join(VAULT).join("Note.md"))?,
+        b"original\r\n"
+    );
+    assert!(store.check_integrity(false)?.consistent);
+    Ok(())
+}
+
+#[test]
 fn cli_bootstrap_uses_stdin_without_echoing_or_accepting_password_arguments() -> TestResult {
     let temp = tempfile::tempdir()?;
     let root = temp.path().join("data");
@@ -250,7 +374,7 @@ fn config_is_provider_independent_and_rejects_unknown_or_duplicate_options() -> 
     let config = temp.path().join("server.json");
     std::fs::write(
         &config,
-        r#"{"dataDir":"persistent-data","bind":"0.0.0.0:4521","scanIntervalSeconds":7}"#,
+        r#"{"dataDir":"persistent-data","bind":"0.0.0.0:4521","scanIntervalSeconds":7,"contentQuotaBytes":123456789}"#,
     )?;
     let opts = Options::parse(
         ["serve".as_ref(), "--config".as_ref(), config.as_os_str()].map(Into::into),
@@ -259,6 +383,7 @@ fn config_is_provider_independent_and_rejects_unknown_or_duplicate_options() -> 
     assert_eq!(opts.config.data_dir, temp.path().join("persistent-data"));
     assert_eq!(opts.config.bind.to_string(), "0.0.0.0:4521");
     assert_eq!(opts.config.scan_interval_seconds, 7);
+    assert_eq!(opts.config.content_quota_bytes, 123456789);
     let overridden = Options::parse(
         [
             "serve".as_ref(),

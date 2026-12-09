@@ -9,6 +9,7 @@ struct FileConfig {
     bind: Option<SocketAddr>,
     scan_interval_seconds: Option<u64>,
     public_origin: Option<String>,
+    content_quota_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -17,6 +18,7 @@ pub struct Config {
     pub bind: SocketAddr,
     pub scan_interval_seconds: u64,
     pub public_origin: Option<ApiOrigin>,
+    pub content_quota_bytes: u64,
 }
 
 /// A canonical HTTPS browser origin. The listener remains a loopback backend;
@@ -87,6 +89,11 @@ pub enum Command {
     Serve,
     Check,
     Recover,
+    ResetPassword,
+    Backup,
+    VerifyBackup,
+    Restore,
+    Export,
     Help,
 }
 pub struct Options {
@@ -94,9 +101,29 @@ pub struct Options {
     pub config: Config,
     pub username: Option<String>,
     pub password_stdin: bool,
+    pub destination: Option<PathBuf>,
+    pub backup_dir: Option<PathBuf>,
+    pub vault_id: Option<aether_protocol::VaultId>,
+    pub preserve_device_access: bool,
 }
 
-pub const USAGE: &str = "aether-server <init|serve|check|recover> [--config FILE] --data-dir DIR\n  [--bind IP:PORT] [--scan-interval-seconds N] [--public-origin HTTPS_ORIGIN]\n  init: --username NAME [--password-stdin]\n\nData directory may also be set in the JSON config. Relative config paths resolve\nfrom the config file; command-line paths resolve from the working directory.\nDefault bind: 127.0.0.1:4521. Without publicOrigin, serve exposes health/readiness only.\nThe authenticated API requires a loopback backend and an HTTPS public origin.\nPasswords are read from a hidden terminal prompt or explicitly from stdin, never argv.";
+pub const USAGE: &str = r#"aether-server COMMAND [--config FILE] [--data-dir DIR]
+  init --username NAME [--password-stdin]
+  serve [--bind IP:PORT] [--scan-interval-seconds N] [--public-origin HTTPS_ORIGIN]
+  check | recover
+  reset-password [--password-stdin]
+  backup --destination NEW_DIR
+  verify-backup --backup-dir DIR
+  restore --backup-dir DIR [--preserve-device-access]
+  export --vault-id ID --destination NEW_DIR
+
+Every command except help/verify-backup requires a data directory.
+Stop the service before offline administration; existing destinations are never replaced.
+Restore revokes sessions/devices by default and rotates journal epochs.
+Reset-password revokes every session/device. Passwords use hidden prompts or stdin, never argv.
+Relative config dataDir resolves from the config file; CLI paths resolve from the working directory.
+Default bind is 127.0.0.1:4521. Without publicOrigin, serve exposes health/readiness only.
+The authenticated API requires a loopback backend and an HTTPS public origin."#;
 
 impl Options {
     pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self> {
@@ -107,6 +134,11 @@ impl Options {
             Some("serve") => Command::Serve,
             Some("check") => Command::Check,
             Some("recover") => Command::Recover,
+            Some("reset-password") => Command::ResetPassword,
+            Some("backup") => Command::Backup,
+            Some("verify-backup") => Command::VerifyBackup,
+            Some("restore") => Command::Restore,
+            Some("export") => Command::Export,
             Some("help" | "--help" | "-h") => Command::Help,
             _ => return Err(Error::Configuration("Unknown command; use --help".into())),
         };
@@ -114,6 +146,10 @@ impl Options {
         let mut overrides = FileConfig::default();
         let mut username = None;
         let mut password_stdin = false;
+        let mut destination = None;
+        let mut backup_dir = None;
+        let mut vault_id = None;
+        let mut preserve_device_access = false;
         let mut seen = std::collections::HashSet::new();
         while let Some(flag) = args.next() {
             let flag = flag
@@ -126,6 +162,10 @@ impl Options {
                 password_stdin = true;
                 continue;
             }
+            if flag == "--preserve-device-access" {
+                preserve_device_access = true;
+                continue;
+            }
             if !matches!(
                 flag,
                 "--config"
@@ -134,6 +174,9 @@ impl Options {
                     | "--scan-interval-seconds"
                     | "--username"
                     | "--public-origin"
+                    | "--destination"
+                    | "--backup-dir"
+                    | "--vault-id"
             ) {
                 return Err(Error::Configuration("Unknown option; use --help".into()));
             }
@@ -142,6 +185,17 @@ impl Options {
                 .ok_or_else(|| Error::Configuration("Missing option value".into()))?;
             match flag {
                 "--config" => config_path = Some(PathBuf::from(value)),
+                "--destination" => destination = Some(PathBuf::from(value)),
+                "--backup-dir" => backup_dir = Some(PathBuf::from(value)),
+                "--vault-id" => {
+                    vault_id = Some(
+                        value
+                            .into_string()
+                            .ok()
+                            .and_then(|value| aether_protocol::VaultId::try_from(value).ok())
+                            .ok_or_else(|| Error::Configuration("Invalid vault ID".into()))?,
+                    )
+                }
                 "--data-dir" => overrides.data_dir = Some(PathBuf::from(value)),
                 "--public-origin" => {
                     overrides.public_origin = Some(
@@ -209,7 +263,7 @@ impl Options {
                         cwd.join(path)
                     }
                 }
-                _ if command == Command::Help => cwd,
+                _ if matches!(command, Command::Help | Command::VerifyBackup) => cwd.clone(),
                 _ => return Err(Error::Configuration(
                     "Set --data-dir or dataDir in the config; no vault is adopted automatically"
                         .into(),
@@ -218,9 +272,18 @@ impl Options {
         if command == Command::Init && username.is_none() {
             return Err(Error::Configuration("init requires --username".into()));
         }
-        if command != Command::Init && (username.is_some() || password_stdin) {
+        if matches!(command, Command::Backup | Command::Export) != destination.is_some()
+            || matches!(command, Command::Restore | Command::VerifyBackup) != backup_dir.is_some()
+            || (command == Command::Export) != vault_id.is_some()
+            || (preserve_device_access && command != Command::Restore)
+        {
+            return Err(Error::Configuration("backup/export require --destination; restore/verify-backup require --backup-dir; export requires --vault-id; --preserve-device-access is restore-only".into()));
+        }
+        if (command != Command::Init && username.is_some())
+            || (!matches!(command, Command::Init | Command::ResetPassword) && password_stdin)
+        {
             return Err(Error::Configuration(
-                "Owner/password options are only valid with init".into(),
+                "Username is only valid with init; passwords with init or reset-password".into(),
             ));
         }
         let interval = overrides
@@ -241,6 +304,14 @@ impl Options {
             .or(file.public_origin)
             .map(|origin| ApiOrigin::parse(&origin))
             .transpose()?;
+        let content_quota_bytes = file
+            .content_quota_bytes
+            .unwrap_or(crate::operations::DEFAULT_CONTENT_QUOTA_BYTES);
+        if !(1..=1024 * 1024 * 1024 * 1024).contains(&content_quota_bytes) {
+            return Err(Error::Configuration(
+                "contentQuotaBytes must be 1 byte..1 TiB".into(),
+            ));
+        }
         if public_origin.is_some() && !bind.ip().is_loopback() {
             return Err(Error::Configuration(
                 "The HTTP API backend must bind loopback behind an HTTPS reverse proxy".into(),
@@ -252,10 +323,27 @@ impl Options {
                 data_dir,
                 bind,
                 public_origin,
+                content_quota_bytes,
                 scan_interval_seconds: interval,
             },
             username,
             password_stdin,
+            destination: destination.map(|path| {
+                if path.is_absolute() {
+                    path
+                } else {
+                    cwd.join(path)
+                }
+            }),
+            backup_dir: backup_dir.map(|path| {
+                if path.is_absolute() {
+                    path
+                } else {
+                    cwd.join(path)
+                }
+            }),
+            vault_id,
+            preserve_device_access,
         })
     }
 }
@@ -263,6 +351,24 @@ impl Options {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn content_quota_configuration_rejects_zero_and_excessive_sizes() {
+        for value in [0u64, 1024 * 1024 * 1024 * 1024 + 1] {
+            let temp = tempfile::tempdir().expect("temporary config");
+            let path = temp.path().join("server.json");
+            std::fs::write(
+                &path,
+                format!(r#"{{"dataDir":"data","contentQuotaBytes":{value}}}"#),
+            )
+            .expect("write config");
+            assert!(Options::parse([
+                OsString::from("serve"),
+                OsString::from("--config"),
+                path.into_os_string()
+            ])
+            .is_err());
+        }
+    }
     #[test]
     fn api_origins_are_https_canonical_and_have_no_credentials_or_paths() {
         assert_eq!(

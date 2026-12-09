@@ -64,6 +64,10 @@ if (artifacts.length !== 1)
 command(process.execPath, [
   join(root, "node_modules/vite/bin/vite.js"),
   "build",
+  "--mode",
+  "browser",
+  "--outDir",
+  "dist/browser",
 ]);
 const cert = join(results, "cert.pem"),
   key = join(results, "key.pem");
@@ -120,7 +124,7 @@ const mime = {
   ".png": "image/png",
   ".woff2": "font/woff2",
 };
-const dist = resolve(root, "dist");
+const dist = resolve(root, "dist/browser");
 let externalRequests = 0;
 const proxy = createServer(
   { key: await readFile(key), cert: await readFile(cert) },
@@ -291,7 +295,7 @@ try {
   });
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(`${origin}/?server=1`);
+  await page.goto(origin);
   await page.waitForLoadState("networkidle");
   await expect(
     page.getByRole("heading", { name: "Вход в веб-редактор" }),

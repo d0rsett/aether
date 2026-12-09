@@ -2,18 +2,18 @@
 
 [Русский](server.ru.md) · [Plan](server-sync-implementation-plan.md) · [Protocol](sync-protocol.md)
 
-Status: sections 2.1–2.4 and browser section 3.1 implemented. The server initializes its owner/metadata and checks storage. Health/readiness remain available by default; an explicit HTTPS publicOrigin enables [authenticated access and diagnostics](server-access.md). Its HTTP routes use the [coordinated storage mechanism](server-writes.md). The opt-in [browser Markdown editor](browser-editor.md) uses [navigation routes](server-browsing.md). Vault provisioning/import, uploads, subscriptions and desktop synchronization remain future work.
+The server initializes its owner/metadata and checks storage. Health/readiness remain available by default; an explicit HTTPS publicOrigin enables [authenticated access](server-access.md). HTTP routes use the [coordinated storage mechanism](server-writes.md). The [browser workspace](browser-editor.md) and [desktop connection](desktop-server.md) support explicit initial transfer and file exchange. Independent builds, HTTPS Compose installation, operational diagnostics, quotas and local password recovery are described in [installation and operations](server-deployment.md). Long-lived subscriptions are not implemented.
 
 ## Deployment choice
 
 Users choose their machine, address, port, and dedicated data directory. No provider, cloud account, or particular domain is required. Desktop remains usable locally without a server.
 
-| Placement            | Configuration                                               | Current boundary                                                                             |
-| -------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Own computer         | 127.0.0.1:4521; server/examples/local.json                  | Available on that machine                                                                    |
-| Home server / LAN    | 0.0.0.0:4521 or a selected LAN IP; server/examples/lan.json | Administrator controls firewall/network; health/readiness only                               |
-| VPS / dedicated host | Loopback behind a reverse proxy; server/examples/vps.json   | Provider/domain independent; TLS, service management, deployment templates belong to stage 8 |
-| Container / VM       | Target-OS binary, chosen bind, persistent local volume      | Dockerfile/Compose not supplied yet; storage/configuration need no app changes               |
+| Placement            | Configuration                                                    | Current boundary                                                                                |
+| -------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Own computer         | 127.0.0.1:4521; server/examples/local.json                       | Available on that machine                                                                       |
+| Home server / LAN    | 0.0.0.0:4521 or a selected LAN IP; server/examples/lan.json      | Administrator controls firewall/network; health/readiness only                                  |
+| VPS / dedicated host | Loopback behind a reverse proxy; server/examples/vps.json        | Provider/domain independent; see the HTTPS proxy and operational guide                          |
+| Container / VM       | Target-OS binary or deploy/compose.yaml, persistent local volume | Non-root server/web images; Linux container verification is documented in the operational guide |
 
 IPv4/IPv6 use IP:port, such as [::1]:4521. Default is 127.0.0.1:4521, independent of the build host. Client URLs, HTTPS, cookies, and trusted-proxy behavior belong to access implementation. A LAN bind does not create a secure synchronization service by itself.
 
@@ -22,6 +22,8 @@ Data requires a local filesystem with reliable SQLite/OS lock semantics. NFS/SMB
 Local runtime verification covers Windows. CI is configured for Windows/Linux/macOS server checks; configuration alone does not claim those Unix platforms have been tested locally.
 
 ## Build and first startup
+
+Offline administrative commands also provide [verified backup, restoration, portable export and upgrade recovery](server-backup.md).
 
 ```powershell
 npm run build:server

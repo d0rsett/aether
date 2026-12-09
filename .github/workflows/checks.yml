@@ -20,19 +20,19 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: cargo fmt --all -- --check
-      - run: npm run test:protocol
-      - run: npm run test:server
-      - run: npm run build:server
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       - run: cargo fmt --manifest-path src-tauri/crates/aether-core/Cargo.toml -- --check
       - run: cargo test --locked --manifest-path src-tauri/crates/aether-core/Cargo.toml
       - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
       - run: npm run tauri -- build --no-bundle -- --locked
-  server-unix:
+  server:
+    name: Server and sync (${{ matrix.os }})
+    timeout-minutes: 30
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -48,7 +48,18 @@ jobs:
         with:
           components: rustfmt, clippy
       - run: cargo fmt --all -- --check
-      - run: cargo test --locked -p aether-protocol -p aether-sync -p aether-server
+      - name: Protocol contracts and incompatible versions
+        run: cargo test --locked -p aether-protocol
+      - name: Durable synchronization and old-client reconciliation
+        run: cargo test --locked -p aether-sync
+      - name: Server storage, authentication and real network integration
+        run: cargo test --locked -p aether-server
+      - name: Schema migration checksums and failed-upgrade rollback
+        run: cargo test --locked -p aether-server --test foundation upgrade
+      - name: Backup integrity, legacy migration and credential-safe restore
+        run: cargo test --locked -p aether-server --lib writes::tests::backup
+      - name: Killed processes and lost replies through real HTTP
+        run: cargo test --locked -p aether-server --lib acceptance::process
       - name: Verify actual ENOSPC on a private bounded tmpfs
         if: runner.os == 'Linux'
         shell: bash
@@ -67,3 +78,32 @@ jobs:
       - run: cargo test --locked --manifest-path src-tauri/crates/aether-core/Cargo.toml --test durable
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo build --locked --release -p aether-server
+  browser:
+    name: Standalone browser over HTTPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Typecheck and build browser without Tauri
+        run: npm run build:browser
+      - name: Build server fixture and fetch locked dependencies
+        run: cargo test --locked -p aether-server --lib --no-run
+      - name: Real server, isolated vaults, sessions, drafts and conflicts
+        run: npm run test:browser
+      - name: Publish synthetic browser evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-acceptance
+          path: |
+            .build-cache/browser-ui-*/result.json
+            .build-cache/browser-ui-*/*.png
+          if-no-files-found: warn
+          retention-days: 7
