@@ -260,6 +260,90 @@ fn portable_collisions_and_invalid_groups_do_not_publish_any_files() -> TestResu
 }
 
 #[test]
+fn concurrent_rename_delete_edit_commit_only_one_base_and_retry_exact_receipts() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let (store, actor) = setup(temp.path())?;
+    store.apply(&actor, operation(1, vec![create(1, "A.md", b"before")]))?;
+    let store = Arc::new(store);
+    let start = Arc::new(std::sync::Barrier::new(4));
+    let changes = [
+        Change::Rename {
+            file_id: file(1),
+            expected_revision: rev(1),
+            path: scalar("Renamed.md")?,
+            content: None,
+        },
+        Change::Delete {
+            file_id: file(1),
+            expected_revision: rev(1),
+        },
+        update(1, 1, b"edited"),
+    ];
+    let handles: Vec<_> = changes
+        .into_iter()
+        .enumerate()
+        .map(|(i, change)| {
+            let store = store.clone();
+            let actor = actor.clone();
+            let start = start.clone();
+            std::thread::spawn(move || {
+                let op = operation(i as u32 + 2, vec![change]);
+                start.wait();
+                let result = store
+                    .apply(&actor, op.clone())
+                    .expect("concurrent operation");
+                assert_eq!(store.apply(&actor, op).expect("retry"), result);
+                result
+            })
+        })
+        .collect();
+    start.wait();
+    let results: Vec<_> = handles
+        .into_iter()
+        .map(|h| h.join().expect("owned thread"))
+        .collect();
+    assert_eq!(
+        results
+            .iter()
+            .filter(|r| matches!(r.outcome, OperationOutcome::Committed { .. }))
+            .count(),
+        1
+    );
+    assert_eq!(events(&store, &actor)?.groups.len(), 2);
+    assert!(store.check_integrity(false)?.consistent);
+    Ok(())
+}
+
+#[test]
+fn oversized_initial_blob_never_creates_staging_or_visible_files() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let (store, actor) = setup(temp.path())?;
+    let bytes = vec![0; MAX_FILE_BYTES as usize + 1];
+    let result = store.initial_blob(
+        &actor,
+        &vault(),
+        &scalar("upl_00000000000000000000000000000001")?,
+        &scalar(revision(&bytes))?,
+        &bytes,
+    );
+    assert!(matches!(
+        result,
+        Err(Error::Protocol(ProtocolError::InvalidRequest {}))
+    ));
+    assert_eq!(
+        store
+            .connection()?
+            .query_row("SELECT count(*) FROM initial_blobs", [], |r| r
+                .get::<_, i64>(0))?,
+        0
+    );
+    assert!(std::fs::read_dir(store.layout.files.join(VAULT))?
+        .next()
+        .is_none());
+    Ok(())
+}
+
+#[test]
 fn concurrent_base_revisions_serialize_and_identical_requests_converge() -> TestResult {
     let temp = tempfile::tempdir()?;
     let (store, actor) = setup(temp.path())?;

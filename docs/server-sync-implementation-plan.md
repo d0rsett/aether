@@ -2,7 +2,7 @@
 
 [Русский](server-sync-implementation-plan.ru.md) · [Original concept](server-sync-plan.md) · [Architecture](architecture.md)
 
-Status: implementation plan. Checkboxes track task completion: stages 1–4 and section 5.1 are complete; remaining capabilities are future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
+Status: implementation plan. Checkboxes track task completion: stages 1–7 are complete within their documented verification limits; stage 8 remains future work. Development uses `codex/dev-server-sync`. This plan does not authorize commits, server publication, or an application release.
 
 ## 1. Intended outcome
 
@@ -325,10 +325,12 @@ Behavior, portable-setting allowlist, bounds and external-resource policy: [brow
 
 ### 7.4. Verification and exit
 
-- [ ] Test interrupted/duplicate uploads, bad hashes, limits, and revoked access during download.
-- [ ] Test concurrent rename/delete/edit, occupied paths, and interrupted group application.
-- [ ] Measure initial transfer, memory, queue latency, and journal size using a documented large-vault fixture.
-- [ ] Verify portable vaults on Windows/macOS; do not claim Linux validation without checks.
+- [x] Test interrupted/duplicate uploads, bad hashes, limits, and revoked access during download.
+- [x] Test concurrent rename/delete/edit, occupied paths, and interrupted group application.
+- [x] Measure initial transfer, memory, queue latency, and journal size using a documented large-vault fixture.
+- [x] Verify portable vaults on Windows/macOS; do not claim Linux validation without checks.
+
+Evidence, reproducible fixture, measured results and platform limits: [complete-vault validation](server-sync-validation.md).
 
 Exit: supported file types and operations converge, with explicit limitations.
 

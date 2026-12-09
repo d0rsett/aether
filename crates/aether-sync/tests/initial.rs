@@ -9,6 +9,8 @@ use std::cell::{Cell, RefCell};
 mod attachments;
 #[path = "initial/conflicts.rs"]
 mod conflicts;
+#[path = "initial/large_vault.rs"]
+mod large_vault;
 #[path = "initial/namespace.rs"]
 mod namespace;
 #[path = "initial/offline.rs"]
