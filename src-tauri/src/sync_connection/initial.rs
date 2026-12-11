@@ -74,12 +74,15 @@ fn commit_upload(
     current.requests.resume().map_err(transfer)
 }
 #[tauri::command]
+// Keep the existing flat IPC contract; the optional flag adds no unchecked input.
+#[allow(clippy::too_many_arguments)]
 pub async fn sync_initial_upload(
     state: State<'_, AppState>,
     vault_id: String,
     server: String,
     username: String,
     password: String,
+    remember_password: Option<bool>,
     label: String,
     name: String,
 ) -> Result<InitialResult> {
@@ -104,7 +107,7 @@ pub async fn sync_initial_upload(
         }
         check(&app,&vault_id,expected)?;
         let target:VaultId=format!("vlt_{job}").try_into().map_err(|_|Error::NoVault)?;
-        let session=http::Session::login(&server,&username,&password)?;
+        let session=http::Session::login_saved(&server,&username,&password,remember_password.unwrap_or(false))?;
         let connect=(||{
             session.create_vault(&target,&name)?;
             if let Some(previous)=db.initial_binding_intent(&job).map_err(transfer)?{session.revoke(&previous.device_id)?;}

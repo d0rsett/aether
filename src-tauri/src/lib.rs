@@ -1361,6 +1361,8 @@ pub fn run() {
             folder_merge::preview_folder_merge,
             folder_merge::apply_folder_merge,
             sync_connection::sync_vaults,
+            sync_connection::sync_saved_login,
+            sync_connection::sync_forget_login,
             sync_connection::sync_connect,
             sync_connection::sync_disconnect,
             sync_connection::queue::sync_queue_control,

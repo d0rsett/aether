@@ -12,6 +12,8 @@ import {
   legacyDraftStorage,
   type DraftStorage,
 } from "./browserDraftStorage";
+import { browserSessionKey } from "./browserSessionKey";
+import type { BrowserIdentity } from "../services/browser/contracts";
 
 export interface BrowserDraft {
   purpose?: "merge" | "version";
@@ -129,6 +131,13 @@ export class BrowserDrafts {
       false,
       ["encrypt", "decrypt"],
     );
+    return this.openKey(prefix, key, storage);
+  }
+  private static async openKey(
+    prefix: string,
+    key: CryptoKey,
+    storage?: Storage,
+  ): Promise<BrowserDrafts> {
     const store = new BrowserDrafts(
       prefix,
       key,
@@ -146,6 +155,32 @@ export class BrowserDrafts {
       }
     }
     return store;
+  }
+  async remember(origin: string, identity: BrowserIdentity): Promise<boolean> {
+    if (
+      !this.key ||
+      this.prefix !==
+        namespace + JSON.stringify([origin, identity.ownerId]) + ":"
+    )
+      throw new BrowserError("drafts_locked");
+    return browserSessionKey.put(origin, identity, this.key);
+  }
+  static async resume(
+    origin: string,
+    identity: BrowserIdentity,
+  ): Promise<BrowserDrafts | null> {
+    const key = await browserSessionKey.get(origin, identity);
+    if (!key) return null;
+    return this.openKey(
+      namespace + JSON.stringify([origin, identity.ownerId]) + ":",
+      key,
+    );
+  }
+  static forgetSession(
+    origin: string,
+    identity: BrowserIdentity,
+  ): Promise<void> {
+    return browserSessionKey.remove(origin, identity);
   }
   private async addresses(): Promise<string[]> {
     return (await this.storage.keys()).filter((key) =>

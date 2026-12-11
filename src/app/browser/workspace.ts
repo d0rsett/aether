@@ -198,7 +198,7 @@ export class BrowserWorkspace {
       if (generation === this.generation) this.set({ busy: false });
     }
   }
-  async login(username: string, password: string) {
+  async login(username: string, password: string, remember = false) {
     await this.run(async (generation) => {
       await this.settling;
       this.check(generation);
@@ -221,8 +221,21 @@ export class BrowserWorkspace {
           ));
         this.check(generation);
         this.drafts = drafts;
+        let warning = "";
+        if (remember) {
+          try {
+            if (!(await drafts.remember(this.client.origin, identity)))
+              warning =
+                "Не удалось запомнить вход в этом браузере. После обновления потребуется пароль.";
+          } catch {
+            warning =
+              "Не удалось запомнить вход в этом браузере. После обновления потребуется пароль.";
+          }
+          this.check(generation);
+        }
         this.set({
           phase: "workspace",
+          error: warning,
           sessionPending: false,
           identity,
           vaults,
@@ -260,13 +273,70 @@ export class BrowserWorkspace {
         throw error;
       }
     });
+    await this.openOnlyVault();
   }
-  // Session discovery never unlocks note drafts without the owner's password.
+  private async openOnlyVault() {
+    if (
+      this.state.phase === "workspace" &&
+      !this.state.vault &&
+      this.state.vaults.length === 1
+    )
+      await this.selectVault(this.state.vaults[0].id);
+  }
+  async refreshVaults() {
+    await this.run(async (generation) => {
+      const vaults = await this.client.vaults();
+      this.check(generation);
+      this.set({ vaults });
+    });
+    await this.openOnlyVault();
+  }
+  // Restore a key only after the server authorizes this exact browser device.
   async discover() {
+    const action = this.actionGeneration;
+    const generation = this.generation;
     try {
       const identity = await this.client.restore();
-      if (identity && this.state.phase === "login")
-        this.set({ sessionPending: true });
+      if (
+        action !== this.actionGeneration ||
+        generation !== this.generation ||
+        this.state.phase !== "login"
+      )
+        return;
+      this.set({ sessionPending: true });
+      const drafts = await BrowserDrafts.resume(this.client.origin, identity);
+      if (
+        action !== this.actionGeneration ||
+        generation !== this.generation ||
+        !drafts
+      )
+        return;
+      const vaults = await this.client.vaults();
+      if (
+        action !== this.actionGeneration ||
+        generation !== this.generation ||
+        this.client.session?.deviceId !== identity.deviceId
+      )
+        return;
+      this.drafts = drafts;
+      this.set({
+        phase: "workspace",
+        identity,
+        vaults,
+        sessionPending: false,
+        error: "",
+      });
+      let selected: string | null = null;
+      try {
+        selected = localStorage.getItem(
+          `aether.browser.vault.v1:${identity.ownerId}`,
+        );
+      } catch {
+        /* Vault selection is optional; encrypted recovery remains authoritative. */
+      }
+      if (selected && vaults.some((vault) => vault.id === selected))
+        await this.selectVault(selected);
+      else await this.openOnlyVault();
     } catch {
       /* The login screen remains available. */
     }
@@ -385,6 +455,15 @@ export class BrowserWorkspace {
         active: null,
         unreadable: 0,
       });
+      try {
+        if (this.state.identity)
+          localStorage.setItem(
+            `aether.browser.vault.v1:${this.state.identity.ownerId}`,
+            vault.id,
+          );
+      } catch {
+        /* Failing to remember navigation must not block opening files. */
+      }
     });
   }
   // One bounded journal page per tick; cursor advances only after safe application.
@@ -990,6 +1069,9 @@ export class BrowserWorkspace {
     await this.run(async (generation) => {
       await this.persistAll();
       this.check(generation);
+      const identity = this.state.identity ?? this.client.session;
+      if (identity)
+        await BrowserDrafts.forgetSession(this.client.origin, identity);
       await this.client.logout();
       this.check(generation);
       await this.drafts?.flushAndLock();
@@ -1010,6 +1092,7 @@ export class BrowserWorkspace {
     });
   }
   private expire() {
+    const identity = this.state.identity;
     const owner = this.state.identity?.ownerId,
       store = this.drafts;
     if (!owner || !store) return;
@@ -1032,11 +1115,14 @@ export class BrowserWorkspace {
       error:
         "Сессия завершилась или изменилась. Текст скрыт. Сохраняем черновики для прежнего владельца…",
     });
-    this.settling = Promise.all(
-      docs
+    this.settling = Promise.all([
+      ...docs
         .filter((d) => d.merge || d.text !== d.savedText || d.pending)
         .map((doc) => this.persist(doc, vault, store)),
-    )
+      ...(identity
+        ? [BrowserDrafts.forgetSession(this.client.origin, identity)]
+        : []),
+    ])
       .then(() => store.flushAndLock())
       .then(() => {
         this.retained.delete(owner);

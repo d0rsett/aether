@@ -9,9 +9,9 @@ The standalone browser workspace opens at `https://your-server/`. It provides ow
 1. Run `npm run build:browser` for `dist/browser/` and `npm run build:server` for the independent server executable.
 2. Configure the server's `publicOrigin` with the exact HTTPS origin the browser uses. Keep its backend bound to loopback.
 3. Serve only the frontend `dist/browser/` directory at that HTTPS origin, and forward `/api/` to the backend without changing the configured Host/Origin contract. TLS termination and hosting are selected by the operator; no provider is required. Never serve the managed server data directory as static files.
-4. Open `/`, enter the locally initialized owner's username/password, and select or explicitly create a vault.
+4. Open `/`, enter the locally initialized owner's username/password, and select an uploaded vault.
 
-The server does not serve the frontend itself. An initialized empty server lists no vaults; create one in the browser or upload a local vault from desktop. [Installation and operations](server-deployment.md) provides the HTTPS Compose setup. The [access reference](server-access.md) describes cookie protection, session expiry, the login budget and active-session limits. A plain HTTP development preview is not an authenticated deployment.
+The server does not serve the frontend itself. An initialized empty server lists no vaults; upload a local vault from desktop, then use **Refresh vault list** in the browser. [Installation and operations](server-deployment.md) provides the HTTPS Compose setup. The [access reference](server-access.md) describes cookie protection, session expiry, the login budget and active-session limits. A plain HTTP development preview is not an authenticated deployment.
 
 ## Writing and navigation
 
@@ -57,7 +57,7 @@ The cursor is held in page memory. Reload starts from a new coherent catalog whi
 
 ## Recovery copies
 
-New recovery copies are stored as ciphertext in IndexedDB (`aether.browser.recovery.v1`). The editor can also read older encrypted localStorage records. Recovery copies stay separate from desktop storage and original Markdown. Their scope includes server origin, owner ID, vault ID, file ID, and a unique editor-copy ID, so separate tabs keep their own copies. The non-extractable decryption key stays in memory and is derived from the owner's password. Reopening the page requires entering the password even if the cookie remains valid. Passwords, session tokens, and CSRF tokens are never written to draft storage.
+New recovery copies are stored as ciphertext in IndexedDB (`aether.browser.recovery.v1`). The editor can also read older encrypted localStorage records. Recovery copies stay separate from desktop storage and original Markdown. Their scope includes server origin, owner ID, vault ID, file ID, and a unique editor-copy ID, so separate tabs keep their own copies. The non-extractable decryption key is derived from the owner's password. With **Stay signed in on this device**, IndexedDB also retains this key for the matching browser session; the server must authorize that session before it is read. Reload restores sign-in and the selected vault. Sign-out removes the retained key. Without this option, reopening requires the password. Use remembered sign-in only on a trusted personal device. Passwords, session tokens, and CSRF tokens are never written to draft storage.
 
 Logging out persists dirty text before closing the session. Expiry or a session change in another tab hides note contents, then settles recovery writes. A failed recovery write keeps the original owner's buffer in memory, reports that the draft was not stored, and retains the close-page warning. The same owner can sign back in to retrieve the text. If recovery storage cannot open during sign-in, the editor attempts to end the new session. The sign-in screen offers a sign-out action if the session remains active.
 

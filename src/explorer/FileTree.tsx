@@ -19,6 +19,7 @@ import {
 } from "../services/canvasFiles";
 import { entryIconChoices, type EntryIcons } from "./entryIcons";
 interface Props {
+  fileLabel?: (entry: FileEntry) => string;
   listEntries?: typeof api.list;
   vaultId: string;
   path?: string;
@@ -52,6 +53,7 @@ export function FileTree({
   onFolder,
   icons,
   includeFile,
+  fileLabel,
   onContext,
   dragged,
   onDrag,
@@ -110,6 +112,7 @@ export function FileTree({
           key={entry.path}
           {...{
             entry,
+            fileLabel,
             listEntries,
             vaultId,
             active,
@@ -179,7 +182,10 @@ function TreeEntry({
         <button
           className={`tree-item ${(props.editPath ?? props.active) === entry.path ? "selected" : ""} ${over && canDrop ? "drop-target" : ""} ${props.dragged === entry.path ? "is-dragging" : ""}`}
           draggable={!!props.onDrag && (noteType || !!imageType || mediaType)}
-          aria-label={entry.isDirectory ? undefined : displayName}
+          aria-label={
+            props.fileLabel?.(entry) ??
+            (entry.isDirectory ? undefined : displayName)
+          }
           onDragStart={(event) => {
             if (entry.isDirectory) {
               event.preventDefault();

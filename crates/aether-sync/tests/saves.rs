@@ -90,7 +90,10 @@ fn external_untracked_paths_and_changed_binary_are_visible_without_invented_requ
     let scan = store.scan_saved_changes(&vault, &binding, 0).unwrap();
     assert_eq!(scan.issues.len(), 1);
     assert_eq!(scan.issues[0].path, "New.md");
-    assert_eq!(scan.issues[0].kind, ScanIssueKind::Unsupported);
+    assert_eq!(
+        serde_json::to_value(&scan.issues[0]).unwrap()["kind"],
+        "untracked"
+    );
     std::fs::write(vault.root().join("data.bin"), [254, 0]).unwrap();
     let scan = store.scan_saved_changes(&vault, &binding, 2000).unwrap();
     assert_eq!(scan.issues.len(), 2);

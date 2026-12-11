@@ -345,7 +345,8 @@ export interface SyncStatus {
     settling: number;
     issues: {
       path: string;
-      kind: "missing" | "unreadable" | "unsupported" | "ambiguous";
+      kind:
+        "missing" | "unreadable" | "untracked" | "unsupported" | "ambiguous";
     }[];
   } | null;
   scanError: boolean;
@@ -378,8 +379,11 @@ export interface SyncCredentials {
   server: string;
   username: string;
   password: string;
+  rememberPassword?: boolean;
 }
 export interface SyncApi {
+  savedLogin(server: string, username: string): Promise<boolean>;
+  forgetLogin(server: string, username: string): Promise<void>;
   previewFolderMerge(input: {
     vaultId: string;
     from: string;

@@ -10,17 +10,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import {
-  FilePlus2,
-  FileText,
-  LogOut,
-  RefreshCw,
-  Save,
-  SunMoon,
-} from "lucide-react";
+import { FilePlus2, LogOut, RefreshCw, Save, SunMoon } from "lucide-react";
 import { server } from "../../services/api";
 import { BrowserClient, type ServerNote } from "../../services/browser/client";
 import { BrandMark } from "../../components/BrandMark";
+import { Titlebar } from "../../components/Titlebar";
+import { FileTree } from "../../explorer/FileTree";
+import type { FileEntry } from "../../services/contracts";
 import { Modal } from "../../components/Modal";
 import { MarkdownEditor } from "../../editor/MarkdownEditor";
 
@@ -51,6 +47,7 @@ export function BrowserApp({
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const [username, setUsername] = useState(""),
     [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(true);
   const [blocked, setBlocked] = useState(false),
     [preview, setPreview] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">(() => {
@@ -92,6 +89,29 @@ export function BrowserApp({
       : null;
   }, [model, state.vault?.id]);
   const [indexRevision, setIndexRevision] = useState(0);
+  const listEntries = useCallback(
+    async (_vault: string, directory: string) => {
+      const entries = new Map<string, FileEntry>();
+      const prefix = directory ? directory + "/" : "";
+      for (const file of state.files) {
+        if (
+          !/\.(md|markdown|canvas)$/i.test(file.path) ||
+          !file.path.startsWith(prefix)
+        )
+          continue;
+        const remainder = file.path.slice(prefix.length),
+          name = remainder.split("/")[0];
+        const path = prefix + name;
+        entries.set(path, { path, name, isDirectory: remainder.includes("/") });
+      }
+      return [...entries.values()].sort(
+        (a, b) =>
+          Number(b.isDirectory) - Number(a.isDirectory) ||
+          a.name.localeCompare(b.name),
+      );
+    },
+    [state.files],
+  );
   useEffect(() => setIndexRevision((revision) => revision + 1), [state.files]);
   const loadGraph = useCallback(async () => {
     if (!state.vault) throw new Error(t("Откройте хранилище заново."));
@@ -191,7 +211,9 @@ export function BrowserApp({
           className="browser-login-card"
           onSubmit={(event) => {
             event.preventDefault();
-            void model.login(username, password).finally(() => setPassword(""));
+            void model
+              .login(username, password, remember)
+              .finally(() => setPassword(""));
           }}
         >
           <BrandMark />
@@ -202,13 +224,14 @@ export function BrowserApp({
           </p>
           <p>
             {t(
-              "Используйте имя и пароль владельца сервера. Для восстановления черновиков пароль нужен после каждого открытия страницы.",
+              "Войдите на свой сервер. На личном устройстве можно сохранить вход, чтобы продолжить после обновления страницы.",
             )}{" "}
           </p>
           <label>
             {t("Имя пользователя")}{" "}
             <input
               autoComplete="username"
+              name="username"
               required
               value={username}
               onChange={(event) => setUsername(event.target.value)}
@@ -220,11 +243,20 @@ export function BrowserApp({
             <input
               type="password"
               autoComplete="current-password"
+              name="password"
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               disabled={state.busy}
             />
+          </label>
+          <label className="browser-remember">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(event) => setRemember(event.target.checked)}
+            />
+            {t("Оставаться в системе на этом устройстве")}
           </label>
           {state.error && (
             <p role="alert" className="browser-error">
@@ -255,9 +287,15 @@ export function BrowserApp({
     .sort((a, b) => a.path.localeCompare(b.path, locale, { numeric: true }));
   return (
     <main className="browser-shell app-shell">
-      <header className="browser-header">
-        <BrandMark />
-        <strong>Aether</strong>
+      <Titlebar
+        leading={
+          <div className="chrome-brand">
+            <BrandMark />
+            <span className="chrome-name">Aether</span>
+          </div>
+        }
+        onError={(message) => model.report(message)}
+      >
         <span className="browser-muted">{t("Веб-редактор")}</span>
         <span className="browser-server">{model.client.origin}</span>
         {state.vault && (
@@ -298,7 +336,7 @@ export function BrowserApp({
           <LogOut size={16} />
           {t("Выйти")}{" "}
         </button>
-      </header>
+      </Titlebar>
       {state.error && (
         <div role="alert" className="browser-error browser-banner">
           {t(state.error)}
@@ -341,8 +379,20 @@ export function BrowserApp({
             </select>
           </label>
           {!state.vaults.length && (
-            <p>{t("На сервере нет зарегистрированных хранилищ.")}</p>
+            <p className="browser-muted">
+              {t(
+                "На сервере пока нет хранилищ. Загрузите папку из настроек синхронизации в приложении Aether, затем обновите этот список.",
+              )}
+            </p>
           )}
+          <button
+            type="button"
+            disabled={state.busy || blocked}
+            onClick={() => void model.refreshVaults()}
+          >
+            <RefreshCw size={16} />
+            {t("Обновить список хранилищ")}
+          </button>
           {state.vault && (
             <button
               disabled={state.busy}
@@ -407,26 +457,23 @@ export function BrowserApp({
                   <RefreshCw size={16} />
                 </button>
               </div>
-              <nav aria-label={t("Список заметок")}>
-                {files.map((file) => (
-                  <button
-                    key={file.fileId}
-                    className={state.active === file.fileId ? "is-active" : ""}
-                    aria-current={
-                      state.active === file.fileId ? "page" : undefined
-                    }
-                    disabled={state.busy}
-                    onClick={() => void model.open(file)}
-                    title={file.path}
-                  >
-                    <FileText size={15} />
-                    <span>{file.path}</span>
-                    {state.documents.some(
-                      (d) =>
-                        d.file.fileId === file.fileId && d.text !== d.savedText,
-                    ) && <span aria-label={t("Есть изменения")}>•</span>}
-                  </button>
-                ))}
+              <nav
+                className="browser-file-tree"
+                aria-label={t("Список заметок")}
+              >
+                <FileTree
+                  vaultId={state.vault.id}
+                  listEntries={listEntries}
+                  active={active?.file.path ?? null}
+                  refresh={indexRevision}
+                  busy={state.busy}
+                  fileLabel={(entry) => entry.path}
+                  onFolder={() => {}}
+                  onOpen={(path) => {
+                    const file = state.files.find((file) => file.path === path);
+                    if (file) void model.open(file);
+                  }}
+                />
               </nav>
               <KnowledgePanel
                 key={state.vault.id}
@@ -450,7 +497,7 @@ export function BrowserApp({
           {active && state.vault ? (
             <>
               <div
-                className="browser-tabs"
+                className="browser-tabs workspace-tabs"
                 role="tablist"
                 aria-label={t("Открытые заметки")}
                 onKeyDown={(event) => {
@@ -883,6 +930,26 @@ export function BrowserApp({
           )}
         </Modal>
       )}
+      <footer
+        className="status-bar"
+        aria-live="polite"
+        aria-label={t("Состояние обмена")}
+      >
+        <div>
+          <span>
+            {state.busy
+              ? t("Выполняется обмен…")
+              : state.updatesError
+                ? t("Ошибка обмена")
+                : state.error
+                  ? t("Требуется внимание")
+                  : t("Готово к обмену")}
+          </span>
+        </div>
+        <div>
+          <span>{state.vault?.name ?? t("Выберите хранилище")}</span>
+        </div>
+      </footer>
     </main>
   );
 }

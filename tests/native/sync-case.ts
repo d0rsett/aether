@@ -49,8 +49,28 @@ export function registerSyncCase<T extends { page: Page }>(
       await page.keyboard.press("Control+,");
       let settings = page.getByRole("dialog", { name: "Настройки" });
       await settings
+        .getByRole("button", { name: "Вложения", exact: true })
+        .click();
+      await page.screenshot({
+        path: test.info().outputPath("settings-reference.png"),
+      });
+      await settings
         .getByRole("button", { name: "Синхронизация", exact: true })
         .click();
+      await page.screenshot({
+        path: test.info().outputPath("sync-settings-local.png"),
+      });
+      await page.setViewportSize({ width: 650, height: 800 });
+      await page.screenshot({
+        path: test.info().outputPath("sync-settings-narrow.png"),
+      });
+      await page.setViewportSize({ width: 1320, height: 860 });
+      await settings
+        .getByRole("button", { name: "Получить список хранилищ", exact: true })
+        .scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: test.info().outputPath("sync-settings-actions.png"),
+      });
       await settings.getByLabel("Адрес сервера", { exact: true }).fill(server);
       await settings
         .getByLabel("Имя пользователя", { exact: true })
@@ -62,7 +82,7 @@ export function registerSyncCase<T extends { page: Page }>(
         .getByRole("button", { name: "Получить список хранилищ" })
         .click();
       await expect(
-        settings.getByRole("combobox", {
+        settings.getByRole("button", {
           name: "Серверное хранилище",
           exact: true,
         }),
@@ -77,9 +97,18 @@ export function registerSyncCase<T extends { page: Page }>(
       ).toContainText("Подключено к серверу");
       await expect(settings.getByRole("alert")).toHaveCount(0);
 
+      await settings
+        .getByLabel("Имя новой локальной папки", { exact: true })
+        .fill("Копия хранилища");
       await page.screenshot({
         path: test.info().outputPath("sync-connected.png"),
       });
+      await page.setViewportSize({ width: 650, height: 800 });
+      await settings.locator(".sync-queue-row").scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: test.info().outputPath("sync-connected-narrow.png"),
+      });
+      await page.setViewportSize({ width: 1320, height: 860 });
       expect(await readFile(join(vault, "Main.md"), "utf8")).toBe(source);
       const database = await readFile(join(data, "sync/exchange.sqlite3"));
       expect(
@@ -100,7 +129,9 @@ export function registerSyncCase<T extends { page: Page }>(
           .getByRole("status")
           .filter({ hasText: "Подключено к серверу" }),
       ).toContainText("Подключено к серверу");
-      await expect(settings.getByRole("alert")).toHaveCount(0);
+      await expect(settings.getByRole("alert")).toHaveText(
+        /Main\.md — Файл ещё не связан с серверной версией/,
+      );
       await settings
         .getByRole("button", { name: "Отключить от сервера" })
         .click();
@@ -109,6 +140,21 @@ export function registerSyncCase<T extends { page: Page }>(
       ).toBeVisible();
       expect(await readFile(join(vault, "Main.md"), "utf8")).toBe(source);
       await expect(settings.getByRole("alert")).toHaveCount(0);
+      await expect(
+        settings.getByPlaceholder("Пароль сохранён в системном хранилище"),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(() => JSON.stringify({ ...localStorage })),
+      ).not.toContain("synthetic-acceptance-password");
+      await settings
+        .getByRole("button", { name: "Получить список хранилищ", exact: true })
+        .click();
+      await expect(
+        settings.getByRole("button", {
+          name: "Серверное хранилище",
+          exact: true,
+        }),
+      ).toBeVisible();
       // Reopening the same path creates a new host session. An earlier registration
       // must roll back rather than attach to the new session just because paths match.
       const localId = await page.evaluate(async () => {
@@ -185,6 +231,25 @@ export function registerSyncCase<T extends { page: Page }>(
       }, localId);
       expect(afterStale.binding).toBeNull();
     } finally {
+      if (app)
+        await app.page
+          .evaluate(async (server) => {
+            const runtime = window as unknown as {
+              __TAURI_INTERNALS__: {
+                invoke: (
+                  command: string,
+                  args: Record<string, unknown>,
+                ) => Promise<unknown>;
+              };
+            };
+            await runtime.__TAURI_INTERNALS__.invoke("sync_forget_login", {
+              server,
+              username: "fixture",
+            });
+          }, fixture.origin)
+          .catch((error) =>
+            console.warn("Owned login cleanup failed", String(error)),
+          );
       await stop(app);
       await fixture.close();
     }

@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SyncSettings } from "../src/components/settings/SyncSettings";
 import { syncApi, type SyncStatus } from "../src/services/api";
 import { setLocale } from "../src/i18n";
@@ -16,11 +16,64 @@ const disconnected: SyncStatus = {
   credentialAvailable: false,
   initialUploadPending: false,
 };
+beforeEach(() => {
+  localStorage.removeItem("aether.sync.login.v1");
+  vi.spyOn(syncApi, "savedLogin").mockResolvedValue(false);
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.useRealTimers();
   setLocale("ru");
+  localStorage.removeItem("aether.sync.login.v1");
+});
+
+it("chooses a source vault without losing the server login fields", async () => {
+  vi.spyOn(syncApi, "status").mockResolvedValue(disconnected);
+  const choose = vi.fn(async () => {});
+  const view = render(<SyncSettings onChooseVault={choose} />);
+  await userEvent.click(
+    screen.getByRole("button", { name: "Выбрать локальное хранилище" }),
+  );
+  expect(choose).toHaveBeenCalledOnce();
+  view.rerender(
+    <SyncSettings
+      vaultId="first"
+      vault={{ id: "first", name: "First", path: "C:/synthetic/First" }}
+      onChooseVault={choose}
+    />,
+  );
+  await userEvent.type(
+    screen.getByLabelText("Адрес сервера"),
+    "https://synthetic.test",
+  );
+  await userEvent.type(
+    screen.getByLabelText("Имя пользователя", { exact: true }),
+    "owner",
+  );
+  await userEvent.type(
+    screen.getByLabelText("Пароль владельца сервера"),
+    "synthetic-password",
+  );
+  view.rerender(
+    <SyncSettings
+      vaultId="second"
+      vault={{ id: "second", name: "Second", path: "C:/synthetic/Second" }}
+      onChooseVault={choose}
+    />,
+  );
+  expect(screen.getByLabelText("Адрес сервера")).toHaveProperty(
+    "value",
+    "https://synthetic.test",
+  );
+  expect(screen.getByLabelText("Пароль владельца сервера")).toHaveProperty(
+    "value",
+    "synthetic-password",
+  );
+  expect(screen.getByText("C:/synthetic/Second")).toBeTruthy();
+  expect(
+    screen.getByLabelText("Название нового серверного хранилища"),
+  ).toHaveProperty("value", "Second");
 });
 
 it.each([
@@ -70,7 +123,10 @@ it("keeps recovery issues and held versions visible with human explanations", as
   });
   render(<SyncSettings vaultId="local" />);
   expect(await screen.findByText(/Версий для проверки/)).toBeTruthy();
-  expect(screen.getByText(/Операций в очереди: 2/)).toBeTruthy();
+  expect(
+    screen.getByText("Операций в очереди").closest(".settings-row")
+      ?.textContent,
+  ).toContain("2");
   expect(screen.getByText(/Сверка ожидает продолжения/)).toBeTruthy();
   expect(
     screen.getByText(/Local.md — Файл отсутствует в серверном снимке/),
@@ -155,36 +211,41 @@ it("polls scan status without overlapping requests and ignores the prior vault r
   expect(status).toHaveBeenCalledTimes(3);
 });
 
-it("shows a missing external file without claiming it was deleted remotely", async () => {
-  vi.spyOn(syncApi, "status").mockResolvedValue({
-    ...disconnected,
-    binding: {
-      id: "id",
-      localPath: "local",
-      folderIdentity: "folder",
-      server: "https://synthetic.test",
-      ownerId: "owner",
-      deviceId: "device",
-      vaultId: "remote",
-      epoch: "epoch",
-      name: "Synthetic",
-      connected: true,
-    },
-    credentialAvailable: true,
-    scan: {
-      captured: 0,
-      settling: 0,
-      issues: [{ path: "Missing.md", kind: "missing" }],
-    },
-  });
-  render(<SyncSettings vaultId="local" />);
-  expect((await screen.findByRole("alert")).textContent).toContain(
-    "Missing.md — Файл отсутствует",
-  );
-  expect(
-    screen.getByText(/Некоторые внешние изменения требуют проверки/),
-  ).toBeTruthy();
-});
+it.each([
+  ["missing", "Missing.md", "Файл отсутствует", "ru"],
+  ["untracked", "New.md", "Файл ещё не связан с серверной версией", "ru"],
+  ["untracked", "New.md", "File is not linked to a server version yet", "en"],
+] as const)(
+  "explains %s scan issues in %s without claiming text is corrupt",
+  async (kind, path, label, locale) => {
+    setLocale(locale);
+    vi.spyOn(syncApi, "status").mockResolvedValue({
+      ...disconnected,
+      binding: {
+        id: "id",
+        localPath: "local",
+        folderIdentity: "folder",
+        server: "https://synthetic.test",
+        ownerId: "owner",
+        deviceId: "device",
+        vaultId: "remote",
+        epoch: "epoch",
+        name: "Synthetic",
+        connected: true,
+      },
+      credentialAvailable: true,
+      scan: {
+        captured: 0,
+        settling: 0,
+        issues: [{ path, kind }],
+      },
+    });
+    render(<SyncSettings vaultId="local" />);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      `${path} — ${label}`,
+    );
+  },
+);
 
 it("pauses, resumes and permits a manual retry without sending a note implicitly", async () => {
   let paused = false;
@@ -248,7 +309,7 @@ it("pauses, resumes and permits a manual retry without sending a note implicitly
   ]);
   expect(note).not.toHaveBeenCalled();
 });
-it("lists vaults, connects the chosen vault and clears the password on a failed registration", async () => {
+it("keeps the password when server registration fails", async () => {
   vi.spyOn(syncApi, "status").mockResolvedValue(disconnected);
   const list = vi
     .spyOn(syncApi, "vaults")
@@ -273,6 +334,7 @@ it("lists vaults, connects the chosen vault and clears the password on a failed 
     server: "https://server.example.test",
     username: "owner",
     password: "private password",
+    rememberPassword: true,
   });
   await userEvent.click(
     await screen.findByRole("button", { name: "Подключить хранилище" }),
@@ -283,7 +345,44 @@ it("lists vaults, connects the chosen vault and clears the password on a failed 
   );
   expect(
     screen.getByLabelText<HTMLInputElement>("Пароль владельца сервера").value,
-  ).toBe("");
+  ).toBe("private password");
+});
+it("reuses a saved system credential without putting a password into preferences", async () => {
+  localStorage.setItem(
+    "aether.sync.login.v1",
+    JSON.stringify({
+      server: "https://saved.example.test",
+      username: "owner",
+      rememberPassword: true,
+    }),
+  );
+  vi.spyOn(syncApi, "status").mockResolvedValue(disconnected);
+  vi.mocked(syncApi.savedLogin).mockResolvedValue(true);
+  const list = vi.spyOn(syncApi, "vaults").mockResolvedValue([]);
+  const forget = vi.spyOn(syncApi, "forgetLogin").mockResolvedValue();
+  render(<SyncSettings vaultId="local" />);
+  await screen.findByPlaceholderText("Пароль сохранён в системном хранилище");
+  await userEvent.click(
+    screen.getByRole("button", { name: "Получить список хранилищ" }),
+  );
+  expect(list).toHaveBeenCalledWith({
+    server: "https://saved.example.test",
+    username: "owner",
+    password: "",
+    rememberPassword: true,
+  });
+  expect(
+    JSON.parse(localStorage.getItem("aether.sync.login.v1") ?? "null"),
+  ).not.toHaveProperty("password");
+  await userEvent.click(
+    screen.getByRole("button", { name: "Забыть сохранённый пароль" }),
+  );
+  expect(forget).toHaveBeenCalledWith("https://saved.example.test", "owner");
+  await waitFor(() =>
+    expect(
+      screen.queryByPlaceholderText("Пароль сохранён в системном хранилище"),
+    ).toBeNull(),
+  );
 });
 it("ignores late status after unmount and shows unavailable credential recovery", async () => {
   let release: (status: SyncStatus) => void = () => {};
@@ -331,6 +430,7 @@ it("uploads explicitly, clears the password, and reports the file count", async 
   vi.spyOn(syncApi, "status").mockResolvedValue(disconnected);
   const upload = vi
     .spyOn(syncApi, "initialUpload")
+    .mockRejectedValueOnce(new Error("Synthetic connection failure"))
     .mockResolvedValue({ files: 2, path: null, warning: null });
   render(<SyncSettings vaultId="local" />);
   await userEvent.type(
@@ -346,6 +446,18 @@ it("uploads explicitly, clears the password, and reports the file count", async 
     screen.getByLabelText("Название нового серверного хранилища"),
     "New remote",
   );
+  await userEvent.click(
+    screen.getByRole("button", {
+      name: "Загрузить локальное хранилище в новое серверное",
+    }),
+  );
+  await screen.findByRole("alert");
+  expect(
+    screen.getByLabelText<HTMLInputElement>("Пароль владельца сервера").value,
+  ).toBe("synthetic password");
+  expect(
+    screen.queryByText("Начальная передача завершена. Файлов: 2"),
+  ).toBeNull();
   await userEvent.click(
     screen.getByRole("button", {
       name: "Загрузить локальное хранилище в новое серверное",

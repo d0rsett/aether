@@ -26,6 +26,7 @@ export function PreferenceSelect<T extends string>({
   });
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const anchor = useRef({ left: 0, top: 0 });
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
   useEffect(() => {
@@ -42,6 +43,7 @@ export function PreferenceSelect<T extends string>({
   const show = () => {
     const rect = trigger.current?.getBoundingClientRect();
     if (!rect) return;
+    anchor.current = { left: rect.left, top: rect.top };
     const below = innerHeight - rect.bottom - 12;
     const above = rect.top - 12;
     const height = Math.min(240, Math.max(below, above));
@@ -70,8 +72,20 @@ export function PreferenceSelect<T extends string>({
     };
     const dismiss = () => setOpen(false);
     const scroll = (event: Event) => {
-      if (event.target instanceof Node && !list.current?.contains(event.target))
-        dismiss();
+      if (
+        !(event.target instanceof Node) ||
+        list.current?.contains(event.target)
+      )
+        return;
+      const rect = trigger.current?.getBoundingClientRect();
+      // A pending scroll event may arrive after opening at the new position.
+      if (
+        rect &&
+        rect.left === anchor.current.left &&
+        rect.top === anchor.current.top
+      )
+        return;
+      dismiss();
     };
     document.addEventListener("scroll", scroll, true);
     document.addEventListener("pointerdown", outside);
@@ -83,10 +97,15 @@ export function PreferenceSelect<T extends string>({
     };
   }, [open]);
   useEffect(() => {
-    if (open)
-      document
-        .getElementById(id + "-" + active)
-        ?.scrollIntoView?.({ block: "nearest" });
+    const menu = list.current;
+    const option = document.getElementById(id + "-" + active);
+    if (!open || !menu || !option) return;
+    // Scroll only the menu: scrolling the enclosing dialog dismisses it.
+    const top = option.offsetTop;
+    const bottom = top + option.offsetHeight;
+    if (top < menu.scrollTop) menu.scrollTop = top;
+    else if (bottom > menu.scrollTop + menu.clientHeight)
+      menu.scrollTop = bottom - menu.clientHeight;
   }, [active, open, id]);
   return (
     <div className="settings-select" ref={root}>
@@ -188,21 +207,23 @@ export function PreferenceSelect<T extends string>({
 }
 
 export function Row({
+  as: Container = "label",
   label,
   description,
   children,
 }: {
+  as?: "label" | "div";
   label: string;
   description: string;
   children: ReactNode;
 }) {
   return (
-    <label className="settings-row">
+    <Container className="settings-row">
       <span>
         <span className="settings-label">{t(label)}</span>
         <span className="settings-description">{t(description)}</span>
       </span>
       {children}
-    </label>
+    </Container>
   );
 }

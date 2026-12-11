@@ -1,4 +1,38 @@
 export const syncEnglish: Record<string, string> = {
+  Возобновить: "Resume",
+  Приостановить: "Pause",
+  "Разрешить повтор": "Allow retry",
+  "Имя новой папки": "New folder name",
+  Загрузить: "Upload",
+  Скачать: "Download",
+  "Очередь обмена": "Transfer queue",
+  "Состояние обмена": "Synchronization status",
+  "Выполняется обмен…": "Transferring…",
+  "Ошибка обмена": "Transfer failed",
+  "Требуется внимание": "Needs attention",
+  "Передача завершена": "Transfer complete",
+  "Открыть скачанное хранилище": "Open downloaded vault",
+  "Локальное хранилище": "Local vault",
+  "Выбрать из недавних": "Choose a recent vault",
+  "Выберите хранилище": "Choose a vault",
+  "Выбрать локальное хранилище": "Choose a local vault",
+  "На сервер отправятся сохранённые файлы выбранной папки. Несохранённые заметки останутся в локальных черновиках.":
+    "Saved files from the selected folder will be uploaded. Unsaved notes stay in local recovery drafts.",
+  "Как работает обмен": "How synchronization works",
+  "Подключение к серверу": "Server connection",
+  "Загрузить выбранную папку": "Upload the selected folder",
+  "Или открыть существующее серверное хранилище":
+    "Or connect an existing server vault",
+  "Запомнить пароль в системном хранилище":
+    "Remember password in the system credential store",
+  "Пароль сохранён в системном хранилище":
+    "Password saved in the system credential store",
+  "Забыть сохранённый пароль": "Forget saved password",
+  "Подключение выполнено, но адрес и имя пользователя не сохранены. Повторите сохранение настроек.":
+    "Connected, but the server address and username could not be saved. Try saving the settings again.",
+  "Не удалось сохранить пароль и завершить временную сессию. Проверьте системное хранилище секретов; сессия истечёт автоматически.":
+    "The password could not be saved and the temporary session could not be closed. Check the system credential store; the session will expire automatically.",
+  "Введите пароль владельца сервера.": "Enter the server owner's password.",
   "Сохранённая локальная база": "Retained local baseline",
   "Перед выбором обе версии сохраняются в черновиках хранилища. Их можно открыть и скачать после закрытия сравнения.":
     "Before applying a choice, both versions are retained in vault recovery copies. Open and download them after closing the comparison.",
@@ -77,6 +111,8 @@ export const syncEnglish: Record<string, string> = {
   "Файл отсутствует": "File is missing",
   "Не удалось прочитать файл": "Could not read the file",
   "Неподдерживаемый текстовый формат": "Unsupported text format",
+  "Файл ещё не связан с серверной версией":
+    "File is not linked to a server version yet",
   "Неоднозначный путь файла": "Ambiguous file path",
   "Очередь ожидает повтора или решения ошибки. Проверьте состояние очереди в настройках подключения.":
     "The queue is waiting for a retry or error resolution. Check its state in connection settings.",

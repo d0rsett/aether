@@ -3,9 +3,14 @@ import { type Density, type ThemePreference } from "../../workspace/theme";
 import { type Preferences } from "../../workspace/preferences";
 import { type Shortcuts } from "../../workspace/shortcuts";
 import { type Locale } from "../../i18n";
+import type { VaultInfo } from "../../services/contracts";
 
 export interface SettingsProps {
   vaultId?: string;
+  vault?: VaultInfo;
+  knownVaults?: VaultInfo[];
+  onChooseVault?: () => Promise<void>;
+  onSwitchVault?: (id: string) => Promise<void>;
   shortcuts?: Shortcuts;
   onShortcuts?: (shortcuts: Shortcuts) => void;
   preferences?: Preferences;

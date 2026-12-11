@@ -136,6 +136,29 @@ fn decode<T: DeserializeOwned>(mut response: reqwest::blocking::Response) -> Res
     serde_json::from_slice(&bytes).map_err(|_| failure())
 }
 impl Session {
+    pub fn login_saved(
+        server: &str,
+        username: &str,
+        password: &str,
+        remember: bool,
+    ) -> Result<Self> {
+        let password = if password.is_empty() {
+            super::credentials::owner_get(server, username)?
+                .ok_or_else(|| Error::Io("Введите пароль владельца сервера.".into()))?
+        } else {
+            Zeroizing::new(password.to_owned())
+        };
+        let session = Self::login(server, username, &password)?;
+        if remember {
+            if let Err(error) = super::credentials::owner_put(server, username, &password) {
+                if session.logout().is_err() {
+                    return Err(Error::Io("Не удалось сохранить пароль и завершить временную сессию. Проверьте системное хранилище секретов; сессия истечёт автоматически.".into()));
+                }
+                return Err(error);
+            }
+        }
+        Ok(session)
+    }
     pub fn create_vault(&self, id: &VaultId, name: &str) -> Result<RemoteVault> {
         decode(
             self.request(Method::POST, "/api/vaults")

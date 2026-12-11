@@ -35,3 +35,30 @@ pub fn delete(id: &str) -> Result<()> {
         Err(_) => Err(failure()),
     }
 }
+
+fn owner_entry(server: &str, username: &str) -> Result<keyring::Entry> {
+    if !cfg!(any(windows, target_os = "macos")) || username.is_empty() || username.len() > 256 {
+        return Err(failure());
+    }
+    let server = super::http::address(server)?;
+    let id = aether_core::files::revision(format!("{server}\0{username}").as_bytes());
+    keyring::Entry::new("app.aether.notes.sync.owner", &id).map_err(|_| failure())
+}
+pub fn owner_get(server: &str, username: &str) -> Result<Option<Zeroizing<String>>> {
+    match owner_entry(server, username)?.get_password() {
+        Ok(value) => Ok(Some(Zeroizing::new(value))),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(_) => Err(failure()),
+    }
+}
+pub fn owner_put(server: &str, username: &str, password: &str) -> Result<()> {
+    owner_entry(server, username)?
+        .set_password(password)
+        .map_err(|_| failure())
+}
+pub fn owner_delete(server: &str, username: &str) -> Result<()> {
+    match owner_entry(server, username)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(_) => Err(failure()),
+    }
+}

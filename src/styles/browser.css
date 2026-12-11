@@ -1,5 +1,11 @@
 .browser-shell {
+  --pane-header-height: 44px;
   font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
 }
 .browser-login {
   min-height: 100dvh;
@@ -37,6 +43,14 @@
   flex-direction: column;
   gap: 8px;
 }
+.browser-login-card .browser-remember {
+  flex-direction: row;
+  align-items: center;
+  font-size: 12px;
+}
+.browser-login-card .browser-remember input {
+  width: auto;
+}
 .browser-login input,
 .browser-sidebar select,
 .browser-knowledge input,
@@ -50,6 +64,7 @@
   border-radius: 6px;
 }
 .browser-header {
+  flex-shrink: 0;
   height: 48px;
   display: flex;
   gap: 12px;
@@ -95,6 +110,9 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  flex-shrink: 0;
 }
 .browser-sidebar-tools {
   display: flex;
@@ -131,6 +149,8 @@
   flex-direction: column;
   gap: 2px;
   overflow: auto;
+  min-height: 120px;
+  flex: 1 0 160px;
 }
 .browser-sidebar nav button {
   justify-content: flex-start;
@@ -139,15 +159,52 @@
   border: 0;
   padding: 7px;
   min-height: 34px;
+  flex-shrink: 0;
+  height: auto;
+  line-height: 1.4;
+  overflow: hidden;
 }
 .browser-sidebar nav button span {
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-sidebar nav button .browser-file-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1;
+}
+.browser-file-label small {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 10px;
+}
+.browser-sidebar nav button .browser-file-label > span {
+  max-width: 100%;
 }
 .browser-sidebar nav button svg {
   flex-shrink: 0;
 }
 .browser-sidebar nav .is-active {
   background: var(--selected);
+}
+.browser-sidebar .browser-file-tree {
+  overflow: auto;
+}
+.browser-sidebar .browser-file-tree .tree-item {
+  min-height: 28px;
+  height: 28px;
+  padding: 3px 6px;
+}
+.browser-sidebar .browser-file-tree .file-tree {
+  flex-shrink: 0;
+  margin: 0;
 }
 .browser-main {
   display: flex;
@@ -169,12 +226,18 @@
 .browser-tabs button {
   white-space: nowrap;
   border: 0;
-  border-radius: 0;
+  border-radius: 9px;
   padding: 8px 12px;
-  background: var(--sidebar);
+  background: transparent;
+  margin: 4px 3px;
+  height: 31px;
+  min-height: 31px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .browser-tabs button[aria-selected="true"] {
-  background: var(--surface);
+  background: var(--selected);
 }
 .browser-note-toolbar {
   display: flex;

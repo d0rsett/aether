@@ -1,4 +1,5 @@
 import { useTabLayout } from "./useTabLayout";
+import { TransferStatus } from "../components/TransferStatus";
 import { DocumentPanels } from "./DocumentPanels";
 
 import { type ShortcutCommand } from "../workspace/shortcuts";
@@ -456,6 +457,7 @@ export function WorkspaceMain({
         )}
         <footer className="status-bar">
           <div>
+            <TransferStatus vaultId={app.vault?.id} />
             {app.busy && <span>{t("Выполняется операция\u2026")}</span>}
             {app.syncBusy && <span>{t("Выполняется обмен заметкой…")}</span>}
             {app.notice && (

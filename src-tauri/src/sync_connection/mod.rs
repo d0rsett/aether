@@ -171,14 +171,28 @@ pub async fn sync_status(state: State<'_, AppState>, vault_id: String) -> Result
 }
 
 #[tauri::command]
+pub async fn sync_saved_login(server: String, username: String) -> Result<bool> {
+    blocking(move || Ok(credentials::owner_get(&server, &username)?.is_some())).await
+}
+#[tauri::command]
+pub async fn sync_forget_login(server: String, username: String) -> Result<()> {
+    blocking(move || credentials::owner_delete(&server, &username)).await
+}
+#[tauri::command]
 pub async fn sync_vaults(
     server: String,
     username: String,
     password: String,
+    remember_password: Option<bool>,
 ) -> Result<Vec<http::RemoteVault>> {
     let password = Zeroizing::new(password);
     blocking(move || {
-        let session = http::Session::login(&server, &username, &password)?;
+        let session = http::Session::login_saved(
+            &server,
+            &username,
+            &password,
+            remember_password.unwrap_or(false),
+        )?;
         let result = session.vaults();
         let logout = session.logout();
         let rows = result?;
@@ -195,12 +209,15 @@ pub struct ConnectionOutcome {
 }
 
 #[tauri::command]
+// Keep the existing flat IPC contract; the optional flag adds no unchecked input.
+#[allow(clippy::too_many_arguments)]
 pub async fn sync_connect(
     state: State<'_, AppState>,
     vault_id: String,
     server: String,
     username: String,
     password: String,
+    remember_password: Option<bool>,
     remote_vault: VaultId,
     label: String,
 ) -> Result<ConnectionOutcome> {
@@ -223,7 +240,7 @@ pub async fn sync_connect(
         let server=http::address(&server)?;
         let id=aether_sync::identifier().map_err(exchange)?;
         let folder_identity=vault.directory_identity()?;
-        let session=http::Session::login(&server,&username,&password)?;
+        let session=http::Session::login_saved(&server,&username,&password,remember_password.unwrap_or(false))?;
         let result=(|| {
             let grant=session.register(&remote_vault,&label)?;
             let binding=Binding {

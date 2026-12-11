@@ -1,4 +1,12 @@
 export const browserEnglish: Record<string, string> = {
+  "Обновить список хранилищ": "Refresh vault list",
+  "На сервере пока нет хранилищ. Загрузите папку из настроек синхронизации в приложении Aether, затем обновите этот список.":
+    "There are no vaults on the server yet. Upload a folder from Synchronization settings in the Aether app, then refresh this list.",
+  "Войдите на свой сервер. На личном устройстве можно сохранить вход, чтобы продолжить после обновления страницы.":
+    "Sign in to your server. On a personal device, remember your sign-in to continue after reloading the page.",
+  "Оставаться в системе на этом устройстве": "Stay signed in on this device",
+  "Не удалось запомнить вход в этом браузере. После обновления потребуется пароль.":
+    "Your sign-in could not be remembered in this browser. You will need your password after reloading.",
   "Проверьте настройки вложений хранилища.":
     "Check the vault's attachment settings.",
   "Файл нельзя открыть: нужен Markdown или Canvas в UTF-8 размером до 1 МиБ.":

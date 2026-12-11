@@ -19,6 +19,7 @@ import { createServer } from "node:net";
 import { resolve, join } from "node:path";
 import { createHash } from "node:crypto";
 import { registerSyncCase } from "./sync-case";
+import { registerConnectionJourney } from "./connection-journey-case";
 import { registerInitialCase } from "./initial-case";
 import { registerNoteCase } from "./note-case";
 import { registerAcceptanceCase } from "./acceptance-case";
@@ -31,6 +32,7 @@ import { registerNamespaceCase } from "./namespace-case";
 import { registerPortableSettingsCase } from "./portable-settings-case";
 
 registerSyncCase(launch, stop);
+registerConnectionJourney(launch, stop);
 registerInitialCase(launch, stop);
 registerNoteCase(launch, stop);
 registerAcceptanceCase(launch, stop);

@@ -566,38 +566,169 @@
 .settings-select-list [aria-selected="true"] {
   color: var(--accent);
 }
-.sync-settings form,
-.sync-settings label {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.sync-settings form {
-  gap: 16px;
-  max-width: 440px;
-}
-.sync-settings input,
-.sync-settings select {
+
+/* Shared value and action controls follow the same rows as preferences. */
+.settings-row > span:first-child {
   min-width: 0;
-  width: 100%;
-  padding: 8px;
+  flex: 1;
+}
+.settings-description:empty {
+  display: none;
+}
+.settings-actions {
+  display: flex;
+  flex: 0 1 45%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.settings-actions > .settings-value {
+  flex-basis: 100%;
+}
+.settings-value {
+  min-width: 0;
+  max-width: 45%;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.settings-actions .settings-value {
+  max-width: 100%;
+}
+.settings-row .button {
+  flex-shrink: 0;
+  max-width: 45%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
   background: var(--base);
   color: var(--text);
-  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: normal;
+}
+.settings-row .button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.settings-actions .button {
+  max-width: 100%;
+}
+.settings-row input:is([type="url"], [type="password"]) {
+  width: min(45%, 240px);
+  min-width: 0;
+  padding: 8px 10px;
   border-radius: 6px;
 }
-.sync-settings p {
+.sync-settings {
+  min-width: 0;
+}
+.sync-settings form {
+  margin: 0;
+}
+.sync-settings .settings-description {
   overflow-wrap: anywhere;
+}
+.sync-vault-info,
+.sync-queue-info {
+  flex: 1;
+  min-width: 0;
+}
+.sync-vault-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.sync-vault-name svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.sync-vault-name strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.sync-vault-path {
+  margin-top: 4px;
+  font-size: 11px;
+}
+.sync-queue-status {
+  margin: 6px 0 0;
+}
+.sync-queue-actions,
+.sync-download-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.sync-queue-actions .button,
+.sync-download-controls .button {
+  max-width: none;
+  gap: 6px;
+  white-space: nowrap;
+}
+.sync-download-controls {
+  width: 45%;
+}
+.sync-download-controls input[type="text"] {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+@media (max-width: 520px) {
+  .sync-queue-row,
+  .settings-row:has(> .sync-download-controls) {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .sync-queue-info,
+  .settings-row:has(> .sync-download-controls) > span,
+  .sync-download-controls {
+    flex-basis: 100%;
+  }
+  .sync-queue-actions {
+    flex-wrap: wrap;
+  }
+  .sync-download-controls {
+    width: 100%;
+  }
+}
+.sync-settings .sync-help {
+  margin: 16px 0;
+  color: var(--muted);
+  font-size: 12px;
   line-height: 1.6;
 }
-.sync-initial {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 16px 0;
+.sync-help summary {
+  cursor: pointer;
 }
-.sync-initial label {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.sync-help p {
+  margin: 8px 0 0;
+}
+.sync-settings .settings-row > p {
+  margin: 0;
+  font-size: 13px;
+}
+.sync-settings > p,
+.sync-settings > [role="status"],
+.sync-settings [role="alert"] {
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 420px) {
+  .settings-row .button,
+  .settings-value,
+  .settings-actions {
+    max-width: 100%;
+  }
+  .settings-actions {
+    flex-basis: 100%;
+  }
 }

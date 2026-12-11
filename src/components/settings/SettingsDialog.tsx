@@ -153,7 +153,13 @@ export function SettingsDialog(props: Props) {
           </h3>
           {section === "general" && <GeneralSettings {...props} />}
           {section === "sync" && (
-            <SyncSettings key={props.vaultId} vaultId={props.vaultId} />
+            <SyncSettings
+              vaultId={props.vaultId}
+              vault={props.vault}
+              knownVaults={props.knownVaults}
+              onChooseVault={props.onChooseVault}
+              onSwitchVault={props.onSwitchVault}
+            />
           )}
           {section === "appearance" && <AppearanceSettings {...props} />}
           {section === "workspace" && preferences && (

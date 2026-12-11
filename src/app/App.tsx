@@ -429,6 +429,14 @@ export function App() {
       {settings && (
         <SettingsDialog
           vaultId={app.vault?.id}
+          vault={app.vault ?? undefined}
+          knownVaults={app.knownVaults}
+          onChooseVault={async () => {
+            await app.choose();
+          }}
+          onSwitchVault={async (id) => {
+            await app.switchVault(id);
+          }}
           shortcuts={shortcuts}
           onShortcuts={changeShortcuts}
           preferences={preferences}

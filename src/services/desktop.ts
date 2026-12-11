@@ -42,6 +42,10 @@ export const desktopSync: SyncApi = {
     invoke("sync_resolve_note", { ...input, text: { content, draft } }),
   exportVersion: (input) => invoke("sync_export_version", { ...input }),
   initialUpload: (input) => invoke("sync_initial_upload", { ...input }),
+  savedLogin: (server, username) =>
+    invoke("sync_saved_login", { server, username }),
+  forgetLogin: (server, username) =>
+    invoke("sync_forget_login", { server, username }),
   initialDownload: (input) => invoke("sync_initial_download", { ...input }),
   initialRetry: (vaultId) => invoke("sync_initial_retry", { vaultId }),
   status: (vaultId) => invoke("sync_status", { vaultId }),

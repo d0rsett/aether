@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { trackTransfer } from "./transferStatus";
 import type { AppError, ServiceApi, SyncApi } from "./contracts";
 import { desktopServices } from "./runtime";
 import { previewApi } from "./preview";
@@ -13,6 +14,10 @@ const syncUnavailable = () =>
   Promise.reject({ code: "UnsupportedEnvironment" });
 export const syncApi: SyncApi = services
   ? {
+      savedLogin: (...args) =>
+        services.then(({ desktopSync }) => desktopSync.savedLogin(...args)),
+      forgetLogin: (...args) =>
+        services.then(({ desktopSync }) => desktopSync.forgetLogin(...args)),
       previewFolderMerge: (input) =>
         services.then(({ desktopSync }) =>
           desktopSync.previewFolderMerge(input),
@@ -43,14 +48,20 @@ export const syncApi: SyncApi = services
         services.then(({ desktopSync }) => desktopSync.resolveNote(input)),
       exportVersion: (input) =>
         services.then(({ desktopSync }) => desktopSync.exportVersion(input)),
-      initialUpload: (...args) =>
-        services.then(({ desktopSync }) => desktopSync.initialUpload(...args)),
-      initialDownload: (...args) =>
-        services.then(({ desktopSync }) =>
-          desktopSync.initialDownload(...args),
+      initialUpload: (input) =>
+        trackTransfer(input.vaultId, () =>
+          services.then(({ desktopSync }) => desktopSync.initialUpload(input)),
         ),
-      initialRetry: (...args) =>
-        services.then(({ desktopSync }) => desktopSync.initialRetry(...args)),
+      initialDownload: (input) =>
+        trackTransfer(input.vaultId, () =>
+          services.then(({ desktopSync }) =>
+            desktopSync.initialDownload(input),
+          ),
+        ),
+      initialRetry: (vault) =>
+        trackTransfer(vault, () =>
+          services.then(({ desktopSync }) => desktopSync.initialRetry(vault)),
+        ),
       status: (...args) =>
         services.then(({ desktopSync }) => desktopSync.status(...args)),
       vaults: (...args) =>
@@ -61,6 +72,8 @@ export const syncApi: SyncApi = services
         services.then(({ desktopSync }) => desktopSync.disconnect(...args)),
     }
   : {
+      savedLogin: syncUnavailable,
+      forgetLogin: syncUnavailable,
       previewFolderMerge: syncUnavailable,
       applyFolderMerge: syncUnavailable,
       filesystem: syncUnavailable,

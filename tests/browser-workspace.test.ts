@@ -54,6 +54,12 @@ async function fixture(path = "A.md") {
         identity: { ownerId: owner, deviceId: device, expiresAt: 2000000000 },
         csrfToken: csrf,
       });
+    if (url.pathname === "/api/auth/session")
+      return Response.json({
+        ownerId: owner,
+        deviceId: device,
+        expiresAt: 2000000000,
+      });
     if (url.pathname === "/api/vaults")
       return Response.json({ vaults: [vault] });
     if (url.pathname.endsWith("/tree"))
@@ -129,6 +135,65 @@ async function fixture(path = "A.md") {
     },
   };
 }
+
+it("resumes an authorized remembered browser session and its vault after a reload without another login", async () => {
+  const { client, transport } = await fixture();
+  const drafts = await BrowserDrafts.unlock(origin, owner, password);
+  const resume = vi.spyOn(BrowserDrafts, "resume").mockResolvedValue(drafts);
+  const restored = new BrowserWorkspace(client);
+  const logins = transport.mock.calls.filter(([url]) =>
+    String(url).endsWith("/api/auth/login"),
+  ).length;
+  await restored.discover();
+  expect(restored.getSnapshot().phase).toBe("workspace");
+  expect(restored.getSnapshot().vault?.id).toBe(vault.id);
+  expect(restored.getSnapshot().files).toHaveLength(1);
+  expect(resume).toHaveBeenCalledWith(
+    origin,
+    expect.objectContaining({ ownerId: owner, deviceId: device }),
+  );
+  expect(
+    transport.mock.calls.filter(([url]) =>
+      String(url).endsWith("/api/auth/login"),
+    ),
+  ).toHaveLength(logins);
+});
+
+it("keeps recovery locked when an authorized session has no remembered key", async () => {
+  const { client } = await fixture();
+  vi.spyOn(BrowserDrafts, "resume").mockResolvedValue(null);
+  const restored = new BrowserWorkspace(client);
+  await restored.discover();
+  expect(restored.getSnapshot().phase).toBe("login");
+  expect(restored.getSnapshot().sessionPending).toBe(true);
+  expect(restored.getSnapshot().documents).toHaveLength(0);
+});
+
+it("refreshes a vault uploaded by another client without requiring another sign-in", async () => {
+  const { client } = await fixture();
+  vi.spyOn(client, "vaults")
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([vault]);
+  const model = new BrowserWorkspace(client);
+  await model.login("fixture", password);
+  expect(model.getSnapshot().vaults).toHaveLength(0);
+  await model.refreshVaults();
+  expect(model.getSnapshot().vault?.id).toBe(vault.id);
+  expect(model.getSnapshot().files).toHaveLength(1);
+});
+
+it("never reads a remembered key when the server rejects session discovery", async () => {
+  const { client } = await fixture();
+  vi.spyOn(client, "restore").mockRejectedValue(
+    new BrowserError("unauthenticated", 401),
+  );
+  const key = vi.spyOn(BrowserDrafts, "resume");
+  const model = new BrowserWorkspace(client);
+  await model.discover();
+  expect(key).not.toHaveBeenCalled();
+  expect(model.getSnapshot().phase).toBe("login");
+  expect(model.getSnapshot().documents).toHaveLength(0);
+});
 
 it("keeps typing after the sent save snapshot dirty and persists the newer text", async () => {
   const { model, writes, hold } = await fixture();

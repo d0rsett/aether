@@ -582,6 +582,10 @@ try {
   });
   const other = await context.newPage();
   await other.goto(`${origin}/?server=1`);
+  await expect(
+    other.getByRole("button", { name: "Выйти", exact: true }),
+  ).toBeVisible();
+  await other.getByRole("button", { name: "Выйти", exact: true }).click();
   await login(other);
   await expect(
     page.getByRole("heading", { name: "Вход в веб-редактор" }),
@@ -667,6 +671,7 @@ try {
   // Background synchronization can observe expiry before this explicit refresh.
   const refreshAfterExpiry = page.getByRole("button", {
     name: "Обновить список",
+    exact: true,
   });
   const expiredLogin = page.getByRole("heading", {
     name: "Вход в веб-редактор",
@@ -937,7 +942,9 @@ try {
       beforeOffline.state.revision,
     );
     await page.reload();
-    await login(page);
+    await expect(
+      page.getByRole("button", { name: "Выйти", exact: true }),
+    ).toBeVisible();
     await openA(page);
     await page
       .getByRole("button", { name: /Восстановить черновик/ })
@@ -961,7 +968,9 @@ try {
       "Сохранено на сервере",
     );
     await page.reload();
-    await login(page);
+    await expect(
+      page.getByRole("button", { name: "Выйти", exact: true }),
+    ).toBeVisible();
     await openA(page);
     await expect(editor(page)).toContainText(
       "Offline reload recovery sentinel",

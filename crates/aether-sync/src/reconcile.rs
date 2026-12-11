@@ -69,6 +69,7 @@ pub struct ScanIssue {
 pub enum ScanIssueKind {
     Missing,
     Unreadable,
+    Untracked,
     Unsupported,
     Ambiguous,
 }
@@ -171,7 +172,7 @@ impl Store {
             if !known.contains(&path.to_lowercase()) {
                 scan.issues.push(ScanIssue {
                     path,
-                    kind: ScanIssueKind::Unsupported,
+                    kind: ScanIssueKind::Untracked,
                 });
             }
         }

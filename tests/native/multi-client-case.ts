@@ -311,8 +311,11 @@ export function registerMultiClientCase<T extends Native>(
           })
           .click();
         await b
-          .getByRole("combobox", { name: "Серверное хранилище", exact: true })
-          .selectOption({ label: "Three clients" });
+          .getByRole("button", { name: "Серверное хранилище", exact: true })
+          .click();
+        await b
+          .getByRole("option", { name: "Three clients", exact: true })
+          .click();
         await b
           .getByRole("button", { name: "Подключить хранилище", exact: true })
           .click();
