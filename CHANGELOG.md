@@ -2,6 +2,12 @@
 
 [Русский](CHANGELOG.ru.md) · [README](README.md)
 
+## 1.3.1 - 2026-12-31
+
+- Keep typing after Ctrl+S. Markdown formatting now respects selection boundaries, and inserting attachments or templates preserves CRLF line endings.
+- Use the keyboard to navigate the command palette and return to existing search fields with their shortcuts.
+- Resize split editors without losing sidebar widths. Long tags wrap, search results scroll separately, and property drafts stay in sync across panes.
+
 ## 1.3.0 - 2026-11-30
 
 - Add quoted phrases, Boolean groups, exclusions, path/file/tag/property conditions, line/block/section scopes, task queries and bounded regular expressions to vault search. Migrate the disposable index without rewriting notes.
