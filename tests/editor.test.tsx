@@ -38,6 +38,26 @@ beforeEach(() => {
     },
   );
 });
+it.each(["heading", "quote", "list"] as const)(
+  "does not format the next line when a %s selection ends at its start",
+  (command) => {
+    render(
+      <MarkdownEditor
+        content={"first\nsecond"}
+        onChange={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+    const view = EditorView.findFromDOM(
+      screen.getByRole("textbox", { name: "Markdown-редактор" }),
+    )!;
+    view.dispatch({ selection: { anchor: 0, head: 6 } });
+    formatSelection(view, command);
+    const prefix =
+      command === "heading" ? "## " : command === "quote" ? "> " : "- ";
+    expect(view.state.sliceDoc()).toBe(`${prefix}first\nsecond`);
+  },
+);
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

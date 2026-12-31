@@ -103,7 +103,8 @@ export function insertTemplate(view: EditorView, template: string) {
     throw new Error(t("Заметка недоступна для редактирования."));
   const selection = view.state.selection.main;
   const changes = templateChanges(
-    view.state.sliceDoc(),
+    // CodeMirror positions count each line break once, including CRLF notes.
+    view.state.doc.toString(),
     template,
     selection.from,
     selection.to,

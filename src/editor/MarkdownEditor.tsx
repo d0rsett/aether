@@ -226,6 +226,7 @@ export function MarkdownEditor({
           highlightActiveLineGutter(),
           highlightSpecialChars(),
           rectangularSelection(),
+          EditorState.allowMultipleSelections.of(true),
           markdown({
             extensions: [Strikethrough, TaskList],
             codeLanguages: codeLanguage,
@@ -283,6 +284,14 @@ export function MarkdownEditor({
               }
               const line = view.state.doc.lineAt(position);
               for (const match of line.text.matchAll(/!?\[\[([^\]\n]+)\]\]/g)) {
+                let escapes = 0;
+                for (
+                  let at = match.index! - 1;
+                  at >= 0 && line.text[at] === "\\";
+                  at--
+                )
+                  escapes++;
+                if (escapes % 2) continue;
                 const from = line.from + (match.index ?? 0);
                 if (position >= from && position <= from + match[0].length) {
                   event.preventDefault();

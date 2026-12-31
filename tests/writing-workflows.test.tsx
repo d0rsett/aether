@@ -13,6 +13,23 @@ import {
 } from "../src/editor/templates";
 
 let view: EditorView | undefined;
+it("merges template properties into CRLF notes without duplicating frontmatter", () => {
+  const source = "---\r\nproject: Existing\r\n---\r\nBody";
+  view = new EditorView({
+    state: EditorState.create({
+      doc: source,
+      extensions: [history(), EditorState.lineSeparator.of("\r\n")],
+    }),
+    parent: document.body,
+  });
+  view.dispatch({ selection: { anchor: view.state.doc.length } });
+  insertTemplate(view, "---\nproject: Template\nnew: value\n---\nText");
+  expect(view.state.sliceDoc()).toBe(
+    "---\r\nproject: Existing\r\nnew: value\r\n---\r\nBodyText",
+  );
+  undo(view);
+  expect(view.state.sliceDoc()).toBe(source);
+});
 afterEach(() => {
   view?.destroy();
   view = undefined;

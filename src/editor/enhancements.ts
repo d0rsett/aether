@@ -67,7 +67,7 @@ export function formatSelection(
   command: FormatCommand,
 ): void {
   const { from, to } = view.state.selection.main;
-  const selected = view.state.sliceDoc(from, to);
+  const selected = view.state.doc.sliceString(from, to);
   if (command === "table") {
     view.dispatch({
       changes: {
@@ -90,23 +90,98 @@ export function formatSelection(
   }
   if (["heading", "quote", "list"].includes(command)) {
     const first = view.state.doc.lineAt(from),
-      last = view.state.doc.lineAt(to);
+      last = view.state.doc.lineAt(Math.max(from, to - 1));
     const prefix =
       command === "heading" ? "## " : command === "quote" ? "> " : "- ";
     const lines = [];
     for (let line = first.number; line <= last.number; line++)
       lines.push(view.state.doc.line(line));
-    const remove = lines.every((line) => line.text.startsWith(prefix));
+    const heading = (text: string) =>
+      /^( {0,3})(#{1,6})(?:[ \t]+|$)/.exec(text);
+    const remove = lines.every((line) =>
+      command === "heading"
+        ? !!heading(line.text)
+        : line.text.startsWith(prefix),
+    );
     view.dispatch({
-      changes: lines.map((line) => ({
-        from: line.from,
-        to: line.from + (remove ? prefix.length : 0),
-        insert: remove ? "" : prefix,
-      })),
+      changes: lines.map((line) => {
+        const existing = command === "heading" ? heading(line.text) : null;
+        const indent = existing?.[1].length ?? 0;
+        return {
+          from: line.from + indent,
+          to:
+            line.from +
+            (existing?.[0].length ?? (remove ? prefix.length : indent)),
+          insert: remove ? "" : prefix,
+        };
+      }),
       userEvent: "input",
     });
   } else {
-    const [open, close] =
+    // Remove syntax markers only from the requested Markdown node. A star in
+    // StrongEmphasis is not an italic delimiter.
+    const nodeName =
+      command === "bold"
+        ? "StrongEmphasis"
+        : command === "italic"
+          ? "Emphasis"
+          : command === "code"
+            ? "InlineCode"
+            : null;
+    let wrapper: {
+      from: number;
+      to: number;
+      start: number;
+      end: number;
+    } | null = null;
+    if (nodeName)
+      syntaxTree(view.state).iterate({
+        from: Math.max(0, from - 1),
+        to: Math.min(view.state.doc.length, to + 1),
+        enter(node) {
+          if (node.name !== nodeName) return;
+          const first = node.node.firstChild,
+            last = node.node.lastChild;
+          if (!first || !last || first === last) return;
+          let bodyFrom = first.to,
+            bodyTo = last.from;
+          if (command === "code") {
+            const body = view.state.doc.sliceString(bodyFrom, bodyTo);
+            if (body.startsWith(" ") && body.endsWith(" ") && /\S/.test(body)) {
+              bodyFrom++;
+              bodyTo--;
+            }
+          }
+          if (
+            (node.from === from && node.to === to) ||
+            (bodyFrom <= from && bodyTo >= to)
+          )
+            wrapper = {
+              from: node.from,
+              to: node.to,
+              start: bodyFrom,
+              end: bodyTo,
+            };
+        },
+      });
+    if (wrapper) {
+      const { from: start, to: end, start: bodyFrom, end: bodyTo } = wrapper;
+      const changes = view.state.changes([
+        { from: start, to: bodyFrom },
+        { from: bodyTo, to: end },
+      ]);
+      view.dispatch({
+        changes,
+        selection: {
+          anchor: changes.mapPos(view.state.selection.main.anchor),
+          head: changes.mapPos(view.state.selection.main.head),
+        },
+        userEvent: "input",
+      });
+      view.focus();
+      return;
+    }
+    let [open, close] =
       command === "bold"
         ? ["**", "**"]
         : command === "italic"
@@ -114,7 +189,28 @@ export function formatSelection(
           : command === "code"
             ? ["`", "`"]
             : ["[[", "]]"];
+    let start = from,
+      end = to,
+      body = selected;
+    if (command === "bold" || command === "italic") {
+      const leading = /^\s*/.exec(body)![0].length;
+      const trailing = /\s*$/.exec(body)![0].length;
+      if (leading < body.length) {
+        start += leading;
+        end -= trailing;
+        body = view.state.doc.sliceString(start, end);
+      } else if (body.length) return;
+    }
+    if (command === "code") {
+      const runs = [...body.matchAll(/`+/g)].map((match) => match[0].length);
+      open = close = "`".repeat(Math.max(0, ...runs) + 1);
+      if (/^`|`$/.test(body) || (/^ .* $/s.test(body) && /\S/.test(body))) {
+        open += " ";
+        close = " " + close;
+      }
+    }
     if (
+      command === "link" &&
       selected.startsWith(open) &&
       selected.endsWith(close) &&
       selected.length >= open.length + close.length
@@ -129,6 +225,7 @@ export function formatSelection(
         userEvent: "input",
       });
     else if (
+      command === "link" &&
       from >= open.length &&
       view.state.sliceDoc(from - open.length, from) === open &&
       view.state.sliceDoc(to, to + close.length) === close
@@ -143,8 +240,12 @@ export function formatSelection(
       });
     else
       view.dispatch({
-        changes: { from, to, insert: open + selected + close },
-        selection: { anchor: from + open.length, head: to + open.length },
+        changes: {
+          from: start,
+          to: end,
+          insert: Text.of((open + body + close).split("\n")),
+        },
+        selection: { anchor: start + open.length, head: end + open.length },
         userEvent: "input",
       });
   }

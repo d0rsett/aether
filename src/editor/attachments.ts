@@ -1,5 +1,5 @@
 import { t } from "../i18n";
-import { Facet, type Extension } from "@codemirror/state";
+import { Facet, Text, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { attachmentBase64 } from "../services/attachmentUploads";
 import { api, errorMessage } from "../services/api";
@@ -31,10 +31,13 @@ class AttachmentInput {
     from: number;
     to: number;
     text: string;
+    followSelection: boolean;
   }>();
   queue: Promise<void> = Promise.resolve();
   constructor(readonly view: EditorView) {}
   update(update: ViewUpdate) {
+    if (update.selectionSet)
+      for (const mark of this.pending) mark.followSelection = false;
     if (update.docChanged)
       for (const mark of this.pending) {
         mark.from = update.changes.mapPos(mark.from, -1);
@@ -58,6 +61,7 @@ class AttachmentInput {
     if (view.state.readOnly || (!files.length && !existing)) return;
     const selected = view.state.selection.main;
     const mark = {
+      followSelection: true,
       from: position ?? selected.from,
       to: position ?? selected.to,
       text:
@@ -118,8 +122,10 @@ class AttachmentInput {
         const insert = imported.map((entry) => entry.link).join("\n");
         this.pending.delete(mark);
         view.dispatch({
-          changes: { from, to, insert },
-          selection: { anchor: from + insert.length },
+          changes: { from, to, insert: Text.of(insert.split("\n")) },
+          ...(mark.followSelection
+            ? { selection: { anchor: from + insert.length } }
+            : {}),
           userEvent: "input.paste",
           scrollIntoView: view.hasFocus,
         });

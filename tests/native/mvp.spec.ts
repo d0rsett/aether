@@ -22,6 +22,75 @@ import { createHash } from "node:crypto";
 const root = resolve(import.meta.dirname, "../..");
 const executable = resolve(root, "src-tauri/target/e2e/release/aether.exe");
 
+test("editor regression audit: nested formatting, CRLF clipboard and all search matches", async () => {
+  const run = await mkdtemp(
+    join(root, ".build-cache/native-editor-regressions-"),
+  );
+  const vault = join(run, "Native-MVP"),
+    data = join(run, "data");
+  await mkdir(vault);
+  await mkdir(data);
+  const file = join(vault, "Audit.md");
+  const source = "**word**\r\none one one\r\n";
+  await writeFile(file, source);
+  await writeFile(
+    join(data, "settings.json"),
+    JSON.stringify({ lastVault: vault }),
+  );
+  let app: RunningApp | undefined;
+  try {
+    app = await launch(data, join(run, "profile"), false);
+    const page = app.page;
+    await page.getByRole("button", { name: "Audit", exact: true }).click();
+    await setMode(page, "Исходник");
+    const editor = page.getByRole("textbox", { name: "Markdown-редактор" });
+    await editor.press("Control+Home");
+    await editor.press("ArrowRight");
+    await editor.press("ArrowRight");
+    for (let i = 0; i < 4; i++) await editor.press("Shift+ArrowRight");
+    await editor.press("Control+i");
+    await editor.press("Control+s");
+    await expect
+      .poll(() => readFile(file, "utf8"))
+      .toBe(source.replace("**word**", "***word***"));
+    await editor.press("Control+i");
+    await editor.press("Control+s");
+    await expect.poll(() => readFile(file, "utf8")).toBe(source);
+
+    await editor.press("Control+f");
+    const search = page.getByRole("search");
+    await search
+      .getByRole("textbox", { name: "Найти", exact: true })
+      .fill("one");
+    await search
+      .getByRole("button", { name: "Выделить всё", exact: true })
+      .click();
+    // CodeMirror focuses the document after selecting all occurrences.
+    await page.keyboard.type("two");
+    await editor.press("Control+s");
+    await expect
+      .poll(() => readFile(file, "utf8"))
+      .toBe(source.replaceAll("one", "two"));
+    await search.getByRole("button", { name: "Закрыть", exact: true }).click();
+
+    // Keep the user's real system clipboard untouched.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { readText: async () => "x\ny" },
+      });
+    });
+    await editor.press("Control+a");
+    await editor.click({ button: "right" });
+    await page.getByRole("menuitem", { name: /^Вставить\s+Ctrl V$/ }).click();
+    await expect(editor.locator(".cm-line")).toHaveCount(2);
+    await editor.press("Control+s");
+    await expect.poll(() => readFile(file, "utf8")).toBe("x\r\ny");
+  } finally {
+    await stop(app);
+  }
+});
+
 test("canvas labels edit on the connection and persist through undo and restart", async () => {
   const run = await mkdtemp(join(root, ".build-cache/native-canvas-label-"));
   const vault = join(run, "Native-MVP"),

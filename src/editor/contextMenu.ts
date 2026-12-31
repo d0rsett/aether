@@ -1,5 +1,6 @@
 import { t } from "../i18n";
 import { EditorView } from "@codemirror/view";
+import { Text } from "@codemirror/state";
 import {
   undo,
   redo,
@@ -134,7 +135,7 @@ export function showEditorContextMenu(
           changes: {
             from: selected.from,
             to: selected.to,
-            insert: text.replace(/\r\n?/g, "\n"),
+            insert: Text.of(text.replace(/\r\n?/g, "\n").split("\n")),
           },
           selection: {
             anchor: selected.from + text.replace(/\r\n?/g, "\n").length,

@@ -233,6 +233,11 @@ export function EditableTable({
                                 }}
                                 onKeyDown={(event) => {
                                   if (
+                                    event.nativeEvent.isComposing ||
+                                    event.keyCode === 229
+                                  )
+                                    return;
+                                  if (
                                     event.key === "ContextMenu" ||
                                     (event.shiftKey && event.key === "F10")
                                   ) {
