@@ -1,14 +1,23 @@
 import { PropertyRow } from "./PropertyRow";
 import { PropertyTypePicker as TypePicker } from "./PropertyTypePicker";
 import {
-  newPropertyDrafts,
+  readDraft,
+  writeDraft,
+  subscribeToDrafts,
   emptyPropertyDraft,
   type NewPropertyDraft,
 } from "./drafts";
 import type { PropertyApply } from "./types";
 export type { PropertyApply } from "./types";
 import { t, useLocale } from "../../i18n";
-import { useEffect, useMemo, useRef, useId, useState } from "react";
+import {
+  useSyncExternalStore,
+  useEffect,
+  useMemo,
+  useRef,
+  useId,
+  useState,
+} from "react";
 import { Check, X, ChevronRight, Plus } from "lucide-react";
 import { api } from "../../services/api";
 import { propertyCatalog } from "../../services/propertyCatalog";
@@ -42,21 +51,28 @@ export function InlineProperties({
     error: string;
   } | null>(null);
   const formKey = JSON.stringify([vaultId, path]);
-  const [adding, setAdding] = useState(() => newPropertyDrafts.has(formKey));
-  const [form, setForm] = useState(
-    () => newPropertyDrafts.get(formKey) ?? emptyPropertyDraft(),
+  const draft = useSyncExternalStore(subscribeToDrafts, () =>
+    readDraft(formKey),
   );
-  const { name, type, value: newValue, checked: newChecked } = form;
+  const adding = !!draft;
+  const {
+    name,
+    type,
+    value: newValue,
+    checked: newChecked,
+  } = draft ?? emptyPropertyDraft();
+  const focusName = useRef(false);
   const updateForm = (patch: Partial<NewPropertyDraft>) => {
-    const next = { ...form, ...patch };
-    newPropertyDrafts.set(formKey, next);
-    setForm(next);
+    if (draft) writeDraft(formKey, { ...draft, ...patch });
   };
   const startAdding = () => {
-    newPropertyDrafts.set(formKey, form);
-    setAdding(true);
+    focusName.current = true;
+    writeDraft(formKey, emptyPropertyDraft());
   };
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (!adding) setError("");
+  }, [adding]);
   const suggestionId = useId();
   const [catalog, setCatalog] = useState<Record<string, string[]>>({});
   const [catalogError, setCatalogError] = useState("");
@@ -281,9 +297,7 @@ export function InlineProperties({
                       if (message) setError(message);
                       else {
                         setError("");
-                        newPropertyDrafts.delete(formKey);
-                        setForm(emptyPropertyDraft());
-                        setAdding(false);
+                        if (readDraft(formKey) === draft) writeDraft(formKey);
                       }
                     },
                   );
@@ -309,7 +323,12 @@ export function InlineProperties({
                     onSelect={(next) => updateForm({ type: next })}
                   />
                   <input
-                    autoFocus
+                    ref={(input) => {
+                      if (input && focusName.current) {
+                        focusName.current = false;
+                        input.focus();
+                      }
+                    }}
                     aria-label={t("Имя нового свойства")}
                     list={suggestionId}
                     value={name}
@@ -366,9 +385,7 @@ export function InlineProperties({
                     aria-label={t("Отмена")}
                     title={t("Отменить добавление")}
                     onClick={() => {
-                      newPropertyDrafts.delete(formKey);
-                      setForm(emptyPropertyDraft());
-                      setAdding(false);
+                      writeDraft(formKey);
                       setError("");
                     }}
                   >

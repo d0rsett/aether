@@ -1022,6 +1022,10 @@
   margin: 6px 8px 12px;
 }
 .inspector .note-tags span {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
   border-radius: 12px;
   padding: 4px 8px;
   font-size: 11px;
@@ -1599,7 +1603,19 @@
 :root[data-density="compact"] .inspector .relation-link {
   padding-block: 5px;
 }
+.search-panel {
+  height: 100%;
+  min-height: 0;
+}
+.search-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  max-height: 45%;
+  overflow: auto;
+}
 .search-results {
+  overflow-y: auto;
   min-width: 0;
 }
 .search-hit {
@@ -1692,6 +1708,12 @@
 .property-chip-measure {
   overflow: hidden;
 }
+.property-key-input:not(:focus) {
+  text-overflow: ellipsis;
+}
+.inline-property-new-row {
+  grid-template-columns: minmax(100px, 30%) minmax(0, 1fr) 56px;
+}
 @container properties (max-width: 320px) {
   .inline-property-row {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1712,6 +1734,19 @@
   .inline-property-value .property-list > input {
     flex-basis: 145px;
     max-width: 100%;
+  }
+}
+@container properties (max-width: 200px) {
+  .inline-property-new-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inline-property-new-actions {
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: end;
+  }
+  .inline-property-new-name input {
+    padding-inline: 2px;
   }
 }
 @container properties (max-width: 150px) {

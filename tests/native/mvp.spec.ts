@@ -6678,3 +6678,117 @@ test("tab groups refinements: pane commands, keyboard focus, drop feedback and e
     await stop(app);
   }
 });
+
+test("responsive sidebars and shared property drafts", async () => {
+  const run = await mkdtemp(join(root, ".build-cache/native-responsive-")),
+    vault = join(run, "Native-MVP"),
+    data = join(run, "data");
+  await mkdir(vault);
+  await mkdir(data);
+  const name = "ОченьДлинноеИмяБезПробеловДляТестаИнтерфейса".repeat(2);
+  await writeFile(join(vault, name + ".md"), "[[Demo]] text");
+  await writeFile(
+    join(vault, "Demo.md"),
+    "---\ntags: [проект, идеи, " +
+      name +
+      "]\ncreated: 2026-10-12\n" +
+      name +
+      ": пример\n---\ntext [[" +
+      name +
+      "]]",
+  );
+  await writeFile(
+    join(data, "settings.json"),
+    JSON.stringify({ lastVault: vault }),
+  );
+  for (let i = 0; i < 55; i++)
+    await writeFile(join(vault, "Sample" + i + ".md"), "text");
+  const app = await launch(data, join(run, "profile"), true),
+    p = app.page;
+  try {
+    await p.getByRole("button", { name: "Demo", exact: true }).click();
+    await p.locator(".inline-property-add:visible").first().click();
+    await p.keyboard.press("Control+Shift+f");
+    await p.locator(".vault-search-input input").fill("text");
+    await p.locator(".search-query-help summary").click();
+    await p.locator(".search-filters summary").click();
+    const results = p.locator(".search-results");
+    await expect(p.locator(".search-hit")).toHaveCount(50);
+    const checkLayout = async () => {
+      for (const [width, height] of [
+        [1320, 860],
+        [1024, 768],
+        [900, 600],
+        [800, 560],
+      ]) {
+        await p.setViewportSize({ width, height });
+        await expect
+          .poll(() =>
+            p.locator(".inline-property-new-row:visible").evaluateAll(
+              (rows) =>
+                rows.length > 0 &&
+                rows.every((row) => {
+                  const input = row.querySelector("input")!;
+                  const style = getComputedStyle(input);
+                  return (
+                    input.clientWidth -
+                      parseFloat(style.paddingLeft) -
+                      parseFloat(style.paddingRight) >
+                      24 && row.scrollWidth <= row.clientWidth + 1
+                  );
+                }),
+            ),
+          )
+          .toBe(true);
+        await expect(
+          p.locator(".inspector .note-tags span").first(),
+        ).toBeVisible();
+        expect(
+          await p
+            .locator(".inspector")
+            .evaluate((el) => el.scrollWidth - el.clientWidth),
+        ).toBeLessThanOrEqual(1);
+        await results.evaluate((el) => (el.scrollTop = el.scrollHeight));
+        expect(
+          await results.evaluate(
+            (el) => el.scrollTop > 0 && el.clientHeight > 50,
+          ),
+        ).toBe(true);
+        await expect(p.locator(".vault-search-input input")).toBeInViewport({
+          ratio: 0.95,
+        });
+        await expect(p.locator(".search-pagination")).toBeInViewport();
+        await expect(
+          p.locator(".property-key-input:visible").first(),
+        ).toHaveCSS("text-overflow", "ellipsis");
+      }
+    };
+    await checkLayout();
+    await p.locator(".inline-property-new-name input:visible").fill("status");
+    await p
+      .locator(".inline-property-new-row .inline-property-value input:visible")
+      .fill("draft");
+    await p
+      .getByRole("button", { name: "Разделить рабочую область", exact: true })
+      .click();
+    const inputs = p.locator(".inline-property-new-name input:visible");
+    await expect(inputs).toHaveCount(2);
+    await inputs.last().fill("stage");
+    await expect(inputs.first()).toHaveValue("stage");
+    await checkLayout();
+    await p
+      .locator(".inline-property-new-actions button[type=submit]:visible")
+      .last()
+      .click();
+    await expect(inputs).toHaveCount(0);
+    expect(
+      await p
+        .locator(".property-key-input:visible")
+        .evaluateAll((nodes) =>
+          nodes.map((el) => (el as HTMLInputElement).value),
+        ),
+    ).toContain("stage");
+  } finally {
+    await stop(app);
+  }
+});

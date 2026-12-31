@@ -2680,9 +2680,7 @@ mark {
 .inline-property-new {
   margin: 3px 0;
 }
-.inline-property-new-row {
-  grid-template-columns: minmax(100px, 30%) minmax(0, 1fr) 56px;
-}
+
 .inline-property-new-name input {
   padding: 3px 8px;
   color: var(--muted);

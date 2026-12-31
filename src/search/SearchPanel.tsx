@@ -117,54 +117,56 @@ export function SearchPanel({
           onChange={(e) => change("text", e.target.value)}
         />
       </div>
-      <details className="search-query-help">
-        <summary>{t("Язык запросов")}</summary>
-        <p>
-          {t(
-            "Кавычки — фраза, OR — или, минус — исключить. Скобки объединяют условия.",
-          )}
-        </p>
-        <p>
-          <code>{"path:Projects tag:work [status:Draft]"}</code>
-        </p>
-        <p>
-          <code>
-            {"line:(alpha beta) block:(alpha beta) section:(alpha beta)"}
-          </code>
-        </p>
-        <p>
-          <code>{"task-todo:milk task-done:mail /regular.*expression/"}</code>
-        </p>
-      </details>
-      <details className="search-filters">
-        <summary>{t("Фильтры")}</summary>
-        <input
-          aria-label={t("Фильтр пути")}
-          placeholder={t("Папка / путь")}
-          value={query.path}
-          onChange={(e) => change("path", e.target.value)}
-        />
-        <input
-          aria-label={t("Фильтр тега")}
-          placeholder={t("#тег")}
-          value={query.tag}
-          onChange={(e) => change("tag", e.target.value)}
-        />
-        <div className="property-filter">
+      <div className="search-options">
+        <details className="search-query-help">
+          <summary>{t("Язык запросов")}</summary>
+          <p>
+            {t(
+              "Кавычки — фраза, OR — или, минус — исключить. Скобки объединяют условия.",
+            )}
+          </p>
+          <p>
+            <code>{"path:Projects tag:work [status:Draft]"}</code>
+          </p>
+          <p>
+            <code>
+              {"line:(alpha beta) block:(alpha beta) section:(alpha beta)"}
+            </code>
+          </p>
+          <p>
+            <code>{"task-todo:milk task-done:mail /regular.*expression/"}</code>
+          </p>
+        </details>
+        <details className="search-filters">
+          <summary>{t("Фильтры")}</summary>
           <input
-            aria-label={t("Имя свойства")}
-            placeholder={t("Свойство")}
-            value={query.property}
-            onChange={(e) => change("property", e.target.value)}
+            aria-label={t("Фильтр пути")}
+            placeholder={t("Папка / путь")}
+            value={query.path}
+            onChange={(e) => change("path", e.target.value)}
           />
           <input
-            aria-label={t("Значение свойства")}
-            placeholder={t("Значение")}
-            value={query.value}
-            onChange={(e) => change("value", e.target.value)}
+            aria-label={t("Фильтр тега")}
+            placeholder={t("#тег")}
+            value={query.tag}
+            onChange={(e) => change("tag", e.target.value)}
           />
-        </div>
-      </details>
+          <div className="property-filter">
+            <input
+              aria-label={t("Имя свойства")}
+              placeholder={t("Свойство")}
+              value={query.property}
+              onChange={(e) => change("property", e.target.value)}
+            />
+            <input
+              aria-label={t("Значение свойства")}
+              placeholder={t("Значение")}
+              value={query.value}
+              onChange={(e) => change("value", e.target.value)}
+            />
+          </div>
+        </details>
+      </div>
       <div className="search-summary">
         {busy || status?.running ? (
           <LoaderCircle size={12} className="spin" />
@@ -184,7 +186,7 @@ export function SearchPanel({
           {t(error)}
         </p>
       )}
-      <div className="search-results">
+      <div className="search-results" key={JSON.stringify(query)}>
         {result.hits.map((hit) => (
           <button
             className="search-hit"
