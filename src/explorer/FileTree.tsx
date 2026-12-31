@@ -160,6 +160,12 @@ function TreeEntry({
     },
     [toggleFolder, entry.path],
   );
+  const item = useRef<HTMLButtonElement>(null);
+  const selected = props.active === entry.path;
+  useEffect(() => {
+    if (selected)
+      item.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selected]);
   const [over, setOver] = useState(false);
   const imageType = !entry.isDirectory ? imageExtension(entry.path) : null;
   const canvasType = !entry.isDirectory && /\.canvas$/i.test(entry.path);
@@ -242,6 +248,7 @@ function TreeEntry({
             if (canDrop) props.onMove?.(props.dragged, directory);
             else props.onDrag?.(null);
           }}
+          ref={item}
           data-tooltip={entry.path}
           aria-expanded={entry.isDirectory ? expanded : undefined}
           onContextMenu={(event) => props.onContext?.(event, entry)}

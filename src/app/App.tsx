@@ -1,3 +1,4 @@
+import { VersionHistory } from "../components/VersionHistory";
 import { WorkspaceMain } from "./WorkspaceMain";
 import { WorkspaceLayout } from "./WorkspaceLayout";
 import { useTabLayout } from "./useTabLayout";
@@ -240,6 +241,11 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [app.active?.content]);
   useAppShortcuts({
+    reopen: () =>
+      app.reopen((active) => {
+        if (active) setGraphTab(true);
+        setGraph(active);
+      }),
     app,
     shortcuts,
     graph,
@@ -798,6 +804,18 @@ export function App() {
       </div>
 
       {dialog}
+      {app.historyOpen && app.active && app.vault && (
+        <VersionHistory
+          key={JSON.stringify([app.vault.id, app.active.path])}
+          vault={app.vault.id}
+          tab={app.active}
+          onClose={() => app.setHistoryOpen(false)}
+          onRestore={(content) => {
+            app.dispatch({ type: "edit", path: app.active!.path, content });
+            app.setHistoryOpen(false);
+          }}
+        />
+      )}
       {iconPicker && iconPicker.vault === app.vault?.id && (
         <EntryIconPicker
           name={iconPicker.entry.name}
@@ -916,6 +934,7 @@ export function App() {
               [t("Новая заметка"), hotkey("newNote")],
               [t("Сохранить"), hotkey("save")],
               [t("Закрыть вкладку"), hotkey("close")],
+              [t("Открыть закрытую вкладку"), hotkey("reopen")],
               [t("Палитра команд"), hotkey("palette")],
               [t("Поиск в заметке"), hotkey("find")],
               [t("Замена"), "Ctrl H"],

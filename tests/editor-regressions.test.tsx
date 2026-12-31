@@ -254,3 +254,22 @@ it("leaves ordinary typing and paste to the editor", () => {
   expect(typeMarker(view, "*")).toBe(true);
   expect(view.state.sliceDoc()).toBe("*text*");
 });
+
+it.each(["_", "~", '"', "'", "(", "[", "{", "="])(
+  "wraps a reverse selection with %s",
+  (marker) => {
+    const view = setup("abc");
+    select(view, 3, 0);
+    const closing =
+      ({ "(": ")", "[": "]", "{": "}" } as Record<string, string>)[marker] ??
+      marker;
+    expect(typeMarker(view, marker)).toBe(true);
+    expect(view.state.sliceDoc()).toBe(marker + "abc" + closing);
+    expect(view.state.selection.main.anchor).toBe(4);
+    expect(view.state.selection.main.head).toBe(1);
+    if (marker === "=") {
+      expect(typeMarker(view, marker)).toBe(true);
+      expect(view.state.sliceDoc()).toBe("==abc==");
+    }
+  },
+);

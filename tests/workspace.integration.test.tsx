@@ -1022,3 +1022,40 @@ it("preserves text arriving while discarding an older draft is being confirmed",
   expect(result.current.error).toContain("изменилась");
   expect(api.save).not.toHaveBeenCalled();
 });
+
+it("queues an explicit save during a pending write and preserves later edits as a draft", async () => {
+  const { result } = renderHook(() => useWorkspace(ask));
+  await waitFor(() => expect(result.current.vault?.id).toBe("vault"));
+  await act(async () => result.current.open(note.path));
+  const edit = (content: string) =>
+    act(() =>
+      result.current.dispatch({ type: "edit", path: note.path, content }),
+    );
+  const first = deferred<string>();
+  vi.mocked(api.save)
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce("r3");
+  edit("first");
+  let saved!: Promise<boolean>;
+  act(() => {
+    saved = result.current.save();
+  });
+  edit("second");
+  act(() => {
+    void result.current.save();
+  });
+  edit("later");
+  await act(async () => {
+    first.resolve("r2");
+    await saved;
+  });
+  expect(vi.mocked(api.save).mock.calls).toEqual([
+    [vault.id, note.path, "first", "r1"],
+    [vault.id, note.path, "second", "r2"],
+  ]);
+  expect(result.current.active).toMatchObject({
+    content: "later",
+    savedContent: "second",
+    revision: "r3",
+  });
+});

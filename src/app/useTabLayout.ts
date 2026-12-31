@@ -68,6 +68,7 @@ export function useTabLayout(app: ReturnType<typeof useWorkspace>) {
       app.dispatch({ type: "focusGroup", group: owner });
   };
   const closeGraph = () => {
+    if (graphTab) app.rememberClosed(graphTabPath, groups?.focused);
     setGraph(false);
     setGraphTab(false);
     app.dispatch({ type: "closeGroupGraph" });

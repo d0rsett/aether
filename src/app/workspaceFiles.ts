@@ -1,5 +1,6 @@
+import { noteHistory } from "../workspace/noteHistory";
 import {
-  useCallback,
+  useRef,
   useEffect,
   type Dispatch,
   type SetStateAction,
@@ -60,35 +61,56 @@ export function useWorkspaceFiles({
   setEntryEdit,
   setTitleFocus,
 }: FileContext) {
-  const saveSnapshot = useCallback(async (vaultId: string, tab: Tab) => {
-    try {
-      const revision = await api.save(
-        vaultId,
-        tab.path,
-        tab.content,
-        tab.revision,
-      );
-      dispatch({
-        type: "saved",
-        path: tab.path,
-        content: tab.content,
-        revision,
-      });
-      setNotice(t("Изменения сохранены на диск."));
-    } catch (error) {
-      throw error;
+  // A second explicit save can arrive while the previous write is still being
+  // acknowledged. Only queue the text captured by the shortcut, never later edits.
+  const saving = useRef<{
+    vault: string;
+    path: string;
+    requested: string;
+    done: Promise<boolean>;
+  } | null>(null);
+  const save = (path = getCurrent().workspace.active) => {
+    const { vault: current, workspace: state } = getCurrent();
+    const tab = state.tabs.find((item) => item.path === path);
+    if (!current || !tab || tab.kind === "image") return Promise.resolve(false);
+    const pending = saving.current;
+    if (pending && pending.vault === current.id && pending.path === tab.path) {
+      pending.requested = tab.content;
+      return pending.done;
     }
-  }, []);
-  const save = (path = getCurrent().workspace.active) =>
-    task(
-      async () => {
-        setError("");
-        const { vault: current, workspace: state } = getCurrent();
-        const tab = state.tabs.find((t) => t.path === path);
-        if (current && tab && dirty(tab)) await saveSnapshot(current.id, tab);
-      },
-      !!path && markdownFile.test(path),
-    );
+    if (!dirty(tab)) return Promise.resolve(true);
+    const job = {
+      vault: current.id,
+      path: tab.path,
+      requested: tab.content,
+      done: Promise.resolve(false),
+    };
+    job.done = task(async () => {
+      saving.current = job;
+      setError("");
+      let previous = tab.savedContent;
+      let revision = tab.revision;
+      try {
+        while (job.requested !== previous) {
+          const content = job.requested;
+          revision = await api.save(current.id, tab.path, content, revision);
+          dispatch({ type: "saved", path: tab.path, content, revision });
+          if (markdownFile.test(tab.path)) {
+            void noteHistory(current.id, tab.path, previous).catch(() =>
+              setError(
+                t("Заметка сохранена, но записать историю версий не удалось."),
+              ),
+            );
+          }
+          previous = content;
+        }
+        setNotice(t("Изменения сохранены на диск."));
+      } finally {
+        saving.current = null;
+      }
+    }, markdownFile.test(tab.path));
+    return job.done;
+  };
 
   useEffect(() => {
     if (!desktop || !vault || !activeCanvas) return;

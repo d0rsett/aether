@@ -1,3 +1,4 @@
+import { graphTabPath, type GroupId } from "../workspace/groups";
 import { useSidebarState } from "../workspace/sidebarState";
 import { useVaultSession } from "./useVaultSession";
 import { useWorkspaceFiles } from "./workspaceFiles";
@@ -27,11 +28,16 @@ export function useWorkspace(
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const entryIcons = useEntryIcons(vault?.id, setError);
-  const sidebars = useSidebarState(vault?.id, setError);
+  const sidebars = useSidebarState(
+    vault?.id,
+    setError,
+    busy ? undefined : workspace.active,
+  );
   const remapEntries: typeof entryIcons.remap = (id, from, to, directory) => {
     entryIcons.remap(id, from, to, directory);
     if (directory) sidebars.remapFolders(id, from, to);
   };
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [folder, setFolder] = useState("");
@@ -70,8 +76,33 @@ export function useWorkspace(
     },
     [],
   );
+  const closed = useRef<{ vault: string; path: string; group?: GroupId }[]>([]);
+  function rememberClosed(path: string, group?: GroupId) {
+    if (!vault) return;
+    closed.current = closed.current.filter(
+      (item) =>
+        item.vault !== vault.id || item.path !== path || item.group !== group,
+    );
+    closed.current.unshift({ vault: vault.id, path, group });
+    closed.current.length = Math.min(30, closed.current.length);
+  }
+  function reopen(showGraph: (active: boolean) => void) {
+    if (running.current || !vault) return;
+    const index = closed.current.findIndex((item) => item.vault === vault.id);
+    if (index < 0) return;
+    const [item] = closed.current.splice(index, 1);
+    if (item.path === graphTabPath) {
+      showGraph(true);
+      return;
+    }
+    showGraph(false);
+    void open(item.path, false, undefined, {
+      group: workspace.groups ? item.group : undefined,
+    });
+  }
   const { open, openWiki, openCardEditor, close, editTitle } =
     createWorkspaceNavigation({
+      rememberClosed,
       getCurrent: () => ref.current,
       task,
       dispatch,
@@ -161,6 +192,8 @@ export function useWorkspace(
     createVault,
     workspace,
     active,
+    historyOpen,
+    setHistoryOpen,
     activeImage,
     activeCanvas,
     dispatch,
@@ -180,6 +213,8 @@ export function useWorkspace(
     convertCard,
     importCanvasFiles,
     close,
+    rememberClosed,
+    reopen,
     create,
     createQuick,
     createFolderQuick,

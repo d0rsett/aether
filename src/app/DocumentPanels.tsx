@@ -158,6 +158,7 @@ export function DocumentPanels({
                   hidden={tabMode === "reading"}
                 >
                   <MarkdownEditor
+                    viewKey={tabModeKey}
                     focused={focused && tabMode !== "reading"}
                     sharedEditors={sharedEditors}
                     shortcuts={shortcuts}

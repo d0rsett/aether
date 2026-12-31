@@ -649,6 +649,9 @@ export function NoteHeader({
             <span>{t("Сохранить заметку")}</span>
             <kbd>{saveShortcut}</kbd>
           </button>
+          <button onClick={() => app.setHistoryOpen(true)}>
+            {t("История версий")}
+          </button>
           <button onClick={() => void app.editTitle()}>
             {t("Переименовать")}
           </button>

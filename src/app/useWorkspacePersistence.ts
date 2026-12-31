@@ -1,3 +1,4 @@
+import { flushHistory } from "../workspace/noteHistory";
 import { useCallback, useEffect, type RefObject } from "react";
 import { t } from "../i18n";
 import { desktop, errorMessage, type VaultInfo } from "../services/api";
@@ -65,6 +66,7 @@ export function useWorkspacePersistence({
   }, [workspace, vault, busy, persist]);
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => {
+      globalThis.dispatchEvent(new Event("aether-flush-view"));
       persist();
       if (snapshot.current.workspace.tabs.some(dirty)) {
         event.preventDefault();
@@ -95,7 +97,9 @@ export function useWorkspacePersistence({
               })) === null
             )
               return;
+            globalThis.dispatchEvent(new Event("aether-flush-view"));
             if (!persist()) return;
+            await flushHistory();
             await window.destroy();
           })().catch((e) => setError(errorMessage(e)));
         });

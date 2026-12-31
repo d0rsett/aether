@@ -78,6 +78,12 @@ function codeDelimiters(body: string): [string, string] {
   return [open, close];
 }
 
+const typedPairs = new Map([
+  ["(", ")"],
+  ["[", "]"],
+  ["{", "}"],
+  ...Array.from("*_~'\"=`", (char): [string, string] => [char, char]),
+]);
 export function wrapTypedSelection(event: InputEvent, view: EditorView) {
   const marker = event.data;
   const { state } = view;
@@ -87,7 +93,8 @@ export function wrapTypedSelection(event: InputEvent, view: EditorView) {
     event.isComposing ||
     view.composing ||
     state.readOnly ||
-    (marker !== "*" && marker !== "`") ||
+    !marker ||
+    !typedPairs.has(marker) ||
     !state.selection.ranges.some((range) => !range.empty)
   )
     return false;
@@ -99,8 +106,8 @@ export function wrapTypedSelection(event: InputEvent, view: EditorView) {
         range: EditorSelection.cursor(from + 1),
       };
     const [open, close] =
-      marker === "*"
-        ? [marker, marker]
+      marker !== "`"
+        ? [marker, typedPairs.get(marker)!]
         : codeDelimiters(state.doc.sliceString(from, to));
     return {
       changes: [

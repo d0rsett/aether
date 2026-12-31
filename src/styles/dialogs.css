@@ -308,3 +308,21 @@
   color: var(--accent);
   background: var(--selected);
 }
+
+.version-history .modal-body {
+  overflow-wrap: anywhere;
+}
+.version-history select {
+  width: 100%;
+  padding: 8px;
+}
+.version-history pre {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 40vh;
+  min-height: 6em;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  user-select: text;
+}

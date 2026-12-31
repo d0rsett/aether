@@ -14,6 +14,7 @@ import type {
   TitleFocus,
 } from "./workspaceTypes";
 interface NavigationContext {
+  rememberClosed?: (path: string, group?: GroupId) => void;
   getCurrent: () => WorkspaceSnapshot;
   task: WorkspaceTask;
   dispatch: Dispatch<Action>;
@@ -24,6 +25,7 @@ interface NavigationContext {
   setTitleFocus: Dispatch<SetStateAction<TitleFocus | null>>;
 }
 export function createWorkspaceNavigation({
+  rememberClosed,
   getCurrent,
   task,
   dispatch,
@@ -103,6 +105,7 @@ export function createWorkspaceNavigation({
     task(async () => {
       const groups = getCurrent().workspace.groups;
       if (group && groups?.[otherGroup(group)].tabs.includes(path)) {
+        rememberClosed?.(path, group);
         dispatch({ type: "closeGroupTab", path, group });
         return;
       }
@@ -128,6 +131,7 @@ export function createWorkspaceNavigation({
         throw new Error(
           t("Заметка изменилась во время подтверждения. Закройте её ещё раз."),
         );
+      if (tab) rememberClosed?.(path, group);
       dispatch({ type: "close", path });
     });
 

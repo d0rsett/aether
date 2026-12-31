@@ -17,6 +17,7 @@ interface Options {
   mode: Mode;
   modeKey: string;
   closeGraph: () => void;
+  reopen: () => void;
   setSettings: (value: boolean) => void;
   setLeft: Dispatch<SetStateAction<boolean>>;
   setLeftView: (value: "explorer" | "search") => void;
@@ -31,6 +32,7 @@ export function useAppShortcuts({
   mode,
   modeKey,
   closeGraph,
+  reopen,
   setSettings,
   setLeft,
   setLeftView,
@@ -38,6 +40,8 @@ export function useAppShortcuts({
   setQuery,
   setMode,
 }: Options) {
+  const reopenRef = useRef(reopen);
+  reopenRef.current = reopen;
   const actionRef = useRef(app);
   actionRef.current = app;
   useEffect(() => {
@@ -59,6 +63,7 @@ export function useAppShortcuts({
       openVault: () => void actionRef.current.choose(),
       newVault: () => void actionRef.current.createVault(),
       newNote: () => void actionRef.current.createQuick(),
+      reopen: () => reopenRef.current(),
       close: () => {
         if (graph) closeGraph();
         else {

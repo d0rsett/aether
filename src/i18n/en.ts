@@ -349,6 +349,15 @@ export const english: Record<string, string> = {
   "Боковые панели": "Sidebars",
   "Переключить левую панель": "Toggle left sidebar",
   "Левая панель · Ctrl+\\": "Left sidebar · Ctrl+\\",
+  "Открыть закрытую вкладку": "Reopen closed tab",
+  "История версий": "Version history",
+  "Восстановить в редакторе": "Restore in editor",
+  "Нет сохранённых версий": "No saved versions",
+  "Последние 30 версий хранятся на этом устройстве. После восстановления нажмите Ctrl+S для записи на диск.":
+    "The last 30 versions are stored on this device. After restoring, press Ctrl+S to save to disk.",
+  "Не удалось загрузить историю версий.": "Could not load version history.",
+  "Заметка сохранена, но записать историю версий не удалось.":
+    "Note saved, but version history could not be recorded.",
   "Переключить правую панель": "Toggle right sidebar",
   "Панели приложения": "Application panels",
   "Показать проводник": "Show file explorer",

@@ -6,6 +6,7 @@ interface SidebarState {
   left: boolean;
   right: boolean;
   folders: Set<string>;
+  active?: string | null;
 }
 
 const key = (vault: string) => "aether.sidebars.v1:" + vault;
@@ -22,6 +23,7 @@ function readState(vault?: string): SidebarState {
     state.right = localStorage.getItem("aether.ui.right") === "true";
     if (vault) {
       const saved = JSON.parse(localStorage.getItem(key(vault)) ?? "null");
+      if (typeof saved?.active === "string") state.active = saved.active;
       if (typeof saved?.left === "boolean") state.left = saved.left;
       if (typeof saved?.right === "boolean") state.right = saved.right;
       if (Array.isArray(saved?.folders))
@@ -37,16 +39,29 @@ function readState(vault?: string): SidebarState {
 export function useSidebarState(
   vault: string | undefined,
   onError: (message: string) => void,
+  active?: string | null,
 ) {
   const [state, setState] = useState(() => readState(vault));
   if (state.vault !== vault) setState(readState(vault));
+  else if (active !== undefined && state.active !== active) {
+    const folders = new Set(state.folders);
+    if (active)
+      for (let i = active.indexOf("/"); i >= 0; i = active.indexOf("/", i + 1))
+        folders.add(active.slice(0, i));
+    setState({ ...state, active, folders });
+  }
   useEffect(() => {
     if (!state.vault) return;
     const { left, right, folders } = state;
     try {
       localStorage.setItem(
         key(state.vault),
-        JSON.stringify({ left, right, folders: [...folders] }),
+        JSON.stringify({
+          left,
+          right,
+          active: state.active,
+          folders: [...folders],
+        }),
       );
     } catch {
       onError(t("Не удалось сохранить настройки."));

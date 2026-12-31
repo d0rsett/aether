@@ -203,6 +203,12 @@ export function useAppCommands({
       enabled: !!app.vault,
     },
     {
+      title: t("История версий"),
+      shortcut: "",
+      action: () => app.setHistoryOpen(true),
+      enabled: !!app.active,
+    },
+    {
       title: t("Сохранить заметку"),
       shortcut: hotkey("save"),
       action: () => void app.save(),

@@ -44,6 +44,22 @@ test("workspace keyboard regressions: save, search, palette, panels and formatti
     const disk = () => readFile(file, "utf8");
     await e.press("Control+Home");
     await k.press("Shift+End");
+    for (const [input, closing] of [
+      ["_", "_"],
+      ["~", "~"],
+      ["'", "'"],
+      ['"', '"'],
+      ["(", ")"],
+      ["[", "]"],
+      ["{", "}"],
+      ["==", "=="],
+    ]) {
+      await k.type(input);
+      await expect(e).toContainText(input + "one one one" + closing);
+      for (const _ of input) await k.press("Control+z");
+      await e.press("Control+Home");
+      await k.press("Shift+End");
+    }
     await k.type("*");
     await expect(e).toContainText("*one one one*");
     await k.type("*");
@@ -2187,7 +2203,9 @@ test("Obsidian syntax: comments, highlights, callouts and undoable tasks", async
     await expect(callout).not.toHaveAttribute("open");
     await callout.locator("summary").click();
     await expect(callout).toContainText("Содержимое выноски");
-    await reading.getByRole("checkbox").check();
+    // The checkbox is controlled by an asynchronously rendered Markdown preview.
+    await expect(reading.getByRole("checkbox")).not.toBeChecked();
+    await reading.getByRole("checkbox").click();
     await expect(reading.getByRole("checkbox")).toBeChecked();
     expect(await readFile(note, "utf8")).toBe(content);
     await setMode(page, "Исходник");
@@ -5468,6 +5486,10 @@ test("instant new note and inline rename without dialog or input chrome", async 
     expect(skin.border).toBe("0px");
     await page.getByRole("button", { name: "Связь", exact: true }).click();
     const editor = page.getByRole("textbox", { name: "Markdown-редактор" });
+    await expect(
+      page.getByRole("tab", { name: "Связь", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(editor.locator(".cm-line")).toHaveCount(2);
     await editor.press("Control+End");
     await editor.pressSequentially("[[Новая заметка 1]]");
     await editor.press("Control+s");
@@ -6862,6 +6884,161 @@ test("sidebar state survives restart with nested folders and hidden panels", asy
     await expect(button("Parent")).toHaveAttribute("aria-expanded", "false");
     await button("Parent").click();
     await expect(button("Inside")).toBeVisible();
+  } finally {
+    await stop(app);
+  }
+});
+
+test("note continuity: versions, reopen, reveal, cursor, scroll and folds", async () => {
+  const run = await mkdtemp(join(root, ".build-cache/native-continuity-")),
+    vault = join(run, "Native-MVP"),
+    data = join(run, "data"),
+    profile = join(run, "profile");
+  await mkdir(join(vault, "Parent", "Child"), { recursive: true });
+  await mkdir(data);
+  const file = join(vault, "Parent", "Child", "Journal.md");
+  const original = [
+    "# First",
+    "hidden paragraph",
+    "# Next",
+    ...Array.from({ length: 200 }, (_, i) => "Line " + i),
+  ].join("\n");
+  await writeFile(file, original);
+  await writeFile(join(vault, "Other.md"), "other");
+  await writeFile(
+    join(data, "settings.json"),
+    JSON.stringify({ lastVault: vault }),
+  );
+  let app = await launch(data, profile, false);
+  const button = (name: string) =>
+    app.page.getByRole("button", { name, exact: true });
+  const editor = () => app.page.locator(".cm-content:visible").first();
+  const panel = () => app.page.locator(".editor-tab-panel:visible").first();
+  const disk = () => readFile(file, "utf8");
+  const press = (key: string) => app.page.keyboard.press(key);
+  try {
+    for (const name of ["Other", "Parent", "Child", "Journal"])
+      await button(name).click();
+    await setMode(app.page, "Исходник");
+    await editor().press("Control+End");
+    await app.page.keyboard.type("X");
+    await press("Control+s");
+    await expect.poll(disk).toBe(original + "X");
+    await expect(button("Действия с заметкой")).toBeEnabled();
+    await press("Control+w");
+    await expect(app.page.getByRole("tab", { name: "Journal" })).toHaveCount(0);
+    await button("Parent").click();
+    await expect(button("Journal")).toHaveCount(0);
+    await press("Control+Shift+t");
+    await expect(button("Journal")).toBeVisible();
+    await expect(
+      app.page.getByRole("tab", { name: "Journal" }),
+    ).toHaveAttribute("aria-selected", "true");
+    await editor().press("Control+Home");
+    await panel()
+      .locator('.fold-toggle[data-fold-state="open"]')
+      .first()
+      .click();
+    await expect(
+      panel().locator('.fold-toggle[data-fold-state="closed"]:visible').first(),
+    ).toBeVisible();
+    await editor().press("Control+End");
+    await press("ArrowLeft");
+    await expect
+      .poll(() => panel().evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(500);
+    await panel().evaluate((el) => (el.scrollTop = 720));
+    await expect.poll(() => panel().evaluate((el) => el.scrollTop)).toBe(720);
+    await closeNative(app, button("Закрыть окно"));
+    app = await launch(data, profile, false);
+    await expect(editor()).toBeVisible();
+    await expect
+      .poll(() => panel().evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(600);
+    await expect
+      .poll(() => panel().evaluate((el) => el.scrollTop))
+      .toBeLessThan(850);
+    await editor().focus();
+    await app.page.keyboard.type("Y");
+    await expect(editor()).toContainText("199YX");
+    await editor().press("Control+Home");
+    await expect(
+      panel().locator('.fold-toggle[data-fold-state="closed"]:visible').first(),
+    ).toBeVisible();
+    await button("Действия с заметкой").click();
+    await button("История версий").click();
+    await expect(app.page.locator(".version-history pre")).toHaveText(original);
+    await button("Восстановить в редакторе").click();
+    await expect(app.page.locator(".version-history")).toHaveCount(0);
+    expect(await disk()).toBe(original + "X");
+    await editor().press("Control+s");
+    await expect.poll(disk).toBe(original);
+    await button("Действия с заметкой").click();
+    await button("История версий").click();
+    await expect(app.page.locator(".version-history option")).toHaveCount(3);
+    await app.page.locator(".version-history select").selectOption("1");
+    await expect(app.page.locator(".version-history pre")).toHaveText(
+      original + "YX",
+    );
+  } finally {
+    await stop(app);
+  }
+});
+
+test("note history limit and reopen order across tabs", async () => {
+  const run = await mkdtemp(join(root, ".build-cache/native-versions-")),
+    vault = join(run, "Native-MVP"),
+    data = join(run, "data");
+  await mkdir(vault);
+  await mkdir(data);
+  for (const name of ["Alpha", "Beta", "Gamma"])
+    await writeFile(join(vault, name + ".md"), name);
+  await writeFile(
+    join(data, "settings.json"),
+    JSON.stringify({ lastVault: vault }),
+  );
+  const app = await launch(data, join(run, "profile"), false);
+  const page = app.page;
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const tab = (name: string) => page.getByRole("tab", { name });
+  try {
+    for (const name of ["Alpha", "Beta", "Gamma"]) {
+      await button(name).click();
+      await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+    }
+    for (const name of ["Gamma", "Beta"]) {
+      await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+      await page.keyboard.press("Control+w");
+      await expect(tab(name)).toHaveCount(0);
+    }
+    for (const name of ["Beta", "Gamma"]) {
+      await page.keyboard.press("Control+Shift+t");
+      await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+    }
+    const editor = page.locator(".cm-content:visible").first();
+    await editor.press("Control+End");
+    for (let i = 1; i <= 31; i++) {
+      await page.keyboard.type("x");
+      await page.keyboard.press("Control+s");
+      await expect
+        .poll(() => readFile(join(vault, "Gamma.md"), "utf8"), {
+          intervals: [10, 30, 100],
+        })
+        .toBe("Gamma" + "x".repeat(i));
+    }
+    await button("Действия с заметкой").click();
+    await button("История версий").click();
+    await expect(page.locator(".version-history option")).toHaveCount(30);
+    await page.locator(".version-history select").selectOption("29");
+    await expect(page.locator(".version-history pre")).toHaveText("Gammax");
+    await page.keyboard.press("Escape");
+    await tab("Beta").click();
+    await button("Действия с заметкой").click();
+    await button("История версий").click();
+    await expect(page.locator(".version-history")).toContainText(
+      "Нет сохранённых версий",
+    );
   } finally {
     await stop(app);
   }

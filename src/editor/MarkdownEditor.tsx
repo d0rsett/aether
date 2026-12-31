@@ -1,3 +1,4 @@
+import { readPosition, rememberView } from "./viewMemory";
 import { showEditorContextMenu } from "./contextMenu";
 import { highlight, defaultShortcuts, editorBindings } from "./configuration";
 import type { Typography } from "../workspace/typography";
@@ -107,6 +108,7 @@ interface Props {
   indentWidth?: Preferences["indentWidth"];
   shortcuts?: Shortcuts;
   sharedEditors?: SharedEditors;
+  viewKey?: string;
   focused?: boolean;
 }
 export function MarkdownEditor({
@@ -140,6 +142,7 @@ export function MarkdownEditor({
   onAttachmentsImported,
   onPropertiesSource,
   sharedEditors,
+  viewKey,
   focused = visible,
 }: Props) {
   const locale = useLocale();
@@ -186,9 +189,12 @@ export function MarkdownEditor({
   const language = useRef(new Compartment());
   const shortcutBindings = useRef(new Compartment());
   const sharedHistory = useRef(new Compartment());
+  const memory = useRef<ReturnType<typeof rememberView> | null>(null);
   const sharedKey = vaultId && path ? JSON.stringify([vaultId, path]) : null;
   useEffect(() => {
     if (!host.current) return;
+    const key = viewKey && "aether.editor.v1:" + viewKey;
+    const saved = key && !navigation ? readPosition(key) : undefined;
     const view = new EditorView({
       parent: host.current,
       dispatchTransactions(transactions, origin) {
@@ -204,8 +210,14 @@ export function MarkdownEditor({
       state: EditorState.create({
         doc: initial.current,
         selection: {
-          anchor:
-            live && !navigation ? (propertyBodyStart(initial.current) ?? 0) : 0,
+          anchor: saved
+            ? Math.min(
+                saved.head,
+                initial.current.replace(/\r\n/g, "\n").length,
+              )
+            : live && !navigation
+              ? (propertyBodyStart(initial.current) ?? 0)
+              : 0,
         },
         extensions: [
           language.current.of(EditorState.phrases.of(editorPhrases(locale))),
@@ -326,6 +338,7 @@ export function MarkdownEditor({
             indentWithTab,
           ]),
           EditorView.updateListener.of((update) => {
+            memory.current?.update(update);
             if (
               (update.docChanged || update.selectionSet) &&
               callbacks.current.focused
@@ -349,6 +362,7 @@ export function MarkdownEditor({
       }),
     });
     editor.current = view;
+    if (key) memory.current = rememberView(view, key, saved);
     const leave =
       sharedEditors && sharedKey
         ? joinEditors(sharedEditors, sharedKey, view, sharedHistory.current)
@@ -358,11 +372,16 @@ export function MarkdownEditor({
       view.focus();
     }
     return () => {
+      memory.current?.destroy();
+      memory.current = null;
       leave?.();
       view.destroy();
       editor.current = null;
     };
   }, []);
+  useEffect(() => {
+    if (visible) memory.current?.show();
+  }, [visible]);
   useEffect(() => {
     const view = editor.current;
     if (view && lastText.current !== content) {

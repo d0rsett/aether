@@ -71,3 +71,6 @@ Desktop.ini
 *~
 *.bak
 *.tmp
+
+# Local task list
+/TODO.md
