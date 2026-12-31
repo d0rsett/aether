@@ -3251,6 +3251,7 @@ async function launch(
   showRelations = true,
   language: "ru" | "en" = "ru",
   vaultName = "Native-MVP",
+  restoredTab?: string,
 ): Promise<RunningApp> {
   const port = await freePort();
   const child = spawn(executable, [], {
@@ -3298,11 +3299,14 @@ async function launch(
       )
       .toBeGreaterThan(0);
     const page = browser.contexts().flatMap((context) => context.pages())[0];
-    await page
-      .getByRole("button", {
-        name: `${language === "en" ? "Vault" : "Хранилище"}: ${vaultName}`,
-      })
-      .waitFor();
+    if (restoredTab)
+      await page.getByRole("tab", { name: restoredTab }).waitFor();
+    else
+      await page
+        .getByRole("button", {
+          name: `${language === "en" ? "Vault" : "Хранилище"}: ${vaultName}`,
+        })
+        .waitFor();
     if (
       showRelations &&
       (await page
@@ -6788,6 +6792,62 @@ test("responsive sidebars and shared property drafts", async () => {
           nodes.map((el) => (el as HTMLInputElement).value),
         ),
     ).toContain("stage");
+  } finally {
+    await stop(app);
+  }
+});
+
+test("sidebar state survives restart with nested folders and hidden panels", async () => {
+  const run = await mkdtemp(join(root, ".build-cache/native-folders-")),
+    vault = join(run, "Native-MVP"),
+    data = join(run, "data"),
+    profile = join(run, "profile");
+  await mkdir(join(vault, "Parent", "Child"), { recursive: true });
+  await mkdir(join(vault, "Closed"));
+  await mkdir(data);
+  await writeFile(join(vault, "Parent", "Child", "Inside.md"), "inside");
+  await writeFile(
+    join(data, "settings.json"),
+    JSON.stringify({ lastVault: vault }),
+  );
+  let app = await launch(data, profile, false);
+  const button = (name: string) =>
+    app.page.getByRole("button", { name, exact: true });
+  const restart = async () => {
+    await closeNative(app, button("Закрыть окно"));
+    app = await launch(data, profile, false, "ru", "Native-MVP", "Inside");
+  };
+  try {
+    await button("Parent").click();
+    await button("Child").click();
+    await button("Inside").click();
+    await button("Closed").click();
+    await button("Closed").click();
+    await button("Переключить правую панель").click();
+    await app.page.keyboard.press("Control+Shift+f");
+    await expect(app.page.locator(".vault-search-input input")).toBeVisible();
+    await button("Показать проводник").click();
+    await expect(button("Inside")).toBeVisible();
+    await restart();
+    await expect(button("Inside")).toBeVisible();
+    await expect(button("Closed")).toHaveAttribute("aria-expanded", "false");
+    await expect(button("Переключить правую панель")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await button("Parent").click();
+    await button("Переключить левую панель").click();
+    await button("Переключить правую панель").click();
+    await restart();
+    for (const name of [
+      "Переключить левую панель",
+      "Переключить правую панель",
+    ])
+      await expect(button(name)).toHaveAttribute("aria-expanded", "false");
+    await button("Переключить левую панель").click();
+    await expect(button("Parent")).toHaveAttribute("aria-expanded", "false");
+    await button("Parent").click();
+    await expect(button("Inside")).toBeVisible();
   } finally {
     await stop(app);
   }

@@ -18,7 +18,7 @@ interface RenameContext {
   dispatch: Dispatch<Action>;
   ask: Ask;
   reviewRename?: ReviewRename;
-  remapIcons: (
+  remapEntries: (
     vaultId: string,
     from: string,
     to: string | null,
@@ -38,7 +38,7 @@ export function createWorkspaceRenames({
   dispatch,
   ask,
   reviewRename,
-  remapIcons,
+  remapEntries,
   setError,
   setNotice,
   setRenameState,
@@ -129,7 +129,7 @@ export function createWorkspaceRenames({
           ),
         );
     };
-    remapIcons(vaultId, result.from, result.note.path, !!result.directory);
+    remapEntries(vaultId, result.from, result.note.path, !!result.directory);
     if (result.directory) {
       const prefix = `${result.from}/`,
         next = `${result.note.path}/`;

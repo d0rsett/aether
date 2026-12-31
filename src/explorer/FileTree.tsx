@@ -1,5 +1,11 @@
 import { t, useLocale } from "../i18n";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -26,6 +32,10 @@ interface Props {
   onOpen: (path: string) => void;
   onFolder: (path: string) => void;
   icons?: EntryIcons;
+  expansion?: {
+    folders: ReadonlySet<string>;
+    toggleFolder: (path: string, expanded: boolean) => void;
+  };
   includeFile?: (path: string) => boolean;
   onContext?: (event: MouseEvent<HTMLElement>, entry: FileEntry) => void;
   dragged?: string | null;
@@ -49,6 +59,7 @@ export function FileTree({
   onOpen,
   onFolder,
   icons,
+  expansion,
   includeFile,
   onContext,
   dragged,
@@ -115,6 +126,7 @@ export function FileTree({
             onOpen,
             onFolder,
             icons,
+            expansion,
             includeFile,
             onContext,
             dragged,
@@ -138,7 +150,16 @@ function TreeEntry({
   entry: FileEntry;
 }) {
   useLocale();
-  const [expanded, setExpanded] = useState(false);
+  const [localExpanded, setLocalExpanded] = useState(false);
+  const expanded = props.expansion?.folders.has(entry.path) ?? localExpanded;
+  const toggleFolder = props.expansion?.toggleFolder;
+  const setExpanded = useCallback(
+    (value: boolean) => {
+      if (toggleFolder) toggleFolder(entry.path, value);
+      else setLocalExpanded(value);
+    },
+    [toggleFolder, entry.path],
+  );
   const [over, setOver] = useState(false);
   const imageType = !entry.isDirectory ? imageExtension(entry.path) : null;
   const canvasType = !entry.isDirectory && /\.canvas$/i.test(entry.path);
@@ -161,14 +182,14 @@ function TreeEntry({
     if (!over || !entry.isDirectory || expanded) return;
     const timer = window.setTimeout(() => setExpanded(true), 600);
     return () => window.clearTimeout(timer);
-  }, [over, entry.isDirectory, expanded]);
+  }, [over, entry.isDirectory, expanded, setExpanded]);
   useEffect(() => {
     if (!props.dragged) setOver(false);
   }, [props.dragged]);
   useEffect(() => {
     if (entry.isDirectory && props.editPath?.startsWith(`${entry.path}/`))
       setExpanded(true);
-  }, [props.editPath, entry.path, entry.isDirectory]);
+  }, [props.editPath, entry.path, entry.isDirectory, setExpanded]);
   return (
     <li>
       {props.editPath === entry.path ? (

@@ -1,3 +1,4 @@
+import { useSidebarState } from "../workspace/sidebarState";
 import { useVaultSession } from "./useVaultSession";
 import { useWorkspaceFiles } from "./workspaceFiles";
 import { createWorkspaceNavigation } from "./workspaceNavigation";
@@ -26,6 +27,11 @@ export function useWorkspace(
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const entryIcons = useEntryIcons(vault?.id, setError);
+  const sidebars = useSidebarState(vault?.id, setError);
+  const remapEntries: typeof entryIcons.remap = (id, from, to, directory) => {
+    entryIcons.remap(id, from, to, directory);
+    if (directory) sidebars.remapFolders(id, from, to);
+  };
   const [notice, setNotice] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [folder, setFolder] = useState("");
@@ -117,7 +123,7 @@ export function useWorkspace(
     task,
     dispatch,
     ask,
-    entryIcons,
+    remapEntries,
     folder,
     vault,
     workspace,
@@ -137,7 +143,7 @@ export function useWorkspace(
     dispatch,
     ask,
     reviewRename,
-    remapIcons: entryIcons.remap,
+    remapEntries,
     setError,
     setNotice,
     setRenameState,
@@ -148,6 +154,7 @@ export function useWorkspace(
   return {
     vault,
     entryIcons,
+    sidebars,
     startupOverride,
     knownVaults,
     switchVault,

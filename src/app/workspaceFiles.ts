@@ -29,7 +29,7 @@ interface FileContext {
   task: WorkspaceTask;
   dispatch: Dispatch<Action>;
   ask: Ask;
-  entryIcons: ReturnType<typeof useEntryIcons>;
+  remapEntries: ReturnType<typeof useEntryIcons>["remap"];
   folder: string;
   vault: VaultInfo | null;
   workspace: Workspace;
@@ -48,7 +48,7 @@ export function useWorkspaceFiles({
   task,
   dispatch,
   ask,
-  entryIcons,
+  remapEntries,
   folder,
   vault,
   activeCanvas,
@@ -363,7 +363,7 @@ export function useWorkspaceFiles({
       )
         return;
       const path = await api.trash(current.id, selectedPath, revision);
-      entryIcons.remap(current.id, selectedPath, null, false);
+      remapEntries(current.id, selectedPath, null, false);
       dispatch({ type: "close", path: selectedPath });
       setNotice(t`Файл перемещён в ${path}`);
       setRefresh((n) => n + 1);
@@ -417,7 +417,7 @@ export function useWorkspaceFiles({
         return;
       requireClean();
       const result = await api.trashDirectory(current.id, path);
-      entryIcons.remap(current.id, path, null, true);
+      remapEntries(current.id, path, null, true);
       for (const tab of getCurrent().workspace.tabs)
         if (tab.path.startsWith(prefix))
           dispatch({ type: "closeIfClean", path: tab.path });

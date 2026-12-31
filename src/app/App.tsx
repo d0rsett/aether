@@ -152,13 +152,12 @@ export function App() {
     theme,
   } = useAppearance(preferences, app.setError);
   const [settings, setSettings] = useState(false);
-  const [left, setLeft] = useState(() => readFlag("left", true));
+  const { left, setLeft, right, setRight } = app.sidebars;
   const [leftView, setLeftView] = useState<"explorer" | "search">("explorer");
   const [searchCommand, setSearchCommand] = useState<{
     id: number;
     action: "clear" | "filters" | "refresh";
   } | null>(null);
-  const [right, setRight] = useState(() => readFlag("right", false));
   const [leftWidth, setLeftWidth] = usePaneWidth("left", 240, 180);
   const [rightWidth, setRightWidth] = usePaneWidth("right", 260, 220);
   const [formatting, setFormatting] = useState(() =>
@@ -175,8 +174,6 @@ export function App() {
   useEffect(() => {
     try {
       for (const [key, value] of Object.entries({
-        left,
-        right,
         formatting,
         lineNumbers,
         lineWrapping,
@@ -185,7 +182,7 @@ export function App() {
     } catch {
       /* Layout remains usable without persistence. */
     }
-  }, [left, right, formatting, lineNumbers, lineWrapping]);
+  }, [formatting, lineNumbers, lineWrapping]);
   useEffect(() => {
     if (!sidebarRef.current || typeof ResizeObserver === "undefined") return;
     const node = sidebarRef.current;
@@ -711,6 +708,7 @@ export function App() {
                     active={app.workspace.active}
                     refresh={app.refresh}
                     icons={app.entryIcons.icons}
+                    expansion={app.sidebars}
                     onOpen={openFileEntry}
                     onFolder={app.setFolder}
                     onContext={entryMenu}
