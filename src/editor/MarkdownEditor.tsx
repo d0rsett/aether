@@ -52,6 +52,7 @@ import { highlightSelectionMatches } from "@codemirror/search";
 import { type Shortcuts } from "../workspace/shortcuts";
 import {
   formatSelection,
+  wrapTypedSelection,
   activeFormats,
   livePreview,
   linkCompletion,
@@ -265,6 +266,7 @@ export function MarkdownEditor({
               ]
             : []),
           EditorView.domEventHandlers({
+            beforeinput: wrapTypedSelection,
             click(event, view) {
               if (
                 !(event.ctrlKey || event.metaKey) ||

@@ -67,6 +67,54 @@ export function activeFormats(state: EditorState): FormatCommand[] {
     end = at(Math.max(from, to - 1));
   return [...start].filter((format) => end.has(format));
 }
+function codeDelimiters(body: string): [string, string] {
+  const runs = [...body.matchAll(/`+/g)].map((match) => match[0].length);
+  let open = "`".repeat(Math.max(0, ...runs) + 1);
+  let close = open;
+  if (/^`|`$/.test(body) || (/^ .* $/s.test(body) && /\S/.test(body))) {
+    open += " ";
+    close = " " + close;
+  }
+  return [open, close];
+}
+
+export function wrapTypedSelection(event: InputEvent, view: EditorView) {
+  const marker = event.data;
+  const { state } = view;
+  if (
+    event.inputType !== "insertText" ||
+    !event.cancelable ||
+    event.isComposing ||
+    view.composing ||
+    state.readOnly ||
+    (marker !== "*" && marker !== "`") ||
+    !state.selection.ranges.some((range) => !range.empty)
+  )
+    return false;
+  const change = state.changeByRange((range) => {
+    const { from, to, anchor, head } = range;
+    if (range.empty)
+      return {
+        changes: { from, insert: marker },
+        range: EditorSelection.cursor(from + 1),
+      };
+    const [open, close] =
+      marker === "*"
+        ? [marker, marker]
+        : codeDelimiters(state.doc.sliceString(from, to));
+    return {
+      changes: [
+        { from, insert: open },
+        { from: to, insert: close },
+      ],
+      range: EditorSelection.range(anchor + open.length, head + open.length),
+    };
+  });
+  event.preventDefault();
+  view.dispatch({ ...change, userEvent: "input.wrap", scrollIntoView: true });
+  return true;
+}
+
 export function formatSelection(
   view: EditorView,
   command: FormatCommand,
@@ -208,12 +256,7 @@ export function formatSelection(
         } else if (body.length) return { range };
       }
       if (command === "code") {
-        const runs = [...body.matchAll(/`+/g)].map((match) => match[0].length);
-        open = close = "`".repeat(Math.max(0, ...runs) + 1);
-        if (/^`|`$/.test(body) || (/^ .* $/s.test(body) && /\S/.test(body))) {
-          open += " ";
-          close = " " + close;
-        }
+        [open, close] = codeDelimiters(body);
       }
       if (
         range.empty &&

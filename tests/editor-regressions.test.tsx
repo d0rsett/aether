@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { undo } from "@codemirror/commands";
 import {
@@ -211,3 +211,46 @@ it.each([true, false])(
     expect(screen.queryByRole("alert") !== null).toBe(!composing);
   },
 );
+
+function typeMarker(view: EditorView, data: string, inputType = "insertText") {
+  const event = new InputEvent("beforeinput", {
+    bubbles: true,
+    cancelable: true,
+    inputType,
+    data,
+  });
+  act(() => {
+    view.contentDOM.dispatchEvent(event);
+  });
+  return event.defaultPrevented;
+}
+it("wraps multiple selections with safe code delimiters and preserves direction", () => {
+  const view = setup("a`b cd");
+  act(() =>
+    view.dispatch({
+      selection: EditorSelection.create([
+        EditorSelection.range(3, 0),
+        EditorSelection.range(4, 6),
+      ]),
+    }),
+  );
+  expect(typeMarker(view, "`")).toBe(true);
+  expect(view.state.sliceDoc()).toBe("``a`b`` `cd`");
+  expect(view.state.selection.ranges.map((r) => [r.anchor, r.head])).toEqual([
+    [5, 2],
+    [9, 11],
+  ]);
+  act(() => {
+    undo(view);
+  });
+  expect(view.state.sliceDoc()).toBe("a`b cd");
+});
+it("leaves ordinary typing and paste to the editor", () => {
+  const view = setup("text");
+  expect(typeMarker(view, "*")).toBe(false);
+  select(view, 0, 4);
+  expect(typeMarker(view, "*", "insertFromPaste")).toBe(false);
+  expect(typeMarker(view, "x")).toBe(false);
+  expect(typeMarker(view, "*")).toBe(true);
+  expect(view.state.sliceDoc()).toBe("*text*");
+});
