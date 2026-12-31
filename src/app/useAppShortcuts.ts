@@ -49,6 +49,11 @@ export function useAppShortcuts({
       search: () => {
         setLeft(true);
         setLeftView("search");
+        const field = document.querySelector<HTMLInputElement>(
+          ".vault-search-input input",
+        );
+        field?.focus();
+        field?.select();
       },
       save: () => void actionRef.current.save(),
       openVault: () => void actionRef.current.choose(),

@@ -22,6 +22,106 @@ import { createHash } from "node:crypto";
 const root = resolve(import.meta.dirname, "../..");
 const executable = resolve(root, "src-tauri/target/e2e/release/aether.exe");
 
+test("workspace keyboard regressions: save, search, palette, panels and formatting", async () => {
+  const run = await mkdtemp(join(root, ".build-cache/native-focus-")),
+    vault = join(run, "Native-MVP"),
+    data = join(run, "data");
+  await mkdir(vault);
+  await mkdir(data);
+  const file = join(vault, "Probe.md");
+  await writeFile(file, "one one one\nNext");
+  await writeFile(
+    join(data, "settings.json"),
+    JSON.stringify({ lastVault: vault }),
+  );
+  const app = await launch(data, join(run, "profile"), true),
+    p = app.page,
+    k = p.keyboard;
+  try {
+    await p.getByRole("button", { name: "Probe", exact: true }).click();
+    await setMode(p, "Исходник");
+    const e = p.locator(".cm-content:visible").first();
+    const disk = () => readFile(file, "utf8");
+    await e.press("Control+End");
+    await k.type("X");
+    await k.press("Control+s");
+    await expect.poll(disk).toContain("NextX");
+    await expect(e).toBeFocused();
+    await k.type("Y");
+    await expect(e).toContainText("NextXY");
+    expect(await disk()).toBe("one one one\nNextX");
+    await k.press("Control+b");
+    await k.press("Control+b");
+    await k.press("Control+s");
+    await expect.poll(disk).toBe("one one one\nNextXY");
+    await k.press("Control+h");
+    await expect(p.locator(".note-search input[name=replace]")).toBeFocused();
+    await k.press("Escape");
+    await e.press("Control+p");
+    const q = p.locator(".palette-search input");
+    await q.fill("zzzzz");
+    await expect(p.locator(".command-list [role=status]")).toHaveText(
+      "Совпадений нет",
+    );
+    await q.fill(" Номера строк ");
+    await expect(p.locator(".command-list button")).toHaveCount(1);
+    await q.press("ArrowDown");
+    await expect(p.locator(".command-list button")).toBeFocused();
+    await k.press("Enter");
+    await expect(q).toBeHidden();
+    await e.press("Control+p");
+    await q.fill("Номера строк");
+    await q.press("Enter");
+    await expect(q).toBeHidden();
+    await e.press("Control+Shift+f");
+    const search = p.locator(".vault-search-input input");
+    await search.fill("old");
+    await e.press("Control+a");
+    await k.press("Control+Shift+f");
+    await expect(search).toBeFocused();
+    await k.type("QQ");
+    await expect(search).toHaveValue("QQ");
+    await expect(e).toContainText("NextXY");
+    await e.press("Control+Home");
+    await e.press("Control+f");
+    await p.locator(".note-search input[name=search]").fill("one");
+    await p.locator(".note-search button[name=select]").click();
+    await k.press("Control+b");
+    await k.press("Control+s");
+    await expect.poll(disk).toBe("**one** **one** **one**\nNextXY");
+    await k.press("Control+z");
+    await expect(e.locator(".cm-line").first()).toHaveText("one one one");
+    const left = p.locator(".pane-resizer.left");
+    const width = () =>
+      left.evaluate((el) => el.parentElement!.getBoundingClientRect().width);
+    const before = await width();
+    await p.setViewportSize({ width: 800, height: 560 });
+    await expect
+      .poll(() =>
+        p
+          .locator(".pane-resizer")
+          .evaluateAll(
+            (els) =>
+              els.filter(
+                (el) =>
+                  Number(el.getAttribute("aria-valuenow")) ===
+                  Math.round(el.parentElement!.getBoundingClientRect().width),
+              ).length,
+          ),
+      )
+      .toBe(2);
+    await left.press("ArrowRight");
+    await p.setViewportSize({ width: 1320, height: 860 });
+    await expect.poll(width).toBe(before);
+    await left.press("Home");
+    await expect(
+      p.getByRole("button", { name: "Переключить левую панель" }),
+    ).toBeFocused();
+  } finally {
+    await stop(app);
+  }
+});
+
 test("editor regression audit: nested formatting, CRLF clipboard and all search matches", async () => {
   const run = await mkdtemp(
     join(root, ".build-cache/native-editor-regressions-"),
@@ -4579,7 +4679,180 @@ test("resizable sidebars, rounded tabs and theme-aware caret", async () => {
   }
 });
 
-test("editor tabs, horizontally scrolling tree and unclipped contextual menus", async () => {
+test("responsive property tags stay readable in narrow panes", async () => {
+  const run = await mkdtemp(join(root, ".build-cache/native-property-size-")),
+    vault = join(run, "Native-MVP"),
+    data = join(run, "data");
+  await mkdir(vault);
+  await mkdir(data);
+  const longTag = "длинный-тег-для-проверки-границ-редактора-свойств";
+  const source = `---\ntags: [проект, идеи, ${longTag}]\n---\nТекст`;
+  const file = join(vault, "MOC - Идеи.md");
+  await writeFile(file, source);
+  await writeFile(
+    join(data, "settings.json"),
+    JSON.stringify({ lastVault: vault }),
+  );
+  const app = await launch(data, join(run, "profile"), true),
+    page = app.page;
+  try {
+    await page.getByRole("button", { name: "MOC - Идеи", exact: true }).click();
+    const row = page.locator(".inline-property-row:visible").first();
+    await expect(row.locator(".property-chip")).toHaveCount(3);
+    for (const [width, height] of [
+      [1320, 860],
+      [800, 560],
+      [900, 650],
+      [1024, 768],
+      [1320, 860],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect
+        .poll(() =>
+          row.evaluate((el) => {
+            const name = el
+              .querySelector(".inline-property-name")!
+              .getBoundingClientRect();
+            const value = el
+              .querySelector(".inline-property-value")!
+              .getBoundingClientRect();
+            return value.y >= name.bottom - 1;
+          }),
+        )
+        .toBe(width <= 900);
+      await expect(row.locator(".property-chip input").last()).toHaveAttribute(
+        "title",
+        longTag,
+      );
+      expect(
+        await row.evaluate(
+          (el) =>
+            el.scrollWidth <= el.clientWidth &&
+            Array.from(el.querySelectorAll(".property-chip input"))
+              .slice(0, 2)
+              .every((input) => input.scrollWidth <= input.clientWidth + 1),
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: test.info().outputPath(`tags-${width}.png`),
+      });
+    }
+    await page
+      .getByRole("button", { name: "Разделить рабочую область", exact: true })
+      .click();
+    await page.setViewportSize({ width: 800, height: 560 });
+    await expect(page.locator(".inline-property-row:visible")).toHaveCount(2);
+    await expect
+      .poll(() => row.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBe(0);
+    await page.screenshot({ path: test.info().outputPath("tags-split.png") });
+    expect(await readFile(file, "utf8")).toBe(source);
+  } finally {
+    await stop(app);
+  }
+});
+
+test("responsive split panes preserve sidebar widths and usable tabs", async () => {
+  const run = await mkdtemp(join(root, ".build-cache/native-resize-")),
+    vault = join(run, "Native-MVP"),
+    data = join(run, "data");
+  await mkdir(vault);
+  await mkdir(data);
+  await writeFile(join(vault, "Example.md"), "Short");
+  await writeFile(
+    join(data, "settings.json"),
+    JSON.stringify({ lastVault: vault }),
+  );
+  const app = await launch(data, join(run, "profile"), true),
+    page = app.page;
+  try {
+    await page.getByRole("button", { name: "Example", exact: true }).click();
+    const widths = () =>
+      page
+        .locator(".sidebar,.right-pane")
+        .evaluateAll((nodes) =>
+          nodes.map((n) => n.getBoundingClientRect().width),
+        );
+    await page.setViewportSize({ width: 1320, height: 860 });
+    const original = await widths();
+    await page.setViewportSize({ width: 800, height: 560 });
+    for (const side of ["left", "right"]) {
+      const box = (await page.locator(".pane-resizer." + side).boundingBox())!;
+      const x = box.x + box.width / 2,
+        y = box.y + 120;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + (side === "left" ? 55 : -55), y, { steps: 5 });
+      await page.mouse.up();
+    }
+    await page.setViewportSize({ width: 1320, height: 860 });
+    await expect.poll(widths).toEqual(original);
+    await page
+      .getByRole("button", { name: "Разделить рабочую область", exact: true })
+      .click();
+    const divider = page.locator(".split-divider");
+    await divider.press("ArrowRight");
+    await expect(divider).toHaveAttribute("aria-valuenow", "55");
+    for (const [width, height] of [
+      [800, 560],
+      [850, 600],
+      [900, 650],
+      [1024, 768],
+      [1280, 720],
+      [1920, 1080],
+      [800, 560],
+      [1320, 860],
+    ]) {
+      await page.setViewportSize({ width, height });
+      if (width === 800) {
+        await expect(divider).toHaveAttribute("aria-valuenow", "50");
+        await divider.press("ArrowLeft");
+      }
+      await expect
+        .poll(() =>
+          page.locator(".group-tab-strip").evaluateAll(
+            (nodes) =>
+              nodes.filter((node) => {
+                const close = node.querySelector(".tab.active .tab-close");
+                if (!close || node.clientWidth < 155) return false;
+                const r = close.getBoundingClientRect();
+                return close.contains(
+                  document.elementFromPoint(
+                    r.x + r.width / 2,
+                    r.y + r.height / 2,
+                  ),
+                );
+              }).length,
+          ),
+        )
+        .toBe(2);
+      await expect
+        .poll(() =>
+          page
+            .locator(".editor-tab-panel:visible .inline-property-add")
+            .evaluateAll(
+              (nodes) =>
+                nodes.filter(
+                  (n) => n.clientHeight < 70 && n.scrollWidth <= n.clientWidth,
+                ).length,
+            ),
+        )
+        .toBe(2);
+      expect(
+        await page
+          .locator(".editor-tab-panel:visible")
+          .evaluateAll((nodes) =>
+            nodes.every((n) => n.scrollWidth <= n.clientWidth),
+          ),
+      ).toBe(true);
+    }
+    await expect(divider).toHaveAttribute("aria-valuenow", "55");
+  } finally {
+    await stop(app);
+  }
+});
+
+test("editor tabs, truncated tree labels and unclipped contextual menus", async () => {
   test.skip(process.platform !== "win32", "Native WebView2 runs on Windows");
   const run = await mkdtemp(resolve(root, ".build-cache/native-editor-tabs-"));
   const vault = join(run, "Native-MVP"),
@@ -4622,15 +4895,33 @@ test("editor tabs, horizontally scrolling tree and unclipped contextual menus", 
     );
     await page.getByRole("button", { name: folder, exact: true }).click();
     const scroll = page.locator(".explorer-scroll");
-    expect(
-      await scroll.evaluate((node) => node.scrollWidth > node.clientWidth),
-    ).toBe(true);
+    const longNote = scroll.getByRole("button", {
+      name: /Заметка с длинным названием/,
+    });
+    await expect(longNote).toBeVisible();
+    await expect(longNote).toHaveAttribute("data-tooltip", /прокрутки\.md$/);
+    for (const item of [
+      longNote,
+      scroll.getByRole("button", { name: folder, exact: true }),
+    ]) {
+      expect(
+        await item
+          .locator(".tree-entry-name")
+          .evaluate(
+            (el) =>
+              el.clientWidth > 0 &&
+              el.scrollWidth > el.clientWidth &&
+              getComputedStyle(el).textOverflow === "ellipsis",
+          ),
+      ).toBe(true);
+    }
+    expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+      0,
+    );
     await scroll.evaluate((node) => {
       node.scrollLeft = node.scrollWidth;
     });
-    expect(await scroll.evaluate((node) => node.scrollLeft)).toBeGreaterThan(
-      100,
-    );
+    expect(await scroll.evaluate((node) => node.scrollLeft)).toBe(0);
     await page
       .getByRole("button", { name: "Действия с файлами", exact: true })
       .click();

@@ -199,6 +199,8 @@ export function App() {
     return () => observer.disconnect();
   }, [left]);
   const [paletteOpen, setPalette] = useState(false);
+  const leftToggle = useRef<HTMLButtonElement>(null);
+  const rightToggle = useRef<HTMLButtonElement>(null);
   const [templates, setTemplates] = useState(false);
   const documentCommands = useDocumentCommands(
     app,
@@ -286,6 +288,11 @@ export function App() {
     setTheme,
     theme,
   });
+  const matches = paletteOpen
+    ? commands.filter((command) =>
+        command.title.toLowerCase().includes(query.trim().toLowerCase()),
+      )
+    : [];
   const navigateWiki = (source: string, target: string) => {
     void app.openWiki(source, target, { newTab: !!groups });
   };
@@ -430,6 +437,7 @@ export function App() {
           <button
             className="icon-button"
             aria-label={t("Переключить левую панель")}
+            ref={leftToggle}
             aria-expanded={left}
             data-tooltip={t("Левая панель") + " · " + hotkey("sidebar")}
             onClick={() => setLeft(!left)}
@@ -439,6 +447,7 @@ export function App() {
           <button
             className="icon-button chrome-right-toggle"
             aria-label={t("Переключить правую панель")}
+            ref={rightToggle}
             aria-expanded={right}
             data-tooltip={t("Связи и свойства")}
             onClick={() => setRight(!right)}
@@ -733,7 +742,10 @@ export function App() {
               minimum={180}
               defaultWidth={240}
               onWidth={setLeftWidth}
-              onCollapse={() => setLeft(false)}
+              onCollapse={() => {
+                leftToggle.current?.focus();
+                setLeft(false);
+              }}
             />
           </aside>
         )}
@@ -773,7 +785,10 @@ export function App() {
               minimum={220}
               defaultWidth={260}
               onWidth={setRightWidth}
-              onCollapse={() => setRight(false)}
+              onCollapse={() => {
+                rightToggle.current?.focus();
+                setRight(false);
+              }}
             />
             <Inspector
               app={app}
@@ -827,22 +842,52 @@ export function App() {
       {renameReview.dialog}
       {paletteOpen && (
         <Modal title={t("Палитра команд")} onClose={() => setPalette(false)}>
-          <div className="palette-search">
-            <Search size={17} />
-            <input
-              autoFocus
-              placeholder={t("Введите название команды\u2026")}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label={t("Поиск команды")}
-            />
-          </div>
-          <div className="command-list">
-            {commands
-              .filter((command) =>
-                command.title.toLowerCase().includes(query.toLowerCase()),
+          <div
+            onKeyDown={(event) => {
+              if (
+                event.nativeEvent.isComposing ||
+                event.altKey ||
+                event.ctrlKey ||
+                event.metaKey
               )
-              .map((command) => (
+                return;
+              const input = event.currentTarget.querySelector("input");
+              const buttons = Array.from(
+                event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                  ".command-list button:enabled",
+                ),
+              );
+              if (event.key === "Enter" && event.target === input) {
+                event.preventDefault();
+                if (!event.repeat) buttons[0]?.click();
+              }
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              event.preventDefault();
+              const index = buttons.findIndex(
+                (button) => button === event.target,
+              );
+              const next =
+                index < 0
+                  ? event.key === "ArrowDown"
+                    ? 0
+                    : buttons.length - 1
+                  : index + (event.key === "ArrowDown" ? 1 : -1);
+              (buttons[next] ?? input)?.focus();
+            }}
+          >
+            <div className="palette-search">
+              <Search size={17} />
+              <input
+                autoFocus
+                placeholder={t("Введите название команды\u2026")}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label={t("Поиск команды")}
+              />
+            </div>
+            <div className="command-list">
+              {!matches.length && <p role="status">{t("Совпадений нет")}</p>}
+              {matches.map((command) => (
                 <button
                   key={command.title}
                   disabled={!command.enabled || app.busy}
@@ -855,6 +900,7 @@ export function App() {
                   <kbd>{command.shortcut}</kbd>
                 </button>
               ))}
+            </div>
           </div>
         </Modal>
       )}

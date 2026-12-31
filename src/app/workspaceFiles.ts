@@ -80,11 +80,15 @@ export function useWorkspaceFiles({
     }
   }, []);
   const save = (path = getCurrent().workspace.active) =>
-    task(async () => {
-      const { vault: current, workspace: state } = getCurrent();
-      const tab = state.tabs.find((t) => t.path === path);
-      if (current && tab && dirty(tab)) await saveSnapshot(current.id, tab);
-    });
+    task(
+      async () => {
+        setError("");
+        const { vault: current, workspace: state } = getCurrent();
+        const tab = state.tabs.find((t) => t.path === path);
+        if (current && tab && dirty(tab)) await saveSnapshot(current.id, tab);
+      },
+      !!path && markdownFile.test(path),
+    );
 
   useEffect(() => {
     if (!desktop || !vault || !activeCanvas) return;

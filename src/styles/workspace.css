@@ -214,24 +214,37 @@
 }
 .explorer-scroll {
   padding: 4px 9px 12px;
+  overflow-x: hidden;
+  container-type: inline-size;
 }
-.explorer-scroll > .file-tree {
-  width: max-content;
-  min-width: 100%;
+.explorer-scroll .file-tree {
+  container-type: inline-size;
 }
-.file-tree .tree-item {
-  min-width: max-content;
+@container (max-width: 155px) {
+  .file-tree .tree-children {
+    margin-left: 3px;
+    padding-left: 3px;
+  }
 }
-.file-tree .tree-item > span:last-child {
-  overflow: visible;
-  text-overflow: clip;
-  flex-shrink: 0;
+@container (max-width: 124px) {
+  .file-tree .tree-children {
+    margin-left: 0;
+    padding-left: 0;
+    border: 0;
+  }
+  .file-tree .tree-item .tree-spacer,
+  .file-tree .tree-item .tree-file-type {
+    display: none;
+  }
 }
 .file-tree .tree-item > svg {
   flex-shrink: 0;
 }
 .tree-item .tree-entry-name {
-  flex: 1 0 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1 1 auto;
   white-space: nowrap;
 }
 .file-tree .tree-item > .tree-file-type {
@@ -265,7 +278,8 @@
   background: var(--selected);
 }
 .tree-item .tree-name-input {
-  min-width: 100px;
+  min-width: 0;
+  flex: 1;
   max-width: 300px;
   width: auto;
   padding: 3px 5px;
@@ -1665,6 +1679,60 @@
     gap: 3px;
   }
 }
+.inline-properties {
+  container: properties / inline-size;
+}
+.inline-property-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.inline-property-value .property-chip-field input:not(:focus),
+.inline-property-value .property-list > input:not(:focus) {
+  text-overflow: ellipsis;
+}
+.property-chip-measure {
+  overflow: hidden;
+}
+@container properties (max-width: 320px) {
+  .inline-property-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 4px;
+  }
+  .inline-property-value {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .inline-property-delete,
+  .inline-property-new-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .property-list {
+    padding: 0 2px 6px;
+  }
+  .inline-property-value .property-list > input {
+    flex-basis: 145px;
+    max-width: 100%;
+  }
+}
+@container properties (max-width: 150px) {
+  .inline-properties summary {
+    gap: 3px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .inline-property-name {
+    padding-inline: 0;
+    gap: 1px;
+  }
+  .inline-property-name .property-key-input {
+    padding-inline: 1px;
+  }
+  .inline-property-source {
+    padding-inline: 0;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+}
 .recent-start {
   flex: 1;
   min-height: 0;
@@ -1704,6 +1772,7 @@
   overflow: hidden;
 }
 .split-documents .editor-tab-panel:not([hidden]) {
+  container-type: inline-size;
   min-width: 0;
   height: 100%;
 }
@@ -1744,6 +1813,7 @@
   grid-template-rows: var(--pane-header-height) minmax(0, 1fr);
 }
 .group-tab-strip {
+  container-type: inline-size;
   position: relative;
   min-width: 0;
 }
@@ -1763,7 +1833,45 @@
   flex: 0 0 26px;
 }
 .group-tab-strip .workspace-tabs .tab {
-  min-width: 88px;
+  min-width: 0;
+  max-width: 100%;
+}
+@container (max-width: 280px) {
+  .group-tab-strip .workspace-tabs {
+    padding-inline: 3px;
+    gap: 0;
+  }
+  .group-tab-strip .workspace-tabs .icon-button {
+    margin-inline: 0;
+    width: 25px;
+    flex-basis: 25px;
+    padding-inline: 2px;
+  }
+  .group-tab-strip .workspace-tabs .tab > button:first-child {
+    padding-inline: 5px;
+    gap: 3px;
+  }
+  .group-tab-strip .workspace-tabs .tab > button:first-child > svg {
+    display: none;
+  }
+  .group-tab-strip .workspace-tabs .tab-close {
+    margin-right: 1px;
+  }
+  .split-documents .note-title,
+  .split-documents .group-document-toolbar {
+    padding-inline: 6px;
+  }
+  .app-shell .split-documents .cm-scroller:has(.cm-lineWrapping) {
+    padding-inline: 4px;
+  }
+  .split-documents .live-property-block .inline-property-add {
+    white-space: normal;
+    overflow-wrap: normal;
+    word-break: normal;
+    font-size: 12px;
+    padding-inline: 0;
+    gap: 3px;
+  }
 }
 .group-tab-strip .workspace-tabs {
   height: 100%;

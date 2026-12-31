@@ -20,7 +20,7 @@ import { useKnowledge } from "../hooks/useKnowledge";
 
 import { NoteHeader, WorkspaceTabs } from "../components/WorkspaceChrome";
 
-import type { ComponentProps } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 interface Props {
   documents: ComponentProps<typeof DocumentPanels>;
   layout: ReturnType<typeof useTabLayout>;
@@ -46,6 +46,29 @@ export function WorkspaceMain({
   const locale = useLocale();
   const { app, preferences } = documents;
   const groups = app.workspace.groups;
+  const divider = useRef<HTMLDivElement>(null);
+  const [minimumShare, setMinimumShare] = useState(20);
+  const split = !!groups;
+  useLayoutEffect(() => {
+    const handle = divider.current;
+    const area = handle?.parentElement;
+    if (!handle || !area || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const available = area.clientWidth - handle.offsetWidth;
+      if (available > 0)
+        setMinimumShare(
+          Math.min(50, Math.max(20, Math.ceil(22000 / available))),
+        );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    observer.observe(handle);
+    return () => observer.disconnect();
+  }, [split]);
+  const clampShare = (value: number) =>
+    Math.min(100 - minimumShare, Math.max(minimumShare, value));
+  const share = clampShare(groups?.ratio ?? 50);
   const { mode, setMode, formatState, format } = documents.commands;
   const {
     draggedTab,
@@ -235,7 +258,7 @@ export function WorkspaceMain({
               style={
                 groups
                   ? {
-                      gridTemplateColumns: `minmax(0, ${groups.ratio}fr) var(--workspace-divider-width, 1px) minmax(0, ${100 - groups.ratio}fr)`,
+                      gridTemplateColumns: `minmax(0, ${share}fr) var(--workspace-divider-width, 1px) minmax(0, ${100 - share}fr)`,
                     }
                   : undefined
               }
@@ -319,13 +342,14 @@ export function WorkspaceMain({
               {groups && (
                 <div
                   className="split-divider"
+                  ref={divider}
                   role="separator"
                   tabIndex={0}
                   aria-label={t("Ширина панелей")}
                   aria-orientation="vertical"
-                  aria-valuemin={20}
-                  aria-valuemax={80}
-                  aria-valuenow={groups.ratio}
+                  aria-valuemin={minimumShare}
+                  aria-valuemax={100 - minimumShare}
+                  aria-valuenow={share}
                   onPointerDown={(event) =>
                     event.currentTarget.setPointerCapture(event.pointerId)
                   }
@@ -350,21 +374,24 @@ export function WorkspaceMain({
                       return;
                     const rect =
                       event.currentTarget.parentElement!.getBoundingClientRect();
+                    const ratio = clampShare(
+                      ((event.clientX - rect.left) / rect.width) * 100,
+                    );
+                    if (ratio === share) return;
                     app.dispatch({
                       type: "resizeGroups",
-                      ratio: ((event.clientX - rect.left) / rect.width) * 100,
+                      ratio,
                     });
                   }}
                   onKeyDown={(event) => {
                     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
                       return;
                     event.preventDefault();
-                    app.dispatch({
-                      type: "resizeGroups",
-                      ratio:
-                        (groups?.ratio ?? 50) +
-                        (event.key === "ArrowLeft" ? -5 : 5),
-                    });
+                    const ratio = clampShare(
+                      share + (event.key === "ArrowLeft" ? -5 : 5),
+                    );
+                    if (ratio !== share)
+                      app.dispatch({ type: "resizeGroups", ratio });
                   }}
                 />
               )}

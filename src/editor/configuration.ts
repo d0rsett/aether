@@ -59,5 +59,18 @@ export function editorBindings(shortcuts: Shortcuts) {
         (item.run !== redo || (!shortcuts.redo && item.linux !== undefined)),
     ),
     ...searchKeymap.filter((item) => item.run !== openSearchPanel),
+    {
+      key: "Ctrl-h",
+      scope: "editor search-panel",
+      run(view) {
+        openSearchPanel(view);
+        const field = view.dom.querySelector<HTMLInputElement>(
+          '.note-search input[name="replace"]',
+        );
+        field?.focus();
+        field?.select();
+        return true;
+      },
+    },
   ]);
 }

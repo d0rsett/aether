@@ -1,5 +1,5 @@
 import { t, useLocale } from "../i18n";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 export function usePaneWidth(
   side: "left" | "right",
   fallback: number,
@@ -49,6 +49,20 @@ export function PaneResizeHandle({
     maximum: number;
   } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const handle = useRef<HTMLDivElement>(null);
+  const [measured, setMeasured] = useState(width);
+  useLayoutEffect(() => {
+    const pane = handle.current?.parentElement;
+    if (!pane || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const actual = pane.getBoundingClientRect().width;
+      if (actual) setMeasured(Math.round(actual));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, []);
   const limit = (node: HTMLElement) => {
     const pane = node.parentElement!.getBoundingClientRect().width;
     const main = node
@@ -68,6 +82,7 @@ export function PaneResizeHandle({
   return (
     <div
       className={`pane-resizer ${side} ${dragging ? "dragging" : ""}`}
+      ref={handle}
       role="separator"
       tabIndex={0}
       aria-orientation="vertical"
@@ -76,7 +91,7 @@ export function PaneResizeHandle({
       }
       aria-valuemin={minimum}
       aria-valuemax={420}
-      aria-valuenow={Math.round(width)}
+      aria-valuenow={measured}
       data-tooltip={t(
         "Потяните для изменения ширины; уменьшите до края, чтобы скрыть. Двойной щелчок \u2014 сброс.",
       )}
@@ -102,9 +117,12 @@ export function PaneResizeHandle({
         current.candidate =
           current.width +
           (event.clientX - current.x) * (side === "left" ? 1 : -1);
-        onWidth(
-          Math.max(minimum, Math.min(current.maximum, current.candidate)),
+        const next = Math.max(
+          minimum,
+          Math.min(current.maximum, current.candidate),
         );
+        // A constrained pane may already be narrower than its saved width.
+        onWidth(next === current.width ? current.previous : next);
       }}
       onPointerUp={() => finish(false)}
       onPointerCancel={() => finish(true)}
@@ -132,7 +150,10 @@ export function PaneResizeHandle({
           (side === "left" ? 1 : -1) *
           (event.shiftKey ? 40 : 10);
         if (actual + delta < minimum) onCollapse();
-        else onWidth(Math.min(limit(event.currentTarget), actual + delta));
+        else {
+          const next = Math.min(limit(event.currentTarget), actual + delta);
+          if (delta < 0 || next > actual) onWidth(next);
+        }
       }}
     />
   );

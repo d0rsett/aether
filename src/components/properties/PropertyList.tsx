@@ -47,6 +47,7 @@ export function PropertyList({
             </span>
             <input
               aria-label={t`Элемент ${index + 1} свойства ${name}`}
+              title={item}
               value={item}
               onChange={(event) =>
                 onChange(

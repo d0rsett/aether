@@ -1,6 +1,11 @@
 import { t } from "../i18n";
 import { syntaxTree } from "@codemirror/language";
-import { Text, type EditorState, type Range } from "@codemirror/state";
+import {
+  EditorSelection,
+  Text,
+  type EditorState,
+  type Range,
+} from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -67,7 +72,6 @@ export function formatSelection(
   command: FormatCommand,
 ): void {
   const { from, to } = view.state.selection.main;
-  const selected = view.state.doc.sliceString(from, to);
   if (command === "table") {
     view.dispatch({
       changes: {
@@ -89,13 +93,17 @@ export function formatSelection(
     return;
   }
   if (["heading", "quote", "list"].includes(command)) {
-    const first = view.state.doc.lineAt(from),
-      last = view.state.doc.lineAt(Math.max(from, to - 1));
+    const numbers = new Set<number>();
+    for (const range of view.state.selection.ranges) {
+      const first = view.state.doc.lineAt(range.from).number;
+      const last = view.state.doc.lineAt(
+        Math.max(range.from, range.to - 1),
+      ).number;
+      for (let n = first; n <= last; n++) numbers.add(n);
+    }
     const prefix =
       command === "heading" ? "## " : command === "quote" ? "> " : "- ";
-    const lines = [];
-    for (let line = first.number; line <= last.number; line++)
-      lines.push(view.state.doc.line(line));
+    const lines = Array.from(numbers, (n) => view.state.doc.line(n));
     const heading = (text: string) =>
       /^( {0,3})(#{1,6})(?:[ \t]+|$)/.exec(text);
     const remove = lines.every((line) =>
@@ -118,136 +126,147 @@ export function formatSelection(
       userEvent: "input",
     });
   } else {
-    // Remove syntax markers only from the requested Markdown node. A star in
-    // StrongEmphasis is not an italic delimiter.
-    const nodeName =
-      command === "bold"
-        ? "StrongEmphasis"
-        : command === "italic"
-          ? "Emphasis"
-          : command === "code"
-            ? "InlineCode"
-            : null;
-    let wrapper: {
-      from: number;
-      to: number;
-      start: number;
-      end: number;
-    } | null = null;
-    if (nodeName)
-      syntaxTree(view.state).iterate({
-        from: Math.max(0, from - 1),
-        to: Math.min(view.state.doc.length, to + 1),
-        enter(node) {
-          if (node.name !== nodeName) return;
-          const first = node.node.firstChild,
-            last = node.node.lastChild;
-          if (!first || !last || first === last) return;
-          let bodyFrom = first.to,
-            bodyTo = last.from;
-          if (command === "code") {
-            const body = view.state.doc.sliceString(bodyFrom, bodyTo);
-            if (body.startsWith(" ") && body.endsWith(" ") && /\S/.test(body)) {
-              bodyFrom++;
-              bodyTo--;
+    const edit = view.state.changeByRange((range) => {
+      const { from, to } = range;
+      const selected = view.state.doc.sliceString(from, to);
+      // Remove syntax markers only from the requested Markdown node. A star in
+      // StrongEmphasis is not an italic delimiter.
+      const nodeName =
+        command === "bold"
+          ? "StrongEmphasis"
+          : command === "italic"
+            ? "Emphasis"
+            : command === "code"
+              ? "InlineCode"
+              : null;
+      let wrapper: {
+        from: number;
+        to: number;
+        start: number;
+        end: number;
+      } | null = null;
+      if (nodeName)
+        syntaxTree(view.state).iterate({
+          from: Math.max(0, from - 1),
+          to: Math.min(view.state.doc.length, to + 1),
+          enter(node) {
+            if (node.name !== nodeName) return;
+            const first = node.node.firstChild,
+              last = node.node.lastChild;
+            if (!first || !last || first === last) return;
+            let bodyFrom = first.to,
+              bodyTo = last.from;
+            if (command === "code") {
+              const body = view.state.doc.sliceString(bodyFrom, bodyTo);
+              if (
+                body.startsWith(" ") &&
+                body.endsWith(" ") &&
+                /\S/.test(body)
+              ) {
+                bodyFrom++;
+                bodyTo--;
+              }
             }
-          }
-          if (
-            (node.from === from && node.to === to) ||
-            (bodyFrom <= from && bodyTo >= to)
-          )
-            wrapper = {
-              from: node.from,
-              to: node.to,
-              start: bodyFrom,
-              end: bodyTo,
-            };
-        },
-      });
-    if (wrapper) {
-      const { from: start, to: end, start: bodyFrom, end: bodyTo } = wrapper;
-      const changes = view.state.changes([
-        { from: start, to: bodyFrom },
-        { from: bodyTo, to: end },
-      ]);
-      view.dispatch({
-        changes,
-        selection: {
-          anchor: changes.mapPos(view.state.selection.main.anchor),
-          head: changes.mapPos(view.state.selection.main.head),
-        },
-        userEvent: "input",
-      });
-      view.focus();
-      return;
-    }
-    let [open, close] =
-      command === "bold"
-        ? ["**", "**"]
-        : command === "italic"
-          ? ["*", "*"]
-          : command === "code"
-            ? ["`", "`"]
-            : ["[[", "]]"];
-    let start = from,
-      end = to,
-      body = selected;
-    if (command === "bold" || command === "italic") {
-      const leading = /^\s*/.exec(body)![0].length;
-      const trailing = /\s*$/.exec(body)![0].length;
-      if (leading < body.length) {
-        start += leading;
-        end -= trailing;
-        body = view.state.doc.sliceString(start, end);
-      } else if (body.length) return;
-    }
-    if (command === "code") {
-      const runs = [...body.matchAll(/`+/g)].map((match) => match[0].length);
-      open = close = "`".repeat(Math.max(0, ...runs) + 1);
-      if (/^`|`$/.test(body) || (/^ .* $/s.test(body) && /\S/.test(body))) {
-        open += " ";
-        close = " " + close;
+            if (
+              (node.from === from && node.to === to) ||
+              (bodyFrom <= from && bodyTo >= to)
+            )
+              wrapper = {
+                from: node.from,
+                to: node.to,
+                start: bodyFrom,
+                end: bodyTo,
+              };
+          },
+        });
+      if (wrapper) {
+        const { from: start, to: end, start: bodyFrom, end: bodyTo } = wrapper;
+        const changes = view.state.changes([
+          { from: start, to: bodyFrom },
+          { from: bodyTo, to: end },
+        ]);
+        return { changes, range: range.map(changes) };
       }
-    }
-    if (
-      command === "link" &&
-      selected.startsWith(open) &&
-      selected.endsWith(close) &&
-      selected.length >= open.length + close.length
-    )
-      view.dispatch({
-        changes: {
-          from,
-          to,
-          insert: selected.slice(open.length, -close.length),
-        },
-        selection: { anchor: from, head: to - open.length - close.length },
-        userEvent: "input",
-      });
-    else if (
-      command === "link" &&
-      from >= open.length &&
-      view.state.sliceDoc(from - open.length, from) === open &&
-      view.state.sliceDoc(to, to + close.length) === close
-    )
-      view.dispatch({
-        changes: [
-          { from: from - open.length, to: from, insert: "" },
-          { from: to, to: to + close.length, insert: "" },
-        ],
-        selection: { anchor: from - open.length, head: to - open.length },
-        userEvent: "input",
-      });
-    else
-      view.dispatch({
-        changes: {
-          from: start,
-          to: end,
-          insert: Text.of((open + body + close).split("\n")),
-        },
-        selection: { anchor: start + open.length, head: end + open.length },
-        userEvent: "input",
-      });
+      let [open, close] =
+        command === "bold"
+          ? ["**", "**"]
+          : command === "italic"
+            ? ["*", "*"]
+            : command === "code"
+              ? ["`", "`"]
+              : ["[[", "]]"];
+      let start = from,
+        end = to,
+        body = selected;
+      if (command === "bold" || command === "italic") {
+        const leading = /^\s*/.exec(body)![0].length;
+        const trailing = /\s*$/.exec(body)![0].length;
+        if (leading < body.length) {
+          start += leading;
+          end -= trailing;
+          body = view.state.doc.sliceString(start, end);
+        } else if (body.length) return { range };
+      }
+      if (command === "code") {
+        const runs = [...body.matchAll(/`+/g)].map((match) => match[0].length);
+        open = close = "`".repeat(Math.max(0, ...runs) + 1);
+        if (/^`|`$/.test(body) || (/^ .* $/s.test(body) && /\S/.test(body))) {
+          open += " ";
+          close = " " + close;
+        }
+      }
+      if (
+        range.empty &&
+        command !== "link" &&
+        from >= open.length &&
+        view.state.doc.sliceString(from - open.length, from) === open &&
+        view.state.doc.sliceString(to, to + close.length) === close
+      ) {
+        return {
+          changes: { from: from - open.length, to: to + close.length },
+          range: EditorSelection.cursor(from - open.length),
+        };
+      }
+      if (
+        command === "link" &&
+        selected.startsWith(open) &&
+        selected.endsWith(close) &&
+        selected.length >= open.length + close.length
+      )
+        return {
+          changes: {
+            from,
+            to,
+            insert: Text.of(
+              selected.slice(open.length, -close.length).split("\n"),
+            ),
+          },
+          range: EditorSelection.range(from, to - open.length - close.length),
+        };
+      else if (
+        command === "link" &&
+        from >= open.length &&
+        view.state.sliceDoc(from - open.length, from) === open &&
+        view.state.sliceDoc(to, to + close.length) === close
+      )
+        return {
+          changes: [
+            { from: from - open.length, to: from, insert: "" },
+            { from: to, to: to + close.length, insert: "" },
+          ],
+          range: EditorSelection.range(from - open.length, to - open.length),
+        };
+      else
+        return {
+          changes: {
+            from: start,
+            to: end,
+            insert: Text.of((open + body + close).split("\n")),
+          },
+          range: EditorSelection.range(start + open.length, end + open.length),
+        };
+    });
+    view.dispatch({ ...edit, userEvent: "input" });
   }
   view.focus();
 }
