@@ -1,3 +1,4 @@
+import { InspectorSection } from "./SidebarItems";
 import { t, useLocale } from "../i18n";
 import {
   ArrowDownLeft,
@@ -43,17 +44,22 @@ export function NoteRelations({
           ))}
         </div>
       )}
-      <details className="relations-section" open>
-        <summary className="relations-heading">
-          <ChevronRight
-            className="relations-chevron"
-            size={12}
-            aria-hidden="true"
-          />
-          <ArrowDownLeft size={13} />
-          <span>{t("Обратные ссылки")}</span>
-          <small>{incoming.length}</small>
-        </summary>
+      <InspectorSection
+        id="incoming"
+        className=""
+        heading={
+          <>
+            <ChevronRight
+              className="relations-chevron"
+              size={12}
+              aria-hidden="true"
+            />
+            <ArrowDownLeft size={13} />
+            <span>{t("Обратные ссылки")}</span>
+            <small>{incoming.length}</small>
+          </>
+        }
+      >
         {incoming.length ? (
           incoming.map((link) => (
             <button
@@ -86,18 +92,23 @@ export function NoteRelations({
         ) : (
           <p className="relations-hint">{t("Пока нет обратных ссылок")}</p>
         )}
-      </details>
-      <details className="relations-section" open>
-        <summary className="relations-heading">
-          <ChevronRight
-            className="relations-chevron"
-            size={12}
-            aria-hidden="true"
-          />
-          <ArrowUpRight size={13} />
-          <span>{t("Исходящие ссылки")}</span>
-          <small>{outgoing.length}</small>
-        </summary>
+      </InspectorSection>
+      <InspectorSection
+        id="outgoing"
+        className=""
+        heading={
+          <>
+            <ChevronRight
+              className="relations-chevron"
+              size={12}
+              aria-hidden="true"
+            />
+            <ArrowUpRight size={13} />
+            <span>{t("Исходящие ссылки")}</span>
+            <small>{outgoing.length}</small>
+          </>
+        }
+      >
         {outgoing.length ? (
           outgoing.map((link, index) => (
             <div key={`${link.target}:${index}`}>
@@ -156,7 +167,7 @@ export function NoteRelations({
         ) : (
           <p className="relations-hint">{t("Добавьте [[Название заметки]]")}</p>
         )}
-      </details>
+      </InspectorSection>
     </div>
   );
 }

@@ -32,6 +32,7 @@ export function useContextMenu(onError?: (message: string) => void) {
     label: string;
     actions: ContextAction[];
     origin: HTMLElement | SVGElement | null;
+    anchor: Element;
   } | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: 0, top: 0 });
@@ -63,6 +64,7 @@ export function useContextMenu(onError?: (message: string) => void) {
       label,
       actions,
       origin,
+      anchor: event.currentTarget,
     });
   };
   useLayoutEffect(() => {
@@ -83,18 +85,35 @@ export function useContextMenu(onError?: (message: string) => void) {
       )
         setMenu(null);
     };
+    // A right click can scroll a partially visible tab into view. Keep the
+    // menu open while its target is still under the original click.
+    const scrolled = (event: Event) => {
+      if (
+        !(event.target instanceof Node) ||
+        !event.target.contains(menu.anchor)
+      )
+        return;
+      const rect = menu.anchor.getBoundingClientRect();
+      if (
+        menu.x < rect.left ||
+        menu.x > rect.right ||
+        menu.y < rect.top ||
+        menu.y > rect.bottom
+      )
+        setMenu(null);
+    };
     const other = (event: Event) => {
       if ((event as CustomEvent).detail !== id) setMenu(null);
     };
     const dismiss = () => setMenu(null);
     document.addEventListener("pointerdown", outside);
-    document.addEventListener("scroll", outside, true);
+    document.addEventListener("scroll", scrolled, true);
     document.addEventListener("aether:menu-open", other);
     window.addEventListener("resize", dismiss);
     window.addEventListener("blur", dismiss);
     return () => {
       document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("scroll", outside, true);
+      document.removeEventListener("scroll", scrolled, true);
       document.removeEventListener("aether:menu-open", other);
       window.removeEventListener("resize", dismiss);
       window.removeEventListener("blur", dismiss);

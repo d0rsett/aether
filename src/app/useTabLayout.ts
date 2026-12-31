@@ -68,6 +68,7 @@ export function useTabLayout(app: ReturnType<typeof useWorkspace>) {
       app.dispatch({ type: "focusGroup", group: owner });
   };
   const closeGraph = () => {
+    if (app.sidebars.pins.has(graphTabPath)) return;
     if (graphTab) app.rememberClosed(graphTabPath, groups?.focused);
     setGraph(false);
     setGraphTab(false);

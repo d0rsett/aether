@@ -1,3 +1,4 @@
+import { Breadcrumbs } from "./SidebarItems";
 import { BookOpen, MoreHorizontal, PencilLine, Save, X } from "lucide-react";
 import { t } from "../i18n";
 import { dirty, type Tab } from "../workspace/model";
@@ -11,6 +12,7 @@ export function GroupDocumentToolbar({
   mode,
   onMode,
   onSave,
+  onFolder,
   onClose,
 }: {
   tab: Tab;
@@ -19,15 +21,14 @@ export function GroupDocumentToolbar({
   mode: Mode;
   onMode: (value: Mode) => void;
   onSave: () => void;
+  onFolder: (path: string) => void;
   onClose: () => void;
 }) {
   const canvas = /\.canvas$/i.test(tab.path);
-  const breadcrumb = tab.path.split("/").join(" / ");
+
   return (
     <div className="group-document-toolbar" data-active={active}>
-      <span className="breadcrumbs" data-tooltip={tab.path}>
-        {breadcrumb}
-      </span>
+      <Breadcrumbs path={tab.path} onFolder={onFolder} filename />
       <div className="document-actions">
         {!canvas && dirty(tab) && (
           <button

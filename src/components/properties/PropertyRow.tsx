@@ -11,6 +11,7 @@ import { invalidDrafts } from "./drafts";
 import { PropertyList } from "./PropertyList";
 import { PropertyTypePicker as TypePicker } from "./PropertyTypePicker";
 export function PropertyRow({
+  hidden,
   item,
   suggestions,
   names,
@@ -24,6 +25,7 @@ export function PropertyRow({
   onSource,
   onHistory,
 }: {
+  hidden?: boolean;
   item: NoteProperty;
   suggestions: string[];
   names: string[];
@@ -40,6 +42,7 @@ export function PropertyRow({
   useLocale();
   const displayType = item.type === "unsupported" ? assignedType : item.type;
   const valuesId = useId();
+  const cancelRename = useRef(false);
   const [nameDraft, setNameDraft] = useState(item.key);
   const value = Array.isArray(item.value)
     ? item.value.join("\n")
@@ -102,7 +105,7 @@ export function PropertyRow({
     onHistory(event.key.toLowerCase() === "y" || event.shiftKey);
   };
   return (
-    <div className="inline-property-row" role="row">
+    <div className="inline-property-row" role="row" hidden={hidden}>
       <span className="inline-property-name" role="rowheader" title={item.key}>
         {displayType && (
           <TypePicker
@@ -148,13 +151,21 @@ export function PropertyRow({
           value={nameDraft}
           onChange={(event) => setNameDraft(event.target.value)}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
             if (event.key === "Escape") {
+              cancelRename.current = true;
+              event.preventDefault();
+              event.stopPropagation();
               setNameDraft(item.key);
               event.currentTarget.blur();
             }
             if (event.key === "Enter") event.currentTarget.blur();
           }}
           onBlur={async () => {
+            if (cancelRename.current) {
+              cancelRename.current = false;
+              return;
+            }
             const name = nameDraft.trim();
             if (name === item.key) return;
             if (!name) {

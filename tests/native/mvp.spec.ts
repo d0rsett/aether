@@ -6854,7 +6854,11 @@ test("sidebar state survives restart with nested folders and hidden panels", asy
     app = await launch(data, profile, false, "ru", "Native-MVP", "Inside");
   };
   try {
-    await button("Parent").click();
+    await app.page
+      .locator(".file-tree")
+      .first()
+      .getByRole("button", { name: "Parent", exact: true })
+      .click();
     await button("Child").click();
     await button("Inside").click();
     await button("Closed").click();
@@ -6871,7 +6875,11 @@ test("sidebar state survives restart with nested folders and hidden panels", asy
       "aria-expanded",
       "true",
     );
-    await button("Parent").click();
+    await app.page
+      .locator(".file-tree")
+      .first()
+      .getByRole("button", { name: "Parent", exact: true })
+      .click();
     await button("Переключить левую панель").click();
     await button("Переключить правую панель").click();
     await restart();
@@ -6881,8 +6889,17 @@ test("sidebar state survives restart with nested folders and hidden panels", asy
     ])
       await expect(button(name)).toHaveAttribute("aria-expanded", "false");
     await button("Переключить левую панель").click();
-    await expect(button("Parent")).toHaveAttribute("aria-expanded", "false");
-    await button("Parent").click();
+    await expect(
+      app.page
+        .locator(".file-tree")
+        .first()
+        .getByRole("button", { name: "Parent", exact: true }),
+    ).toHaveAttribute("aria-expanded", "false");
+    await app.page
+      .locator(".file-tree")
+      .first()
+      .getByRole("button", { name: "Parent", exact: true })
+      .click();
     await expect(button("Inside")).toBeVisible();
   } finally {
     await stop(app);
@@ -6924,7 +6941,7 @@ test("note continuity: versions, reopen, reveal, cursor, scroll and folds", asyn
     await app.page.keyboard.type("X");
     await press("Control+s");
     await expect.poll(disk).toBe(original + "X");
-    await expect(button("Действия с заметкой")).toBeEnabled();
+    await expect(app.page.locator(".note-save")).toHaveCount(0);
     await press("Control+w");
     await expect(app.page.getByRole("tab", { name: "Journal" })).toHaveCount(0);
     await button("Parent").click();
@@ -7039,6 +7056,183 @@ test("note history limit and reopen order across tabs", async () => {
     await expect(page.locator(".version-history")).toContainText(
       "Нет сохранённых версий",
     );
+  } finally {
+    await stop(app);
+  }
+});
+
+test("workspace organization: pins, bulk close, favorites, sidebar ordering, breadcrumbs and property keys", async () => {
+  const run = await mkdtemp(join(root, ".build-cache/native-organize-")),
+    vault = join(run, "Native-MVP"),
+    data = join(run, "data"),
+    profile = join(run, "profile");
+  await mkdir(join(vault, "Parent", "Child"), { recursive: true });
+  await mkdir(data);
+  for (const name of ["Alpha", "Beta", "Gamma"])
+    await writeFile(join(vault, name + ".md"), name);
+  const file = join(vault, "Parent", "Child", "Journal.md");
+  const original =
+    "---\ncity: Moscow\ncolor: green\ncountry: Russia\nstatus: active\n---\n# Notes\n[[Beta]]";
+  await writeFile(file, original);
+  await writeFile(
+    join(data, "settings.json"),
+    JSON.stringify({ lastVault: vault }),
+  );
+  let app = await launch(data, profile, true);
+  const button = (name: string) =>
+    app.page.getByRole("button", { name, exact: true });
+  const tree = (name: string) =>
+    app.page
+      .locator(".file-tree")
+      .first()
+      .getByRole("button", { name, exact: true });
+  const tab = (name: string) =>
+    app.page.getByRole("tab", { name, exact: true });
+  const menu = async (item: ReturnType<typeof tab>, name: string) => {
+    await item.click({ button: "right" });
+    await app.page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  const open = async (name: string) => {
+    await tree(name).click();
+    await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+  };
+  const favorites = () => app.page.locator(".favorite-link");
+  const section = (id: string) =>
+    app.page.locator('[data-section="' + id + '"] summary');
+  try {
+    for (const name of ["Alpha", "Beta", "Gamma"]) await open(name);
+    await menu(tab("Beta"), "Закрепить вкладку");
+    await expect(app.page.getByRole("tab").first()).toHaveText("Beta");
+    await tab("Beta").click();
+    await app.page.keyboard.press("Control+w");
+    await expect(tab("Beta")).toBeVisible();
+    await menu(tab("Gamma"), "Закрыть вкладки слева");
+    await expect(tab("Alpha")).toHaveCount(0);
+    await expect(tab("Beta")).toBeVisible();
+    await open("Alpha");
+    await menu(tab("Gamma"), "Закрыть вкладки справа");
+    await expect(tab("Alpha")).toHaveCount(0);
+    await menu(tree("Parent"), "Добавить в избранное");
+    await tree("Parent").click();
+    await tree("Child").click();
+    await open("Journal");
+    await menu(tree("Journal"), "Добавить в избранное");
+    await favorites().last().dragTo(favorites().first());
+    await expect(favorites()).toHaveText(["Journal", "Parent"]);
+    await section("outgoing").dragTo(section("incoming"));
+    await expect(app.page.locator('[data-section="outgoing"]')).toHaveCSS(
+      "order",
+      "1",
+    );
+    await menu(tab("Journal"), "Закрыть остальные вкладки");
+    await expect(app.page.getByRole("tab")).toHaveText(["Beta", "Journal"]);
+    await tree("Parent").click();
+    await button("Переключить левую панель").click();
+    await app.page
+      .locator(".folder-crumbs")
+      .getByRole("button", { name: "Child" })
+      .click();
+    await expect(tree("Journal")).toBeVisible();
+    await app.page.setViewportSize({ width: 800, height: 560 });
+    const props = app.page.locator(".inline-properties:visible").first();
+    const search = props.getByLabel("Найти свойство");
+    await search.fill("STAT");
+    await expect(props.locator(".inline-property-row:visible")).toHaveCount(1);
+    await search.press("Escape");
+    await expect(search).toHaveValue("");
+    const key = props.getByLabel("Имя свойства city", { exact: true });
+    await key.fill("renamed");
+    await key.press("Escape");
+    await expect(key).toHaveValue("city");
+    await props.locator(".inline-property-add").click();
+    const newName = props.getByLabel("Имя нового свойства", { exact: true });
+    await newName.fill("category");
+    await newName.press("Enter");
+    const value = props.getByLabel("Значение нового свойства", { exact: true });
+    await expect(value).toBeFocused();
+    await value.fill("example");
+    await value.press("Control+Enter");
+    await expect(
+      props.getByLabel("Имя свойства category", { exact: true }),
+    ).toBeVisible();
+    await menu(tab("Beta"), "Закрыть остальные вкладки");
+    await expect(
+      app.page.getByRole("dialog", { name: "Закрыть несохранённые вкладки?" }),
+    ).toBeVisible();
+    await app.page.keyboard.press("Escape");
+    await expect(tab("Journal")).toBeVisible();
+    expect(await readFile(file, "utf8")).toBe(original);
+    await app.page.keyboard.press("Control+s");
+    await expect
+      .poll(() => readFile(file, "utf8"))
+      .toContain('"category": "example"');
+    await closeNative(app, button("Закрыть окно"));
+    app = await launch(data, profile, false);
+    await expect(favorites()).toHaveText(["Journal", "Parent"]);
+    await expect(app.page.locator('[data-section="outgoing"]')).toHaveCSS(
+      "order",
+      "1",
+    );
+    await expect(button("Открепить вкладку")).toBeVisible();
+    await button("Открепить вкладку").click();
+    await expect(button("Закрыть Beta")).toBeVisible();
+    await tree("Parent").click();
+    await favorites().last().click();
+    await expect(tree("Parent")).toHaveAttribute("aria-expanded", "true");
+    await tab("Beta").click();
+    await favorites().first().click();
+    await expect(tab("Journal")).toHaveAttribute("aria-selected", "true");
+  } finally {
+    await stop(app);
+  }
+});
+
+test("group bulk close preserves a shared draft and the opposite pane", async () => {
+  const run = await mkdtemp(join(root, ".build-cache/native-group-close-")),
+    vault = join(run, "Native-MVP"),
+    data = join(run, "data");
+  await mkdir(vault);
+  await mkdir(data);
+  for (const name of ["Alpha", "Beta", "Gamma"])
+    await writeFile(join(vault, name + ".md"), name);
+  await writeFile(
+    join(data, "settings.json"),
+    JSON.stringify({ lastVault: vault }),
+  );
+  const app = await launch(data, join(run, "profile"), false);
+  const p = app.page;
+  try {
+    for (const name of ["Alpha", "Beta", "Gamma"]) {
+      await p.getByRole("button", { name, exact: true }).click();
+      await expect(p.getByRole("tab", { name })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    }
+    await p
+      .getByRole("button", { name: "Разделить рабочую область", exact: true })
+      .click();
+    const left = p.getByRole("tablist", { name: "Вкладки левой группы" });
+    const right = p.getByRole("tablist", { name: "Вкладки правой группы" });
+    await right.getByRole("tab", { name: "Gamma" }).click({ button: "right" });
+    await p
+      .getByRole("menuitem", { name: "Открыть во второй панели", exact: true })
+      .click();
+    await expect(left.getByRole("tab")).toHaveText(["Alpha", "Beta", "Gamma"]);
+    await expect(right.getByRole("tab")).toHaveText(["Gamma"]);
+    const editor = p.locator(".cm-content:visible").last();
+    await editor.press("Control+End");
+    await p.keyboard.type(" draft");
+    await left.getByRole("tab", { name: "Alpha" }).click({ button: "right" });
+    await p
+      .getByRole("menuitem", { name: "Закрыть остальные вкладки" })
+      .click();
+    await expect(left.getByRole("tab")).toHaveText(["Alpha"]);
+    await expect(right.getByRole("tab")).toHaveText(["Gamma"]);
+    await expect(
+      p.getByRole("tabpanel", { name: "Gamma.md" }).locator(".cm-content"),
+    ).toContainText("Gamma draft");
+    expect(await readFile(join(vault, "Gamma.md"), "utf8")).toBe("Gamma");
   } finally {
     await stop(app);
   }

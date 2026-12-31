@@ -1,3 +1,4 @@
+import { Favorites } from "../components/SidebarItems";
 import { VersionHistory } from "../components/VersionHistory";
 import { WorkspaceMain } from "./WorkspaceMain";
 import { WorkspaceLayout } from "./WorkspaceLayout";
@@ -155,6 +156,17 @@ export function App() {
   const [settings, setSettings] = useState(false);
   const { left, setLeft, right, setRight } = app.sidebars;
   const [leftView, setLeftView] = useState<"explorer" | "search">("explorer");
+  useEffect(() => {
+    const reveal = app.sidebars.reveal;
+    if (!reveal) return;
+    setLeftView("explorer");
+    app.setFolder(reveal.path);
+    if (!reveal.path && sidebarRef.current) {
+      const scroll = sidebarRef.current.querySelector(".explorer-scroll");
+      if (scroll) scroll.scrollTop = 0;
+      app.sidebars.finishReveal();
+    }
+  }, [app.sidebars.reveal]);
   const [searchCommand, setSearchCommand] = useState<{
     id: number;
     action: "clear" | "filters" | "refresh";
@@ -338,6 +350,12 @@ export function App() {
               },
             ]
           : [{ label: t("Открыть"), run: () => openFileEntry(entry.path) }]),
+        {
+          label: app.sidebars.favorites.has(entry.path)
+            ? t("Убрать из избранного")
+            : t("Добавить в избранное"),
+          run: () => app.sidebars.toggleFavorite(entry.path, entry.isDirectory),
+        },
         { label: t("Переименовать"), run: () => app.setEntryEdit(entry.path) },
         {
           label: t("Выбрать значок"),
@@ -708,6 +726,11 @@ export function App() {
                       {t(" Переместить в корень ")}
                     </div>
                   )}
+                  <Favorites
+                    layout={app.sidebars}
+                    onOpen={openFileEntry}
+                    onFolder={app.sidebars.revealFolder}
+                  />
                   <FileTree
                     key={app.vault.id}
                     vaultId={app.vault.id}

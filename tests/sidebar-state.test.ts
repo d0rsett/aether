@@ -42,3 +42,42 @@ it("uses prior panel settings when no valid workspace layout is available", () =
   expect(result.current.right).toBe(true);
   expect(result.current.folders.size).toBe(0);
 });
+
+it("keeps pinned tabs, favorites and inspector order local to each vault", () => {
+  const fail = vi.fn();
+  const { result, rerender } = renderHook(
+    (id: string) => useSidebarState(id, fail),
+    { initialProps: "vault" },
+  );
+  act(() => {
+    result.current.toggleFavorite("Docs", true);
+    result.current.toggleFavorite("Docs/Intro.md", false);
+    result.current.togglePin("Docs/Intro.md");
+    result.current.reorder(false, "Docs/Intro.md", "Docs");
+    result.current.reorder(true, "attachments", "incoming");
+    result.current.remapFolders("vault", "Docs", "Guides");
+  });
+  rerender("another");
+  expect(result.current.pins.size).toBe(0);
+  expect(result.current.favorites.size).toBe(0);
+  expect(result.current.sections[0]).toBe("incoming");
+  rerender("vault");
+  expect([...result.current.favorites]).toEqual([
+    ["Guides/Intro.md", false],
+    ["Guides", true],
+  ]);
+  expect([...result.current.pins]).toEqual(["Guides/Intro.md"]);
+  expect(result.current.sections[0]).toBe("attachments");
+  act(() =>
+    result.current.remapFolders(
+      "vault",
+      "Guides/Intro.md",
+      "Guides/Start.md",
+      false,
+    ),
+  );
+  expect([...result.current.pins]).toEqual(["Guides/Start.md"]);
+  act(() => result.current.remapFolders("vault", "Guides", null));
+  expect(result.current.pins.size + result.current.favorites.size).toBe(0);
+  expect(fail).not.toHaveBeenCalled();
+});

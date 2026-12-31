@@ -65,7 +65,10 @@ export function InlineProperties({
   const updateForm = (patch: Partial<NewPropertyDraft>) => {
     if (draft) writeDraft(formKey, { ...draft, ...patch });
   };
+  const [filter, setFilter] = useState("");
+  const query = filter.trim().toLowerCase();
   const startAdding = () => {
+    setFilter("");
     focusName.current = true;
     writeDraft(formKey, emptyPropertyDraft());
   };
@@ -225,8 +228,43 @@ export function InlineProperties({
             role="table"
             aria-label={t("Таблица свойств")}
           >
+            {(parsed.items.length >= 4 || filter) && (
+              <input
+                type="search"
+                className="property-filter-name"
+                placeholder={t("Найти свойство")}
+                aria-label={t("Найти свойство")}
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setFilter("");
+                  }
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    event.currentTarget.parentElement
+                      ?.querySelector<HTMLElement>(
+                        ".inline-property-row:not([hidden]) .inline-property-value :is(input,textarea)",
+                      )
+                      ?.focus();
+                  }
+                }}
+              />
+            )}
+            {query &&
+              !parsed.items.some((item) =>
+                item.key.toLowerCase().includes(query),
+              ) && (
+                <p className="inline-property-message">
+                  {t("Свойства не найдены")}
+                </p>
+              )}
             {parsed.items.map((item) => (
               <PropertyRow
+                hidden={!item.key.toLowerCase().includes(query)}
                 key={item.key}
                 item={item}
                 suggestions={catalog[item.key] ?? []}
@@ -270,9 +308,26 @@ export function InlineProperties({
           (adding ? (
             <form
               className="inline-property-new"
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  writeDraft(formKey);
+                  setError("");
+                }
+                if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                  event.preventDefault();
+                  event.currentTarget.requestSubmit();
+                }
+              }}
               onSubmit={async (event) => {
                 event.preventDefault();
                 try {
+                  if (parsed.items.some((item) => item.key === name.trim()))
+                    throw new Error(
+                      t("Свойство с таким именем уже существует."),
+                    );
                   if (configuredName && !configured)
                     throw new Error(
                       t(
@@ -330,6 +385,22 @@ export function InlineProperties({
                       }
                     }}
                     aria-label={t("Имя нового свойства")}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === "Enter" &&
+                        !event.ctrlKey &&
+                        !event.metaKey &&
+                        !event.nativeEvent.isComposing
+                      ) {
+                        event.preventDefault();
+                        if (event.currentTarget.reportValidity())
+                          event.currentTarget.form
+                            ?.querySelector<HTMLElement>(
+                              ".inline-property-value input,.inline-property-value textarea",
+                            )
+                            ?.focus();
+                      }
+                    }}
                     list={suggestionId}
                     value={name}
                     onChange={(event) =>
@@ -421,9 +492,11 @@ export function InlineProperties({
             ...Object.keys(catalog),
             ...Object.keys(settings?.types ?? {}),
           ]),
-        ].map((key) => (
-          <option key={key} value={key} />
-        ))}
+        ]
+          .filter((key) => !parsed.items.some((item) => item.key === key))
+          .map((key) => (
+            <option key={key} value={key} />
+          ))}
       </datalist>
       <datalist id={`${suggestionId}-value`}>
         {(catalog[name.trim()] ?? []).map((value) => (

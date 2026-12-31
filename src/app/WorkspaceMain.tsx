@@ -288,6 +288,8 @@ export function WorkspaceMain({
                         app={{
                           ...app,
                           close: (path) => app.close(path, id),
+                          closeMany: (paths, _group, after) =>
+                            app.closeMany(paths, id, after),
                           workspace: {
                             tabs: group.tabs.flatMap((path) =>
                               app.workspace.tabs.filter(

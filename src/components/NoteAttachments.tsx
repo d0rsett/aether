@@ -1,3 +1,4 @@
+import { InspectorSection } from "./SidebarItems";
 import { t, useLocale } from "../i18n";
 import { useEffect, useState } from "react";
 import {
@@ -97,17 +98,22 @@ export function NoteAttachments({
   };
   return (
     <>
-      <details className="relations-section note-attachments" open>
-        <summary className="relations-heading">
-          <ChevronRight
-            className="relations-chevron"
-            size={12}
-            aria-hidden="true"
-          />
-          <Paperclip size={13} aria-hidden="true" />
-          <span>{t("Вложения")}</span>
-          <small>{items.length}</small>
-        </summary>
+      <InspectorSection
+        id="attachments"
+        className="note-attachments"
+        heading={
+          <>
+            <ChevronRight
+              className="relations-chevron"
+              size={12}
+              aria-hidden="true"
+            />
+            <Paperclip size={13} aria-hidden="true" />
+            <span>{t("Вложения")}</span>
+            <small>{items.length}</small>
+          </>
+        }
+      >
         {!current ? (
           <p className="relations-hint">{t("Загрузка вложений\u2026")}</p>
         ) : current.error ? (
@@ -166,7 +172,7 @@ export function NoteAttachments({
             );
           })
         )}
-      </details>
+      </InspectorSection>
       {context.menu}
     </>
   );

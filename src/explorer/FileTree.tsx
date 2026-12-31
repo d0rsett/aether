@@ -33,6 +33,8 @@ interface Props {
   onFolder: (path: string) => void;
   icons?: EntryIcons;
   expansion?: {
+    reveal?: { path: string };
+    finishReveal?: () => void;
     folders: ReadonlySet<string>;
     toggleFolder: (path: string, expanded: boolean) => void;
   };
@@ -162,6 +164,13 @@ function TreeEntry({
   );
   const item = useRef<HTMLButtonElement>(null);
   const selected = props.active === entry.path;
+  const reveal = props.expansion?.reveal;
+  useEffect(() => {
+    if (reveal?.path !== entry.path) return;
+    item.current?.focus({ preventScroll: true });
+    props.expansion?.finishReveal?.();
+    item.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [reveal, entry.path]);
   useEffect(() => {
     if (selected)
       item.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });

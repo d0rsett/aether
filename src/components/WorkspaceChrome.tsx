@@ -1,5 +1,7 @@
+import { Breadcrumbs } from "./SidebarItems";
 import { t, useLocale } from "../i18n";
 import {
+  Pin,
   Waypoints,
   BookOpen,
   Check,
@@ -58,19 +60,20 @@ export function WorkspaceTabs({
   onActivateNote?: () => void;
   showTabList?: boolean;
   closeShortcut?: string;
-  app: Pick<
-    Controller,
-    | "workspace"
-    | "vault"
-    | "busy"
-    | "dispatch"
-    | "close"
-    | "create"
-    | "createQuick"
-    | "setError"
-    | "rename"
-    | "editTitle"
-  >;
+  app: Partial<Pick<Controller, "sidebars" | "closeMany">> &
+    Pick<
+      Controller,
+      | "workspace"
+      | "vault"
+      | "busy"
+      | "dispatch"
+      | "close"
+      | "create"
+      | "createQuick"
+      | "setError"
+      | "rename"
+      | "editTitle"
+    >;
 }) {
   useLocale();
   const graphPath = "\0graph";
@@ -82,6 +85,47 @@ export function WorkspaceTabs({
       path: graphPath,
       kind: "graph",
     });
+  const pinned = (path: string) => app.sidebars?.pins.has(path) ?? false;
+  tabs.sort((a, b) => Number(pinned(b.path)) - Number(pinned(a.path)));
+  const tabActions = (path: string) => {
+    const index = tabs.findIndex((tab) => tab.path === path);
+    const bulk = (label: string, items: typeof tabs) => {
+      const paths = items
+        .filter((tab) => !pinned(tab.path))
+        .map((tab) => tab.path);
+      return {
+        label,
+        disabled: app.busy || !paths.length || !app.closeMany,
+        run: () =>
+          app.closeMany?.(
+            paths,
+            undefined,
+            paths.includes(graphPath) ? graph?.onClose : undefined,
+          ),
+      };
+    };
+    return [
+      {
+        label: pinned(path) ? t("Открепить вкладку") : t("Закрепить вкладку"),
+        disabled: app.busy,
+        run: () => app.sidebars?.togglePin(path),
+        divider: true,
+        icon: <Pin size={14} />,
+      },
+      {
+        label: t("Закрыть вкладку"),
+        shortcut: closeShortcut,
+        disabled: app.busy || pinned(path),
+        run: () => close(path),
+      },
+      bulk(
+        t("Закрыть остальные вкладки"),
+        tabs.filter((tab) => tab.path !== path),
+      ),
+      bulk(t("Закрыть вкладки слева"), tabs.slice(0, index)),
+      bulk(t("Закрыть вкладки справа"), tabs.slice(index + 1)),
+    ];
+  };
   const tabOrder = JSON.stringify(tabs.map((tab) => tab.path));
   const keyboardTab = graph?.active
     ? graphPath
@@ -285,6 +329,7 @@ export function WorkspaceTabs({
           <div
             className={`tab ${(tab.kind === "graph" ? graph?.active : !graph?.active && app.workspace.active === tab.path) ? "active" : ""} ${drop?.path === tab.path ? (drop.after ? "drop-after" : "drop-before") : ""}`}
             key={tab.path}
+            data-pinned={pinned(tab.path) || undefined}
             onDragOver={(event) => {
               if (
                 app.busy ||
@@ -329,11 +374,7 @@ export function WorkspaceTabs({
                         label: t("Граф связей"),
                         run: () => activate(tab.path),
                       },
-                      {
-                        label: t("Закрыть вкладку"),
-                        shortcut: closeShortcut,
-                        run: () => close(tab.path),
-                      },
+                      ...tabActions(tab.path),
                     ]
                   : [
                       {
@@ -365,13 +406,7 @@ export function WorkspaceTabs({
                         disabled: !app.vault,
                         run: () => api.reveal(app.vault!.id, tab.path),
                       },
-                      {
-                        label: t("Закрыть вкладку"),
-                        shortcut: closeShortcut,
-                        divider: true,
-                        disabled: app.busy,
-                        run: () => close(tab.path),
-                      },
+                      ...tabActions(tab.path),
                     ],
               )
             }
@@ -475,18 +510,30 @@ export function WorkspaceTabs({
                 />
               )}
             </button>
-            <button
-              className="tab-close"
-              aria-label={
-                tab.kind === "graph"
-                  ? t("Закрыть граф")
-                  : t`Закрыть ${titleOf(tab.path)}`
-              }
-              disabled={app.busy}
-              onClick={() => void close(tab.path)}
-            >
-              <X size={13} />
-            </button>
+            {pinned(tab.path) ? (
+              <button
+                className="tab-close pinned-control"
+                aria-label={t("Открепить вкладку")}
+                data-tooltip={t("Открепить вкладку")}
+                disabled={app.busy}
+                onClick={() => app.sidebars?.togglePin(tab.path)}
+              >
+                <Pin size={13} />
+              </button>
+            ) : (
+              <button
+                className="tab-close"
+                aria-label={
+                  tab.kind === "graph"
+                    ? t("Закрыть граф")
+                    : t`Закрыть ${titleOf(tab.path)}`
+                }
+                disabled={app.busy}
+                onClick={() => void close(tab.path)}
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -573,16 +620,13 @@ export function NoteHeader({
 }) {
   useLocale();
   if (!app.active) return null;
-  const parts = app.active.path.split("/");
-  parts.pop();
+
   return (
     <div className="document-toolbar">
-      <div
-        className="breadcrumbs"
-        data-tooltip={parts.length ? parts.join(" / ") : undefined}
-      >
-        {parts.length > 0 && <span>{parts.join(" / ")}</span>}
-      </div>
+      <Breadcrumbs
+        path={app.active.path}
+        onFolder={app.sidebars.revealFolder}
+      />
       <div className="document-actions">
         {dirty(app.active) && (
           <button

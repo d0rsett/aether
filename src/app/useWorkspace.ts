@@ -35,7 +35,7 @@ export function useWorkspace(
   );
   const remapEntries: typeof entryIcons.remap = (id, from, to, directory) => {
     entryIcons.remap(id, from, to, directory);
-    if (directory) sidebars.remapFolders(id, from, to);
+    sidebars.remapFolders(id, from, to, directory);
   };
   const [historyOpen, setHistoryOpen] = useState(false);
   const [notice, setNotice] = useState("");
@@ -100,8 +100,9 @@ export function useWorkspace(
       group: workspace.groups ? item.group : undefined,
     });
   }
-  const { open, openWiki, openCardEditor, close, editTitle } =
+  const { open, openWiki, openCardEditor, close, closeMany, editTitle } =
     createWorkspaceNavigation({
+      pins: sidebars.pins,
       rememberClosed,
       getCurrent: () => ref.current,
       task,
@@ -213,6 +214,7 @@ export function useWorkspace(
     convertCard,
     importCanvasFiles,
     close,
+    closeMany,
     rememberClosed,
     reopen,
     create,

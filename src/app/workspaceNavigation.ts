@@ -14,6 +14,7 @@ import type {
   TitleFocus,
 } from "./workspaceTypes";
 interface NavigationContext {
+  pins?: ReadonlySet<string>;
   rememberClosed?: (path: string, group?: GroupId) => void;
   getCurrent: () => WorkspaceSnapshot;
   task: WorkspaceTask;
@@ -25,6 +26,7 @@ interface NavigationContext {
   setTitleFocus: Dispatch<SetStateAction<TitleFocus | null>>;
 }
 export function createWorkspaceNavigation({
+  pins,
   rememberClosed,
   getCurrent,
   task,
@@ -103,6 +105,7 @@ export function createWorkspaceNavigation({
 
   const close = (path: string, group?: GroupId) =>
     task(async () => {
+      if (pins?.has(path)) return;
       const groups = getCurrent().workspace.groups;
       if (group && groups?.[otherGroup(group)].tabs.includes(path)) {
         rememberClosed?.(path, group);
@@ -135,6 +138,51 @@ export function createWorkspaceNavigation({
       dispatch({ type: "close", path });
     });
 
+  const closeMany = (paths: string[], group?: GroupId, after?: () => void) =>
+    task(async () => {
+      const { workspace } = getCurrent();
+      const targets = paths.filter(
+        (path) =>
+          !pins?.has(path) && workspace.tabs.some((tab) => tab.path === path),
+      );
+      const shared = (path: string) =>
+        group && workspace.groups?.[otherGroup(group)].tabs.includes(path);
+      const affected = workspace.tabs.filter(
+        (tab) => targets.includes(tab.path) && !shared(tab.path),
+      );
+      const drafts = affected.filter(dirty);
+      if (
+        drafts.length &&
+        (await ask({
+          title: t("Закрыть несохранённые вкладки?"),
+          description:
+            t("Будут отброшены изменения в заметках: ") +
+            drafts.map((tab) => tab.path).join(", "),
+          label: t("Отбросить изменения"),
+          dangerous: true,
+        })) === null
+      )
+        return;
+      if (
+        affected.some(
+          (tab) =>
+            getCurrent().workspace.tabs.find((item) => item.path === tab.path)
+              ?.content !== tab.content,
+        )
+      )
+        throw new Error(
+          t("Заметка изменилась во время подтверждения. Закройте её ещё раз."),
+        );
+      for (const path of targets) {
+        rememberClosed?.(path, group);
+        dispatch(
+          group && shared(path)
+            ? { type: "closeGroupTab", path, group }
+            : { type: "close", path },
+        );
+      }
+      after?.();
+    });
   const editTitle = (path = getCurrent().workspace.active) =>
     task(async () => {
       const current = getCurrent().vault;
@@ -156,7 +204,11 @@ export function createWorkspaceNavigation({
       const groups = getCurrent().workspace.groups;
       const previous = getCurrent().workspace.active;
       const reuse =
-        !options?.newTab && readPreferences().links === "current" && previous;
+        !options?.newTab &&
+        readPreferences().links === "current" &&
+        previous &&
+        !pins?.has(previous) &&
+        previous;
       const resolution = await api.resolve(current.id, source, target);
       if (getCurrent().vault?.id !== current.id) return;
       if (resolution.path) {
@@ -230,5 +282,5 @@ export function createWorkspaceNavigation({
       );
       setRefresh((n) => n + 1);
     });
-  return { open, openWiki, openCardEditor, close, editTitle };
+  return { open, openWiki, openCardEditor, close, closeMany, editTitle };
 }

@@ -1059,3 +1059,29 @@ it("queues an explicit save during a pending write and preserves later edits as 
     revision: "r3",
   });
 });
+
+it("keeps all tabs on bulk close cancellation and protects pinned tabs even after confirmation", async () => {
+  const confirm = vi
+    .fn<Ask>()
+    .mockResolvedValueOnce(null)
+    .mockResolvedValue("");
+  const { result } = renderHook(() => useWorkspace(confirm));
+  await waitFor(() => expect(result.current.vault?.id).toBe("vault"));
+  const paths = ["A.md", "B.md", "C.md"];
+  act(() => {
+    for (const path of paths)
+      result.current.dispatch({ type: "open", note: { ...note, path } });
+    result.current.sidebars.togglePin(paths[0]);
+    result.current.dispatch({ type: "edit", path: paths[2], content: "draft" });
+  });
+  await act(async () => result.current.closeMany(paths));
+  expect(result.current.workspace.tabs.map((tab) => tab.path)).toEqual(paths);
+  expect(result.current.active?.content).toBe("draft");
+  await act(async () => result.current.closeMany(paths));
+  expect(result.current.workspace.tabs.map((tab) => tab.path)).toEqual([
+    "A.md",
+  ]);
+  await act(async () => result.current.close("A.md"));
+  expect(result.current.workspace.tabs).toHaveLength(1);
+  expect(api.save).not.toHaveBeenCalled();
+});

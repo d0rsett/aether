@@ -108,6 +108,7 @@ export function DocumentPanels({
           >
             {groups && (
               <GroupDocumentToolbar
+                onFolder={app.sidebars.revealFolder}
                 tab={tab}
                 active={focused}
                 busy={app.busy}
